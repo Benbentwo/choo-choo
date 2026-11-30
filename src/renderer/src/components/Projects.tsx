@@ -3,6 +3,7 @@ import { CHAT_MIN, THREADS, threadsWidth } from '@shared/panelWidths'
 import { PanelEdge } from './PanelEdge'
 import { PaneClose } from './PaneToggle'
 import { prMenuItems } from '../prState'
+import { keyLabel, mod } from '../keys'
 import type { Chat, PrInfo, RepoGroup, Workspace } from '@shared/types'
 import { foldKey, parseAutoUpdate, projectArchived, projectThreads, projectTree, resolvedThreads, routerChat, stripRouted, threadKey, type ThreadNode } from '@shared/projects'
 import { useStore, setProjectWorkSort, openGroupOrchestrator, editGroup, setRepoCollapsed, newChatTab, archiveWorkspace, restoreWorkspace, resolveThread, renameThread, regenerateThreadName, savePanelWidth, showView, viewFor, ago, reportError } from '../store'
@@ -271,7 +272,7 @@ function ThreadNodeView({ group, node, orchId, folded }: { group: RepoGroup; nod
         {thread?.resolved && <span className="shrink-0 rounded bg-hover px-1 text-[10px] text-faint group-hover:hidden">Resolved</span>}
         {thread && !editing && (
           <button
-            title={thread.resolved ? 'Reopen: put it back in the sidebar' : 'Resolve: hide it from the sidebar. Find it again under Resolved or with ⌘K.'}
+            title={thread.resolved ? 'Reopen: put it back in the sidebar' : keyLabel('Resolve: hide it from the sidebar. Find it again under Resolved or with ⌘K.')}
             data-testid="resolve-thread"
             className="hidden shrink-0 rounded p-0.5 text-faint group-hover:block hover:text-fg"
             onClick={(e) => {
@@ -417,7 +418,7 @@ function ProjectWorkRow({ ws, pr }: { ws: Workspace; pr: PrInfo | null }) {
     <div
       role="button"
       tabIndex={0}
-      onClick={(e) => (e.metaKey ? showView(viewFor(ws.id), 'right') : s.selectWorkspace(ws.id))}
+      onClick={(e) => (mod(e) ? showView(viewFor(ws.id), 'right') : s.selectWorkspace(ws.id))}
       onKeyDown={(e) => e.key === 'Enter' && s.selectWorkspace(ws.id)}
       draggable
       onDragStart={(e) => {
@@ -642,7 +643,7 @@ function ThreadRow({ chat, group, router, active, wide, onClick }: { chat: Chat;
         {!router && !editing && (
           <button
             className="hidden shrink-0 rounded px-1.5 text-[11px] text-muted group-hover:block hover:bg-raised hover:text-fg"
-            title={chat.resolved ? 'Put it back in the sidebar and this list' : 'Hide it from the sidebar and this list. It is kept: Show resolved or ⌘K finds it.'}
+            title={chat.resolved ? 'Put it back in the sidebar and this list' : keyLabel('Hide it from the sidebar and this list. It is kept: Show resolved or ⌘K finds it.')}
             onClick={(e) => {
               e.stopPropagation()
               void resolveThread(chat.id, !chat.resolved)

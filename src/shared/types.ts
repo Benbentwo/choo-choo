@@ -1143,6 +1143,8 @@ export interface Api {
   addonToolResult(callId: string, result: { ok: boolean; result?: unknown; error?: string }): Promise<void>
   /** Shows a file or folder in Finder. */
   revealPath(path: string): Promise<void>
+  /** Windows only: tools agents and scripts need that aren't installed ("git", "gh"). Empty elsewhere. */
+  missingTools(): Promise<string[]>
   /** `answers` (question text -> answer) settles an AskUserQuestion card. */
   respondPermission(requestId: string, decision: PermissionDecision, answers?: Record<string, string>): void
   pendingPermissions(): Promise<PermissionRequest[]>

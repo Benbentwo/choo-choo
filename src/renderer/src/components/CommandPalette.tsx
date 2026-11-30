@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { GrepHit, Workspace } from '@shared/types'
 import { addonActions } from '@shared/addons'
 import { ACTION_ICON } from './Addons'
+import { keyLabel } from '../keys'
 import { useStore, runAddonAction, ago, archiveWorkspace, goToNextUnread, newChatTab, newWorkspace, openDoc, openOrchestrator, openGroupOrchestrator, editGroup, openPalette, restoreWorkspace, reportError, type PaletteMode } from '../store'
 import { rank } from '../autocomplete'
 import { IconArchive, IconCheck, IconFile, IconFileDiff, IconFileSearch, IconFolder, IconGear, IconHome, IconOrchestrator, IconPlus, IconRefresh, IconRepo, IconSearch, IconTerminal } from '../icons'
@@ -267,7 +268,7 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
               <span className={`shrink-0 ${e.archived ? 'text-faint' : 'text-muted'}`}>{e.icon}</span>
               <span className={`flex-1 truncate ${e.archived ? 'text-faint' : i === sel ? 'font-medium text-fg' : ''}`}>{e.label}</span>
               {e.archived && i === sel && <span className="shrink-0 text-[11px] text-faint">Restore ↵</span>}
-              {e.hint && <span className="shrink-0 text-[12px] text-faint">{e.hint}</span>}
+              {e.hint && <span className="shrink-0 text-[12px] text-faint">{keyLabel(e.hint)}</span>}
             </button>
           </div>
         ))}

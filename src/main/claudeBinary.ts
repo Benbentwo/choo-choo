@@ -14,7 +14,8 @@ function bundledExecutable(): string | undefined {
   bundled = null
   try {
     const pkg = require.resolve(`@anthropic-ai/claude-agent-sdk-${process.platform}-${process.arch}/package.json`)
-    const bin = join(dirname(pkg), process.platform === 'win32' ? 'claude.exe' : 'claude').replace(`app.asar${'/'}`, 'app.asar.unpacked/')
+    // Windows paths use `\`, so match either separator after app.asar.
+    const bin = join(dirname(pkg), process.platform === 'win32' ? 'claude.exe' : 'claude').replace(/app\.asar(?=[\\/])/, 'app.asar.unpacked')
     if (existsSync(bin)) bundled = bin
   } catch {
     /* let the SDK resolve it */
@@ -24,11 +25,15 @@ function bundledExecutable(): string | undefined {
 
 /** The `claude` you installed yourself: first on PATH, then the usual install locations. */
 export function installedExecutable(path = process.env.PATH ?? '', home = homedir()): string | undefined {
-  const name = process.platform === 'win32' ? 'claude.exe' : 'claude'
-  const dirs = [...path.split(delimiter).filter(Boolean), join(home, '.local', 'bin'), join(home, '.claude', 'local'), '/opt/homebrew/bin', '/usr/local/bin']
+  const win = process.platform === 'win32'
+  // On Windows an npm install of Claude Code is a claude.cmd shim; the native installer gives claude.exe.
+  const names = win ? ['claude.exe', 'claude.cmd'] : ['claude']
+  const dirs = [...path.split(delimiter).filter(Boolean), join(home, '.local', 'bin'), join(home, '.claude', 'local'), ...(win ? [] : ['/opt/homebrew/bin', '/usr/local/bin'])]
   for (const d of dirs) {
-    const p = join(d, name)
-    if (existsSync(p)) return p
+    for (const name of names) {
+      const p = join(d, name)
+      if (existsSync(p)) return p
+    }
   }
   return undefined
 }

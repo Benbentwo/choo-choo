@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { TARGET_LABELS, buildLabel, showCommentBubble, type CommentInfo, type CommentResult, type CommentSubmit, type CommentTarget } from '@shared/uiComment'
 import { refreshState, useStore } from '../store'
+import { keyLabel, mod } from '../keys'
 
 type Bridge = {
   info(): Promise<CommentInfo>
@@ -224,7 +225,7 @@ export function FeedbackOverlay() {
             onChange={(e) => setComment(e.target.value)}
             onKeyDown={(e) => {
               e.stopPropagation()
-              if (e.key === 'Enter' && (e.metaKey || !e.shiftKey)) {
+              if (e.key === 'Enter' && (mod(e) || !e.shiftKey)) {
                 e.preventDefault()
                 void submit()
               } else if (e.key === 'Escape') setTarget(null)
@@ -323,7 +324,7 @@ export function FeedbackOverlay() {
             setTarget(null)
             setHover(null)
           }}
-          title="Comment mode (⌘⇧K)"
+          title={keyLabel('Comment mode (⌘⇧K)')}
           style={{
             position: 'fixed',
             right: 12,
@@ -335,7 +336,7 @@ export function FeedbackOverlay() {
             opacity: active ? 1 : 0.7
           }}
         >
-          {toast ?? (active ? 'Click something to comment · Esc to exit' : '💬 Comment ⌘⇧K')}
+          {toast ?? (active ? 'Click something to comment · Esc to exit' : keyLabel('💬 Comment ⌘⇧K'))}
         </button>
       )}
     </div>

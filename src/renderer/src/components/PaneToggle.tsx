@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import type { Workspace } from '@shared/types'
 import { useStore } from '../store'
 import { IconX } from '../icons'
+import { keyLabel } from '../keys'
 
 /**
  * The title bar's pane toggles all look alike: a named, outlined text button, filled while its
@@ -46,7 +47,7 @@ export function RightPaneToggle({ ws }: { ws: Workspace | null | undefined }) {
       testId="toggle-right"
       open={open}
       onToggle={() => (open ? closeRightPane() : useStore.getState().set({ rightOpen: true }))}
-      title={`${open ? 'Hide' : 'Show'} ${name.toLowerCase()} (⌘⌥B)`}
+      title={keyLabel(`${open ? 'Hide' : 'Show'} ${name.toLowerCase()} (⌘⌥B)`)}
     >
       {name}
     </PaneToggle>

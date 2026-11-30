@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import type { PrInfo, Workspace } from '@shared/types'
 import { isExecutableTarget, lineDiff, type ReflectProposal, type ReflectResult } from '@shared/reflect'
 import { useStore, refreshState, reportError, startReflect, closeReflect } from '../store'
+import { keyLabel } from '../keys'
 
 const dismissKey = (wsId: string) => `choo:merged-dismissed:${wsId}`
 
@@ -140,7 +141,7 @@ export function SessionFeedback({ ws, archive, onClose }: { ws: Workspace; archi
               {busy ? 'Archiving…' : 'Skip and archive'}
             </button>
           )}
-          <button className="rounded-md border border-accent/40 bg-accent/15 px-3 py-1.5 text-accent hover:bg-accent/25 disabled:opacity-40" disabled={busy} onClick={reflect} title="⌘↵">
+          <button className="rounded-md border border-accent/40 bg-accent/15 px-3 py-1.5 text-accent hover:bg-accent/25 disabled:opacity-40" disabled={busy} onClick={reflect} title={keyLabel('⌘↵')}>
             {archive ? 'Reflect and archive' : 'Reflect'}
           </button>
         </div>

@@ -1,5 +1,6 @@
 import type * as Pty from 'node-pty'
 import { homedir } from 'node:os'
+import { argvShell, interactiveShell, scriptShell } from './shell'
 
 type Out = (id: string, data: string) => void
 type Exit = (id: string, code: number) => void
@@ -31,12 +32,13 @@ export function create(
   env: Record<string, string>,
   onData: Out,
   onExit: Exit,
-  command?: string,
+  command?: string | string[],
   banner = ''
 ): string {
   const existing = terms.get(id)
   if (existing?.proc) return existing.buffer
-  const shell = process.env.SHELL || '/bin/zsh'
+  // A string runs through the script shell; an argument list (claude handoffs on Windows) runs as is.
+  const shell = Array.isArray(command) ? argvShell(command) : command ? scriptShell(command) : interactiveShell()
   const t: Term = { proc: null, buffer: '', keepOnExit: !!command }
   const push = (d: string) => {
     t.buffer = (t.buffer + d).slice(-MAX_BUFFER)
@@ -45,7 +47,7 @@ export function create(
   terms.set(id, t)
   if (banner) push(banner)
   try {
-    t.proc = loadPty().spawn(shell, command ? ['-lc', command] : ['-l'], {
+    t.proc = loadPty().spawn(shell.file, shell.args, {
       name: 'xterm-256color',
       cols: 100,
       rows: 30,

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import { findMatches } from '../findText'
 import { IconDown, IconSearch, IconUp, IconX } from '../icons'
+import { keyLabel } from '../keys'
 
 /** Past this many matches the count reads "5000+": nobody steps through more, and each one is a Range. */
 const MAX = 5000
@@ -112,7 +113,7 @@ export function FindBar({ box, watch }: { box: RefObject<HTMLElement | null>; wa
     return (
       <button
         className={btn}
-        title="Find in this file (⌘F)"
+        title={keyLabel('Find in this file (⌘F)')}
         onClick={() => {
           if (box.current) lastPane = box.current
           setOpen(true)

@@ -290,12 +290,21 @@ export const UI_FONTS: { id: string; label: string; stack: string }[] = [
 ]
 
 export const MONO_FONTS: { id: string; label: string; stack: string }[] = [
-  // DejaVu Sans Mono and Ubuntu Mono are the Linux fallbacks; macOS has neither, so it never reaches them.
-  { id: 'sf', label: 'SF Mono', stack: "'SF Mono', 'JetBrains Mono', Menlo, 'DejaVu Sans Mono', 'Ubuntu Mono', monospace" },
-  { id: 'jetbrains', label: 'JetBrains Mono', stack: "'JetBrains Mono', 'SF Mono', Menlo, 'DejaVu Sans Mono', 'Ubuntu Mono', monospace" },
-  { id: 'fira', label: 'Fira Code', stack: "'Fira Code', 'SF Mono', Menlo, 'DejaVu Sans Mono', 'Ubuntu Mono', monospace" },
-  { id: 'menlo', label: 'Menlo', stack: "Menlo, Monaco, 'DejaVu Sans Mono', 'Ubuntu Mono', monospace" }
+  // DejaVu Sans Mono and Ubuntu Mono are the Linux fallbacks, Cascadia Mono and Consolas the Windows
+  // ones; macOS has none of them, so it never reaches them.
+  { id: 'sf', label: 'SF Mono', stack: "'SF Mono', 'JetBrains Mono', Menlo, 'DejaVu Sans Mono', 'Ubuntu Mono', 'Cascadia Mono', Consolas, monospace" },
+  { id: 'jetbrains', label: 'JetBrains Mono', stack: "'JetBrains Mono', 'SF Mono', Menlo, 'DejaVu Sans Mono', 'Ubuntu Mono', 'Cascadia Mono', Consolas, monospace" },
+  { id: 'fira', label: 'Fira Code', stack: "'Fira Code', 'SF Mono', Menlo, 'DejaVu Sans Mono', 'Ubuntu Mono', 'Cascadia Mono', Consolas, monospace" },
+  { id: 'menlo', label: 'Menlo', stack: "Menlo, Monaco, 'DejaVu Sans Mono', 'Ubuntu Mono', 'Cascadia Mono', Consolas, monospace" }
 ]
+
+/** Height of the title-bar row, which the window buttons drawn by Windows and Linux match. */
+export const TITLE_BAR_HEIGHT = 44
+
+/** Colors for the window buttons Electron draws off macOS (`titleBarOverlay`), from the theme. */
+export function titleBarOverlay(theme: Theme): { color: string; symbolColor: string; height: number } {
+  return { color: theme.tokens.bg, symbolColor: theme.tokens.fg, height: TITLE_BAR_HEIGHT }
+}
 
 export const UI_SCALES = [0.9, 1, 1.1, 1.25] as const
 export const DENSITIES = ['compact', 'comfortable', 'spacious'] as const
