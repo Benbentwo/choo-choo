@@ -17,6 +17,7 @@ import { IconDown, IconRight, IconStop, IconTool } from '../icons'
 import { RouteItem } from './Projects'
 import { parseAutoUpdate, stripRouted, type AutoUpdateEntry } from '@shared/projects'
 import { stripRunMarker } from '@shared/automations'
+import { approveMessage, planTextOf, planVersions } from '@shared/plans'
 import { groupWork, type ChatEntry } from '../chatGroups'
 import { CHECK_IN_QUESTION, formatElapsed, liveStatus } from '@shared/liveStatus'
 
@@ -595,22 +596,34 @@ function BuiltinAdvisorItem({ item }: { item: Extract<ChatItem, { kind: 'tool' }
 }
 
 function PlanItem({ item, chat }: { item: Extract<ChatItem, { kind: 'tool' }>; chat: Chat }) {
-  const plan = String((item.input as { plan?: string })?.plan ?? '')
-  const reviews = useStore((s) => s.items[chat.id])?.filter((x) => x.kind === 'advisor' && x.source === 'planReview') ?? []
+  const items = useStore((s) => s.items[chat.id])
+  // Without a plan file the call comes with no plan; the agent wrote it in the chat instead.
+  const plan = useMemo(() => planTextOf(items ?? [], item.id), [items, item.id])
+  const latest = useMemo(() => planVersions(items ?? []).at(-1)?.id === item.id, [items, item.id])
+  const reviews = items?.filter((x) => x.kind === 'advisor' && x.source === 'planReview') ?? []
   const reviewing = reviews.some((x) => x.kind === 'advisor' && x.pending)
   const reviewed = reviews.some((x) => x.kind === 'advisor' && x.planItemId === item.id)
   const review = () => window.api.reviewPlan(chat.id, item.id).catch(reportError)
   const approve = async () => {
     try {
+      // Edits made in the plan document since Claude presented it: Claude has to read them.
+      const now = await window.api.readPlan(chat.id)
       useStore.getState().upsertChat(await window.api.updateChat(chat.id, { planMode: false }))
-      await window.api.sendMessage(chat.id, 'The plan is approved. Go ahead and implement it.')
+      await window.api.sendMessage(chat.id, approveMessage(now.edited ? now.file : null))
     } catch (e) {
       reportError(e)
     }
   }
   return (
     <div className="my-3 rounded-xl border border-amber-500/40 bg-amber-500/5">
-      <div className="border-b border-amber-500/20 px-4 py-2 text-[12px] font-medium text-amber-400">Plan</div>
+      <div className="flex items-center border-b border-amber-500/20 px-4 py-2 text-[12px] font-medium text-amber-400">
+        <span className="flex-1">Plan</span>
+        {latest && chat.model !== 'codex' && (
+          <button className="font-normal text-amber-400/80 hover:text-amber-300" title="Read, edit and compare versions of the plan beside the chat" onClick={() => openDoc(chat.workspaceId, { kind: 'plan', path: chat.id })}>
+            Open as document
+          </button>
+        )}
+      </div>
       <div className="prose-chat px-4 py-1">
         <ReactMarkdown remarkPlugins={[remarkGfm]} components={MARKDOWN_COMPONENTS}>{tidyMarkdown(plan)}</ReactMarkdown>
       </div>

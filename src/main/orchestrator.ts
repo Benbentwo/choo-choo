@@ -6,6 +6,7 @@ import type { Chat, ChatItem, CheckRun, PrInfo, Repo, RepoGroup, Workspace, Work
 import * as store from './store'
 import * as git from './git'
 import { toolShape } from './addons'
+import { planFilesOnlyHook } from './plans'
 import { AUTO_UPDATE_PREFIX, ROUTED_NOTE, ROUTED_PREFIX, autoUpdateLine, personTurn, routedMessage, type AutoUpdateEntry } from '@shared/projects'
 import { diffBase } from '@shared/stack'
 import { memoryHash, memoryTurnPrefix, withHandoffReport } from '@shared/usageSavings'
@@ -670,7 +671,8 @@ export function queryOptions(
     },
     // Memory can change between turns, so render the prompt fresh each time. With savings on it isn't in the prompt.
     systemPrompt: { type: 'preset', preset: 'claude_code', append: systemPrompt(scope, memory, addons, role, run, !!savings), snapshot: false },
-    disallowedTools: ['Edit', 'MultiEdit', 'Write', 'NotebookEdit'],
+    // No file edits, except the plan file Claude Code writes in plan mode.
+    hooks: planFilesOnlyHook(),
     // Add-on tools that only read need no OK from the person, like the built-in ones below.
     // An automation's start_workspace is vouched for by the person who made it; the app caps it.
     // Cloning a repo the person hasn't added asks whatever the chat's permission setting, until they pick Always allow on a card.

@@ -97,7 +97,8 @@ export function MarkdownDiff({
   blocks: PreviewBlock[]
   lo: number
   hi: number
-  onPick: (i: number, e: React.MouseEvent) => void
+  /** Without it the blocks take no comments (a plan's versions). */
+  onPick?: (i: number, e: React.MouseEvent) => void
   below: (i: number) => ReactNode
 }) {
   if (!blocks.length) return <div className="p-6 font-sans text-faint">This file is empty.</div>
@@ -109,14 +110,18 @@ export function MarkdownDiff({
         return (
           <div key={`${b.side}:${b.start}`} className="mb-1" data-new-line={b.side === 'new' ? b.start : undefined}>
             <div className="group/block flex items-stretch">
-              <button
-                className="w-[6.5rem] shrink-0 pt-[3px] pr-3 text-right align-top font-mono text-[11px] select-none"
-                title="Comment on this block. Shift-click to take in more blocks."
-                onMouseDown={(e) => onPick(i, e)}
-              >
-                <span className={`${l.cls} group-hover/block:hidden ${picked ? 'hidden' : ''}`}>{l.text}</span>
-                <span className={`rounded bg-accent px-1.5 py-[1px] text-[11px] font-medium text-bg ${picked ? 'inline-block' : 'hidden group-hover/block:inline-block'}`}>+ Comment</span>
-              </button>
+              {onPick ? (
+                <button
+                  className="w-[6.5rem] shrink-0 pt-[3px] pr-3 text-right align-top font-mono text-[11px] select-none"
+                  title="Comment on this block. Shift-click to take in more blocks."
+                  onMouseDown={(e) => onPick(i, e)}
+                >
+                  <span className={`${l.cls} group-hover/block:hidden ${picked ? 'hidden' : ''}`}>{l.text}</span>
+                  <span className={`rounded bg-accent px-1.5 py-[1px] text-[11px] font-medium text-bg ${picked ? 'inline-block' : 'hidden group-hover/block:inline-block'}`}>+ Comment</span>
+                </button>
+              ) : (
+                <span className={`w-[6.5rem] shrink-0 pt-[3px] pr-3 text-right align-top font-mono text-[11px] select-none ${l.cls}`}>{l.text}</span>
+              )}
               <div
                 data-find
                 className={`prose-chat md-preview min-w-0 max-w-3xl flex-1 rounded-r-md border-l-[3px] px-3 py-0.5 mr-4 ${picked ? 'border-accent bg-accent/15' : BLOCK_STYLE[`${b.side}:${b.status}`]} ${b.side === 'old' ? 'opacity-80' : ''}`}

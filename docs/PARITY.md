@@ -68,6 +68,7 @@ Worktrees live at `~/choo-choo/workspaces/<repo>/<city-name>`, like Conductor's 
 - ✅ @mention file autocomplete, /command autocomplete (built-ins, project and user commands, skills)
 - ✅ Attach images and any other file (paste, drop or pick); other files go to the agent as paths it reads ([PRD](prd/file-attachments.md)); add folders for the agent
 - ✅ Plan mode (⇧Tab) with "Approve and build"
+- ✅ Plan document (choo-choo addition): Plan doc opens the chat's plan file as a tab that updates while Claude writes it, can be edited (Claude re-reads it on Approve), and compares the versions Claude presented. Project threads can write plan files, and a plan card with no plan shows the one the agent wrote in the chat. See [PRD](prd/plan-document.md).
 - ✅ Next unread (button and ⌘⇧U)
 - ✅ Revert to here: restores files and forks the conversation
 - ✅ Codex agent (via the `codex` CLI)

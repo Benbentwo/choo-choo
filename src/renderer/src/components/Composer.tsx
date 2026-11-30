@@ -542,6 +542,16 @@ export function Composer({ chat, ws }: { chat: Chat; ws: Workspace }) {
           >
             Plan
           </button>
+          {claude && chat.planMode && (
+            <button
+              className="rounded px-1.5 py-1 text-faint hover:bg-hover hover:text-fg"
+              title="Open the plan as a document beside the chat. It updates as Claude writes it, and you can edit it."
+              data-testid="open-plan-doc"
+              onClick={() => openDoc(ws.id, { kind: 'plan', path: chat.id })}
+            >
+              Plan doc
+            </button>
+          )}
           {claude && (
             <button
               className={`rounded px-1.5 py-1 ${chat.goal || goalOpen ? 'bg-emerald-500/15 text-emerald-400' : 'text-faint hover:bg-hover hover:text-fg'}`}
