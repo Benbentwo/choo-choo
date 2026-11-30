@@ -39,7 +39,13 @@ export function TerminalView({ id, workspaceId, attach }: { id: string; workspac
     const offStart = window.api.onScriptStarted((wsId, kind) => {
       if (`${wsId}:${kind}` === id) term.reset()
     })
-    term.onData((d) => window.api.ptyWrite(id, d))
+    // Replayed scrollback holds old terminal queries (cursor position, device attributes,
+    // colors). The fresh xterm answers them as if typed, which lands in the live shell or a
+    // waiting prompt (e.g. `terraform apply`). Drop xterm's output until the replay is parsed.
+    let replaying = false
+    term.onData((d) => {
+      if (!replaying) window.api.ptyWrite(id, d)
+    })
 
     const doFit = () => {
       if (disposed || !el.current?.offsetWidth) return
@@ -50,7 +56,12 @@ export function TerminalView({ id, workspaceId, attach }: { id: string; workspac
     void start.then((scrollback) => {
       if (disposed) return
       // Scrollback already contains anything that arrived before it was read.
-      term.write(scrollback || pending.join(''))
+      if (scrollback) {
+        replaying = true
+        term.write(scrollback, () => {
+          replaying = false
+        })
+      } else term.write(pending.join(''))
       ready = true
       doFit()
     })

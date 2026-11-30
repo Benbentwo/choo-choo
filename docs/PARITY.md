@@ -98,7 +98,7 @@ Worktrees live at `~/choo-choo/workspaces/<repo>/<city-name>`, like Conductor's 
 - ✅ Build | Review switch per workspace (defaults from PR ownership, switch to collaborate); top right is one PR chip and one next-step button (Create PR, Fix checks, Address comments, Merge, or Submit review); extra tabs under More (choo-choo addition, [PRD](prd/workspace-modes.md))
 
 ### Bottom panel
-- ✅ Terminal tabs (xterm + pty), persist across workspace switches
+- ✅ Terminal tabs (xterm + pty), persist across workspace switches (replayed scrollback never types into the shell)
 - ✅ Setup script on workspace creation, Run ⌘R start/stop, archive script
 - ✅ `choo-choo.json` / `conductor.json` scripts; `CONDUCTOR_*` and `CHOO_*` env vars
 
