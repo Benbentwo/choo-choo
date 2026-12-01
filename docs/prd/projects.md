@@ -38,7 +38,7 @@ Projects are on by default. Settings › Projects › Project threads turns them
 
 - **Sorting work:** hovering a thread row with more than one piece of work shows a sort arrow. It orders the work under each of that thread's repos by Newest first (the default), Oldest first, PR number (lowest first, work without a PR last) or Title (the PR title once there is one, as the row shows). The choice applies to every project thread and is saved.
 - **Orchestrator chat:** clicking the project opens it. Each message is forwarded to a thread ("Sent to # Signup flow rework", Open thread) or starts one ("New thread # Onboarding dark mode"). Quick status questions are answered there.
-- **Threads:** the Threads button in the header opens the list on the right (its x closes it); the Analytics button beside it opens the usage graphs: the orchestrator chat first, then threads, newest first, each with its last line. New starts an empty thread; it takes its title from its first message. Clicking one opens it in place of the orchestrator chat.
+- **Threads:** the Threads button in the header opens the list on the right (its x closes it); the Analytics button beside it opens the usage graphs for the chat or thread in view (Analytics opens and closes on its own, apart from a workspace's Details panel, and stays as you left it across threads, workspaces and launches). The list shows the orchestrator chat first, then threads, newest first, each with its last line. New starts an empty thread; it takes its title from its first message. Clicking one opens it in place of the orchestrator chat.
 
 ![A thread](../media/projects/thread.png)
 

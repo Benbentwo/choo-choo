@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { isReviewing } from '@shared/prInbox'
-import { useStore, refreshState, refreshStats, addRepository, newWorkspace, newChatTab, closeChatTab, goToNextUnread, addPermission, removePermission, openPalette, loadModelDetails, refreshAddons, refreshPrInbox, applyPrInbox, openPrWorkspace, reviewingPr, loadStack, splitPane, closePane, toggleMaximize, focusDir, openWorkspaceBeside, reportError, toggleRightExpanded } from './store'
+import { useStore, refreshState, refreshStats, addRepository, newWorkspace, newChatTab, closeChatTab, goToNextUnread, addPermission, removePermission, openPalette, loadModelDetails, refreshAddons, refreshPrInbox, applyPrInbox, openPrWorkspace, reviewingPr, loadStack, splitPane, closePane, toggleMaximize, focusDir, openWorkspaceBeside, reportError, toggleRightExpanded, isRightOpen, setRightOpen } from './store'
 import { Sidebar } from './components/Sidebar'
 import { Panes } from './components/Panes'
 import { OrchestratorPanel, RightPanel } from './components/RightPanel'
@@ -24,7 +24,9 @@ export function App() {
   // While an add-on page or empty pane has focus, the right panel keeps showing the last workspace, so the panes don't jump.
   const rightWs = s.workspaces.find((w) => w.id === s.rightWs && !w.archived) ?? null
   useShareRefresh(ws)
-  const expanded = s.rightExpanded && s.rightOpen && !!rightWs && s.panesShown && !!s.layout
+  // An orchestrator's Analytics panel and a workspace's Details panel each remember whether they're open.
+  const rightOpen = !!rightWs && isRightOpen(s, rightWs)
+  const expanded = s.rightExpanded && rightOpen && s.panesShown && !!s.layout
 
   // Esc puts an expanded right panel back, unless something else (a modal, a text field) wants it.
   useEffect(() => {
@@ -122,7 +124,8 @@ export function App() {
         case 'toggle-sidebar':
           return st.set({ sidebarOpen: !st.sidebarOpen })
         case 'toggle-right':
-          return st.set({ rightOpen: !st.rightOpen, rightExpanded: false })
+          setRightOpen(!isRightOpen(st))
+          return st.set({ rightExpanded: false })
         case 'expand-right':
           return toggleRightExpanded()
         case 'toggle-terminal':
@@ -180,7 +183,7 @@ export function App() {
             <div className={expanded ? 'hidden' : 'flex min-w-0 flex-1'}>
               <Panes />
             </div>
-            {s.rightOpen && rightWs && (rightWs.orchestrator ? <OrchestratorPanel ws={rightWs} /> : <RightPanel ws={rightWs} />)}
+            {rightOpen && rightWs && (rightWs.orchestrator ? <OrchestratorPanel ws={rightWs} /> : <RightPanel ws={rightWs} />)}
           </>
         ) : s.prsPage ? (
           <PrInboxPage />

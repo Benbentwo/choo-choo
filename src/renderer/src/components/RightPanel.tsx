@@ -105,7 +105,7 @@ export function RightPanel({ ws }: { ws: Workspace }) {
         <ExpandButton />
         <PrButton ws={ws} hasChanges={changes.length > 0} />
         <MergedActions ws={ws} />
-        <PaneClose testId="close-right" onClose={closeRightPane} title="Hide details (⌘⌥B)" />
+        <PaneClose testId="close-right" onClose={() => closeRightPane(ws)} title="Hide details (⌘⌥B)" />
       </div>
 
       <div className={`flex min-h-0 flex-col ${s.bottomOpen ? 'flex-[1_1_50%]' : 'flex-1'}`}>
@@ -565,7 +565,7 @@ function RightAside({ children, testId }: { children: React.ReactNode; testId?: 
           hint="drag far right to hide (⌘⌥B)"
           onCommit={(w) => savePanelWidth('rightWidth', w)}
           onReset={() => savePanelWidth('rightWidth', RIGHT.def)}
-          onClose={() => s.set({ rightOpen: false })}
+          onClose={() => closeRightPane()}
         />
       )}
       {children}
@@ -602,7 +602,7 @@ export function OrchestratorPanel({ ws }: { ws: Workspace }) {
         <span className="shrink-0 font-medium">Analytics</span>
         <span className="mr-auto truncate text-faint">{group ? group.name : s.repos.find((r) => r.id === ws.repoId)?.name} / Orchestrator</span>
         <ExpandButton />
-        <PaneClose testId="close-right" onClose={closeRightPane} title="Hide analytics (⌘⌥B)" />
+        <PaneClose testId="close-right" onClose={() => closeRightPane(ws)} title="Hide analytics (⌘⌥B)" />
       </div>
       <div className="flex h-10 shrink-0 items-center gap-1 px-2">
         <span className="rounded-md bg-raised px-2.5 py-1 text-fg">Usage</span>
