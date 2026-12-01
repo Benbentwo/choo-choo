@@ -14,12 +14,12 @@ import { editMenuItems } from '@shared/editMenu'
 import type { ReviewDraft, ReviewEvent } from '@shared/prReview'
 import { normalizeExtras, normalizeTelemetry, telemetryEnv } from '@shared/types'
 import { RESUME_PROMPT, chatsToResume, interruptNote } from '@shared/restart'
-import { sessionUsage } from './usage'
+import { contextNow, sessionUsage } from './usage'
 import * as store from './store'
 import * as git from './git'
 import * as agent from './agent'
 import * as pty from './pty'
-import { pickCityName } from './names'
+import { namesInUse, pickCityName } from './names'
 import { readScripts } from './scripts'
 import { listCommands } from './commands'
 import * as gh from './github'
@@ -29,7 +29,7 @@ import { suggestName, suggestTitleFromChats } from './naming'
 import * as updates from './updater'
 import { registerUiComment } from './uiComment'
 import * as conductor from './conductorImport'
-import { modelDetails } from './models'
+import { cliOutputStyles, modelDetails } from './models'
 import { initLimitsHistory, subscriptionLimits } from './limits'
 import * as usageHistory from './usageHistory'
 import { buildDashboard, usageCsv, usageHistorySettings, windowDetail } from '@shared/usageHistory'
@@ -172,10 +172,10 @@ async function createWorkspace(repoId: string, source?: WorkspaceSource, folders
   const s = store.get()
   const repo = s.repos.find((r) => r.id === repoId)
   if (!repo) throw new Error('Unknown repo')
-  const taken = new Set(s.workspaces.filter((w) => w.repoId === repoId).map((w) => w.name))
-  const name = pickCityName(taken)
-  let baseRef = opts.baseRef ?? (await git.baseRefFor(repo.path, repo.defaultBranch))
+  const prefix = store.get().settings.branchPrefix.trim() || (await git.branchPrefix(repo.path))
   const dir = join(workspacesRoot(), repo.name)
+  const name = pickCityName(await namesInUse(repo.path, dir, s.workspaces.filter((w) => w.repoId === repoId).map((w) => w.name), prefix))
+  let baseRef = opts.baseRef ?? (await git.baseRefFor(repo.path, repo.defaultBranch))
   mkdirSync(dir, { recursive: true })
   const path = join(dir, name)
   let branch: string
@@ -199,9 +199,17 @@ async function createWorkspace(repoId: string, source?: WorkspaceSource, folders
     // Compare with the branch the PR merges into, which isn't always the default branch.
     if (pr.baseRefName && !opts.baseRef) baseRef = await git.baseRefFor(repo.path, pr.baseRefName)
   } else {
-    const prefix = store.get().settings.branchPrefix.trim() || (await git.branchPrefix(repo.path))
     branch = opts.branch ?? `${prefix}/${name}`
-    await git.addWorktree(repo.path, path, branch, baseRef)
+    try {
+      await git.addWorktree(repo.path, path, branch, baseRef)
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e)
+      if (!/already exists/.test(msg)) throw e
+      throw new Error(
+        `Workspace name "${name}" collided with something left over: ${msg.split('\n').find((l) => l.includes('already exists'))?.trim() ?? msg}. ` +
+          `Delete the leftover branch (git branch -D ${branch}) or folder (${path}) and try again.`
+      )
+    }
     if (source?.kind === 'issue') {
       const issue = await gh.issueText(repo.path, source.number)
       context = gh.issueContext(source.number, issue)
@@ -1120,19 +1128,13 @@ async function stopWorkspace(ws: Workspace) {
   pty.killPrefix(`${ws.id}:`)
 }
 
-function forgetWorkspace(ws: Workspace) {
-  const s = store.get()
-  for (const c of s.chats.filter((c) => c.workspaceId === ws.id)) store.deleteChatItems(c.id)
-  s.chats = s.chats.filter((c) => c.workspaceId !== ws.id)
-  s.workspaces = s.workspaces.filter((w) => w.id !== ws.id)
-}
-
 async function deleteWorkspace(id: string) {
   const ws = findWs(id)
   const repo = store.get().repos.find((r) => r.id === ws.repoId)
   await stopWorkspace(ws)
   for (const p of workspaceFolders(ws, repo)) await deleteFolder(repo?.path ?? '', p)
-  forgetWorkspace(ws)
+  if (repo && store.get().settings.archiveDeleteBranches) await archive.deleteBranchIfDone(repo.path, ws)
+  archive.forgetWorkspace(ws)
   store.save()
   send('state:changed')
 }
@@ -1148,7 +1150,7 @@ async function removeProject(id: string, opts: { deleteFiles: boolean }) {
     const folders = workspaceFolders(ws, repo)
     if (opts.deleteFiles) for (const p of folders) await deleteFolder(repo.path, p)
     else kept.push(...folders)
-    forgetWorkspace(ws)
+    archive.forgetWorkspace(ws)
   }
   if (kept.length) s.leftovers = [...(s.leftovers ?? []), { id: randomUUID(), repoName: repo.name, repoPath: repo.path, paths: kept, removedAt: Date.now() }]
   s.repos = s.repos.filter((r) => r.id !== id)
@@ -1316,6 +1318,10 @@ function registerIpc() {
     // Claude Code reports a running total, so the last turn's cost covers the session.
     const last = [...store.chatItems(id)].reverse().find((x) => x.kind === 'result' && x.costUsd != null)
     return sessionUsage(chat.sdkSessionId, { contextWindow: chat.contextWindow, costUsd: last?.kind === 'result' ? last.costUsd : undefined })
+  })
+  h('chat:context', (id: string) => {
+    const chat = findChat(id)
+    return chat.model === 'codex' ? null : contextNow(chat.sdkSessionId, { contextWindow: chat.contextWindow })
   })
   h('chat:update', (id: string, patch: Partial<Chat>) => {
     const c = findChat(id)
@@ -1505,7 +1511,7 @@ function registerIpc() {
     s.settings.telemetry = normalizeTelemetry(s.settings.telemetry)
     store.save()
     if ('theme' in patch) applyNativeTheme(s.settings)
-    if ('archiveRetentionDays' in patch) void archive.cleanupArchives()
+    if ('archiveRetentionDays' in patch || 'archiveDeleteBranches' in patch) void archive.cleanupArchives()
     updates.onSettingsChanged(Object.keys(patch))
     if ('reviews' in patch) reviewWatch.reschedule()
     if ('usageHistory' in patch) usageHistory.configureUsageHistory(usageHistorySettings(s.settings.usageHistory))
@@ -1526,7 +1532,10 @@ function registerIpc() {
   // Opening a PR you review, or the PRs page: look at GitHub unless it was just looked at.
   h('reviews:checkSoon', () => reviewWatch.checkSoon())
   h('reviews:seen', (keys: string[]) => reviewWatch.seen(keys))
-  h('models:details', () => modelDetails())
+  h('models:details', () => {
+    void cliOutputStyles() // warm the style list so the first menu that shows it isn't empty
+    return modelDetails()
+  })
   h('usage:dashboard', async (range: { from: number; to: number }) => {
     await usageHistory.syncTranscripts().catch(() => 0)
     const st = store.get()
@@ -1648,7 +1657,7 @@ function registerIpc() {
   })
   h('chat:stop', (id: string, opts?: { force?: boolean }) => agent.stop(id, { force: !!opts?.force }))
   h('chat:stopTask', (id: string, taskId: string) => agent.stopTask(id, taskId))
-  h('chat:outputStyles', (wsId: string) => listOutputStyles(findWs(wsId).path))
+  h('chat:outputStyles', async (wsId?: string) => listOutputStyles(wsId ? findWs(wsId).path : homedir(), homedir(), await cliOutputStyles()))
   // MCP servers, managed through Claude Code itself in the repo's main checkout.
   const mcpRepo = (repoId: string) => {
     const repo = store.get().repos.find((r) => r.id === repoId)
@@ -1973,12 +1982,14 @@ function createWindow() {
   else void win.loadFile(join(__dirname, '../renderer/index.html'))
 }
 
-// GUI apps on macOS start with a minimal PATH. Pick up the login shell's PATH so git, gh and claude resolve.
+// GUI apps on macOS, and Linux apps started from a desktop launcher, can start with a minimal PATH.
+// Pick up the login shell's PATH so git, gh and claude resolve. On Linux only packaged builds do
+// this, so dev runs and the demo recorder (which puts a stand-in gh on PATH) keep the PATH they got.
 async function fixPath() {
-  if (process.platform !== 'darwin') return
+  if (process.platform !== 'darwin' && !(process.platform === 'linux' && app.isPackaged)) return
   const { execFile } = await import('node:child_process')
   await new Promise<void>((resolve) => {
-    execFile(process.env.SHELL || '/bin/zsh', ['-ilc', 'printf "%s" "$PATH"'], { timeout: 5000 }, (err, out) => {
+    execFile(process.env.SHELL || (process.platform === 'darwin' ? '/bin/zsh' : '/bin/bash'), ['-ilc', 'printf "%s" "$PATH"'], { timeout: 5000 }, (err, out) => {
       if (!err && out) process.env.PATH = out.trim().split('\n').pop()
       resolve()
     })
@@ -1999,6 +2010,23 @@ app.on('open-url', (e, url) => {
   e.preventDefault()
   openLink(url)
 })
+// Linux delivers links on the command line: the first launch gets it in argv, and a second launch
+// hands its argv to the running app and quits. Packaged builds only, so dev runs are unchanged.
+if (process.platform === 'linux' && app.isPackaged) {
+  const linkIn = (argv: string[]) => argv.find((a) => a.startsWith('choo-choo://'))
+  if (!app.requestSingleInstanceLock()) app.exit(0)
+  app.on('second-instance', (_e, argv) => {
+    const url = linkIn(argv)
+    if (url) openLink(url)
+    else if (win && !win.isDestroyed()) {
+      if (win.isMinimized()) win.restore()
+      win.show()
+      win.focus()
+    }
+  })
+  const first = linkIn(process.argv)
+  if (first) pendingLink = first
+}
 if (process.defaultApp) {
   if (process.argv[1]) app.setAsDefaultProtocolClient('choo-choo', process.execPath, [resolve(process.argv[1])])
 } else app.setAsDefaultProtocolClient('choo-choo')
@@ -2028,7 +2056,7 @@ app.whenReady().then(async () => {
   addonHost.start(addonDeps)
   cloud.recoverAfterRestart()
   void remote.recoverAfterRestart((id) => store.get().workspaces.find((w) => w.id === id), emitChat)
-  archive.startArchiveCleanup()
+  archive.startArchiveCleanup(() => send('state:changed'))
   registerShareIpc({
     workspacesRoot: WORKSPACES_ROOT,
     reposRoot: REPOS_ROOT,

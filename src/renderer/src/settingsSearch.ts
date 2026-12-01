@@ -54,6 +54,7 @@ export const SETTINGS_INDEX: SettingEntry[] = [
   { section: 'general', label: 'Workspaces folder', hint: 'Where new workspaces are created.', keywords: 'directory path worktree location disk' },
   { section: 'general', label: 'Import from Conductor', keywords: 'migrate conductor import move' },
   { section: 'general', label: 'Delete archived workspaces after', keywords: 'archive retention cleanup days' },
+  { section: 'general', label: 'Also delete their branches', keywords: 'archive branch delete cleanup workspace names reuse' },
 
   // Appearance
   { section: 'appearance', label: 'Theme', keywords: 'dark light mode color scheme skin' },
@@ -119,6 +120,8 @@ export const SETTINGS_INDEX: SettingEntry[] = [
   { section: 'agents', label: 'Claude Code advisor', keywords: 'advisor built in' },
 
   // Prompts
+  { section: 'prompts', label: 'Output style', hint: 'How Claude writes its replies in chats.', keywords: 'tone format concise explanatory learning proactive custom style verbosity' },
+  { section: 'prompts', label: 'Custom output style', hint: 'Your own prompt for how Claude writes.', keywords: 'tone format custom prompt style', needs: 'Shown once Output style is Custom.' },
   { section: 'prompts', label: 'All repos', hint: 'Instructions added to every chat.', keywords: 'system prompt custom instructions global' },
   { section: 'prompts', label: 'This repo', hint: 'Instructions added to chats in one repo.', keywords: 'system prompt custom instructions project' },
 
