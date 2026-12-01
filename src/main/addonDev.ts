@@ -99,7 +99,7 @@ export function linkDevAddon(wrapper: string, folder: string, name: string) {
     unlinkSync(link)
     current = undefined
   }
-  if (current === undefined) symlinkSync(resolve(folder), link, 'dir')
+  if (current === undefined) symlinkSync(resolve(folder), link, process.platform === 'win32' ? 'junction' : 'dir')
   writeMarketplace(wrapper)
 }
 

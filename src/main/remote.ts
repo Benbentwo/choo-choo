@@ -3,6 +3,7 @@ import QRCode from 'qrcode'
 import type { Chat, ChatItem, Workspace } from '@shared/types'
 import * as store from './store'
 import * as pty from './pty'
+import { shellQuote } from './shell'
 import * as agent from './agent'
 import { claudeExecutable, installedExecutable } from './claudeBinary'
 
@@ -19,9 +20,14 @@ type Emit = (chatId: string, payload: { item?: ChatItem; chat?: Chat }) => void
 /** Terminal id for a chat's Remote Control process. Starts with the workspace id so archiving kills it. */
 export const phoneTerminalId = (chat: Chat) => `${chat.workspaceId}:phone-${chat.id}`
 
-/** Quotes one argument for a POSIX shell. */
-export function shellQuote(s: string): string {
-  return /^[\w@%+=:,./-]+$/.test(s) ? s : `'${s.replace(/'/g, `'\\''`)}'`
+export { shellQuote }
+
+/**
+ * What a terminal runs for a `claude …` handoff: a POSIX-quoted line for the login shell on macOS
+ * and Linux, the argument list itself on Windows (see pty.create).
+ */
+export function claudeLine(argv: string[]): string | string[] {
+  return process.platform === 'win32' ? argv : argv.map(shellQuote).join(' ')
 }
 
 /** Arguments for `claude` that resume this chat's session with Remote Control on, in the chat's mode. */
@@ -189,7 +195,7 @@ export function continueOnPhone(chat: Chat, ws: Workspace, env: Record<string, s
   const args = phoneArgs(chat)
   // Remote Control needs your claude.ai sign-in; an API key would stop it from starting.
   const exe = claudeCommand()
-  const command = [exe, ...args].map(shellQuote).join(' ')
+  const command = claudeLine([exe, ...args])
   const id = phoneTerminalId(chat)
   chat.remote = { kind: 'phone', startedAt: Date.now() }
   store.save()

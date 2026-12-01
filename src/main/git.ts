@@ -7,8 +7,11 @@ import type { PrHeadSync } from '@shared/prReview'
 
 const exec = promisify(execFile)
 
+// Worktrees under ~/choo-choo/workspaces can pass Windows' 260-character path limit.
+const WIN_ARGS = process.platform === 'win32' ? ['-c', 'core.longpaths=true'] : []
+
 export async function git(cwd: string, args: string[]): Promise<string> {
-  const { stdout } = await exec('git', args, { cwd, maxBuffer: 64 * 1024 * 1024 })
+  const { stdout } = await exec('git', [...WIN_ARGS, ...args], { cwd, maxBuffer: 64 * 1024 * 1024, windowsHide: true })
   return stdout
 }
 

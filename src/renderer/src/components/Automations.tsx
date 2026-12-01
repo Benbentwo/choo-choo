@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { TitleBarSpacer } from './TitleBarSpacer'
 import { DAYS, DEFAULT_MAX_FINDINGS, GITHUB_EVENTS, describeTrigger, isRepoEvent, type Automation, type AutomationRun, type AutomationTarget, type AutomationTrigger, type GithubEvent } from '@shared/automations'
 import { useStore, refreshState, reportError } from '../store'
 import { IconPlay, IconPlus, IconSidebar } from '../icons'
@@ -20,6 +21,7 @@ export function AutomationsPage() {
   return (
     <div className="flex min-w-0 flex-1 flex-col">
       <div className="drag flex h-11 shrink-0 items-center gap-2 px-3">
+        <TitleBarSpacer />
         {!s.sidebarOpen && (
           <button title="Show sidebar" className="no-drag ml-[72px] rounded p-1 text-muted hover:bg-hover" onClick={() => s.set({ sidebarOpen: true })}>
             <IconSidebar width={16} height={16} />

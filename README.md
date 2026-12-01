@@ -185,6 +185,8 @@ Or download the `.dmg` from the [latest release](https://github.com/Benbentwo/ch
 
 On Linux (x64), download the `.AppImage` or the `.deb` from the same page. Linux builds are unsigned; the AppImage updates itself, and the `.deb` shows a link to the release page.
 
+On Windows 11 (x64), download `ChooChoo-Setup-<version>-x64.exe` from the same page. It's a preview and unsigned: when Windows SmartScreen warns, click More info › Run anyway. Install [Git for Windows](https://git-scm.com/download/win) and the GitHub CLI first (`winget install Git.Git` and `winget install GitHub.cli`).
+
 Mac builds are signed and notarized, and the app updates itself (Settings > Updates). To try new features early, pick Settings > Updates > Update channel > **Beta**: you'll get a signed build from every merge to `main`.
 
 You'll also want the [`gh` CLI](https://cli.github.com/) (`brew install gh`, then `gh auth login`) for PR features.

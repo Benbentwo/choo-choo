@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { TitleBarSpacer } from './TitleBarSpacer'
+import { keyLabel } from '../keys'
 import { createPortal } from 'react-dom'
 import type { Workspace } from '@shared/types'
 import { ProjectIcon } from './ProjectIcon'
@@ -188,6 +190,7 @@ function ClassicHeader({ ws, menu, threads }: { ws: Workspace; menu: (close: () 
   const { project, sub } = useTitles(ws)
   return (
     <header className="drag flex h-11 shrink-0 items-center gap-2 border-b border-line px-3">
+      <TitleBarSpacer />
       {/* Everything left of the pane toggles gives way first, so the toggles never slide under the right panel. */}
       <div className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden whitespace-nowrap">
         {!s.sidebarOpen && (
@@ -251,7 +254,7 @@ function WorkspacePaneHeader({ ws, leaf, focused, menu, threads }: { ws: Workspa
         </span>
       )}
       <DotsMenu menu={menu} align="right" />
-      <button className="shrink-0 rounded p-1 text-faint hover:bg-hover hover:text-fg" title="Close pane (⌘⌥W). The workspace keeps running." onClick={() => closePane(leaf.id)}>
+      <button className="shrink-0 rounded p-1 text-faint hover:bg-hover hover:text-fg" title={keyLabel('Close pane (⌘⌥W). The workspace keeps running.')} onClick={() => closePane(leaf.id)}>
         <IconX />
       </button>
     </header>
@@ -512,7 +515,7 @@ function GroupView({ ws, leaf, group, focused, accent }: { ws: Workspace; leaf: 
               focusGroup(leaf.id, group.id)
               void newChatTab(ws.id)
             }}
-            title={project ? 'New thread' : 'New chat (⌘T)'}
+            title={project ? 'New thread' : keyLabel('New chat (⌘T)')}
           >
             <IconPlus />
           </button>
@@ -622,7 +625,7 @@ export function MenuItem(p: { label: string; title?: string; danger?: boolean; h
     <button onClick={p.onClick} title={p.title} className={`flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-hover ${p.danger ? 'text-del' : ''}`}>
       {p.icon && <span className="text-muted">{p.icon}</span>}
       <span className="flex-1">{p.label}</span>
-      {p.hint && <span className="text-[11px] text-faint">{p.hint}</span>}
+      {p.hint && <span className="text-[11px] text-faint">{keyLabel(p.hint)}</span>}
     </button>
   )
 }

@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { TitleBarSpacer } from './TitleBarSpacer'
 import { useStore, reportError } from '../store'
 import { IconLeft, IconSidebar } from '../icons'
 import { FAMILIES, type ModelFamily, type UsageDashboard, type UsageHit, type WindowDetail } from '@shared/usageHistory'
@@ -549,6 +550,7 @@ export function UsagePage() {
   return (
     <div className="flex min-w-0 flex-1 flex-col">
       <div className="drag flex h-11 shrink-0 items-center gap-2 px-3">
+        <TitleBarSpacer />
         {!s.sidebarOpen && (
           <button title="Show sidebar" className="no-drag ml-[72px] rounded p-1 text-muted hover:bg-hover" onClick={() => s.set({ sidebarOpen: true })}>
             <IconSidebar width={16} height={16} />

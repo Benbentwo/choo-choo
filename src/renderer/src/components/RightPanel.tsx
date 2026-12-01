@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { TitleBarSpacer } from './TitleBarSpacer'
 import { createPortal } from 'react-dom'
 import type { CheckRun, FileChange, PrComment, PrInfo, Workspace } from '@shared/types'
 import { canUpdateBranch, fixChecksPrompt, nextPrAction, resolveConflictsPrompt, summarizeChecks } from '@shared/prStatus'
@@ -10,6 +11,7 @@ import { PanelEdge } from './PanelEdge'
 import { PaneClose, closeRightPane } from './PaneToggle'
 import { useFollowPrHead, useWorkspaceMode, type WsMode } from '../prReview'
 import { IconCollapse, IconComment, IconDown, IconEye, IconExpand, IconPR, IconSearch } from '../icons'
+import { keyLabel } from '../keys'
 import { BottomPanel } from './BottomPanel'
 import { ArtifactsTab, ChecksTab, FilesTab, ReviewTab } from './RightTabs'
 import { fmt } from './Stats'
@@ -95,6 +97,7 @@ export function RightPanel({ ws }: { ws: Workspace }) {
   return (
     <RightAside>
       <div className="drag flex h-11 shrink-0 items-center justify-end gap-2 border-b border-line px-3">
+        <TitleBarSpacer />
         {split && (
           <span className="mr-auto flex min-w-0 items-center gap-1.5 text-[12.5px]" title="The right panel follows the focused pane">
             <span className="shrink-0 text-muted">{s.repos.find((r) => r.id === ws.repoId)?.name} /</span>
@@ -105,7 +108,7 @@ export function RightPanel({ ws }: { ws: Workspace }) {
         <ExpandButton />
         <PrButton ws={ws} hasChanges={changes.length > 0} />
         <MergedActions ws={ws} />
-        <PaneClose testId="close-right" onClose={closeRightPane} title="Hide details (⌘⌥B)" />
+        <PaneClose testId="close-right" onClose={closeRightPane} title={keyLabel('Hide details (⌘⌥B)')} />
       </div>
 
       <div className={`flex min-h-0 flex-col ${s.bottomOpen ? 'flex-[1_1_50%]' : 'flex-1'}`}>
@@ -562,7 +565,7 @@ function RightAside({ children, testId }: { children: React.ReactNode; testId?: 
           side="left"
           min={RIGHT.min}
           max={() => rightMax(window.innerWidth, side)}
-          hint="drag far right to hide (⌘⌥B)"
+          hint={keyLabel('drag far right to hide (⌘⌥B)')}
           onCommit={(w) => savePanelWidth('rightWidth', w)}
           onReset={() => savePanelWidth('rightWidth', RIGHT.def)}
           onClose={() => s.set({ rightOpen: false })}
@@ -580,7 +583,7 @@ function ExpandButton() {
     <button
       data-testid="expand-right"
       className={`no-drag rounded-md border border-line p-[7px] hover:bg-hover ${expanded ? 'bg-raised text-fg' : 'text-muted'}`}
-      title={expanded ? 'Restore (⌘⇧E or Esc)' : 'Expand (⌘⇧E)'}
+      title={keyLabel(expanded ? 'Restore (⌘⇧E or Esc)' : 'Expand (⌘⇧E)')}
       onClick={() => toggleRightExpanded()}
     >
       {expanded ? <IconCollapse width={13} height={13} /> : <IconExpand width={13} height={13} />}
@@ -599,10 +602,11 @@ export function OrchestratorPanel({ ws }: { ws: Workspace }) {
   return (
     <RightAside testId="orchestrator-panel">
       <div className="drag flex h-11 shrink-0 items-center gap-2 border-b border-line px-3 text-[12.5px]">
+        <TitleBarSpacer />
         <span className="shrink-0 font-medium">Analytics</span>
         <span className="mr-auto truncate text-faint">{group ? group.name : s.repos.find((r) => r.id === ws.repoId)?.name} / Orchestrator</span>
         <ExpandButton />
-        <PaneClose testId="close-right" onClose={closeRightPane} title="Hide analytics (⌘⌥B)" />
+        <PaneClose testId="close-right" onClose={closeRightPane} title={keyLabel('Hide analytics (⌘⌥B)')} />
       </div>
       <div className="flex h-10 shrink-0 items-center gap-1 px-2">
         <span className="rounded-md bg-raised px-2.5 py-1 text-fg">Usage</span>

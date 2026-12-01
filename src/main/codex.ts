@@ -4,6 +4,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import type { ChatItem, Effort } from '@shared/types'
+import { spawnPlan } from './shell'
+import { killTree } from './processTree'
 
 export interface CodexRun {
   cwd: string
@@ -118,23 +120,36 @@ export function runCodex(o: CodexRun): Promise<{ ok: boolean; usage?: { input_to
   }).filter((p): p is string => !!p)
 
   return new Promise((resolve, reject) => {
-    const proc = spawn('codex', codexArgs({ cwd: o.cwd, effort: o.effort, readOnly: o.readOnly, threadId: o.threadId, imagePaths, prompt: o.prompt }), {
+    // On Windows codex is an npm .cmd shim run through cmd.exe, which can't carry a multi-line
+    // prompt: pass "-" and send the prompt on stdin instead.
+    const win = process.platform === 'win32'
+    const args = codexArgs({ cwd: o.cwd, effort: o.effort, readOnly: o.readOnly, threadId: o.threadId, imagePaths, prompt: win ? '-' : o.prompt })
+    const plan = win ? spawnPlan('codex', args) : { file: 'codex', args, shell: false }
+    const proc = spawn(plan.file, plan.args, {
       cwd: o.cwd,
       env: { ...process.env, ...o.env },
-      stdio: ['ignore', 'pipe', 'pipe']
+      stdio: [win ? 'pipe' : 'ignore', 'pipe', 'pipe'],
+      shell: plan.shell,
+      windowsHide: true
     })
+    if (win) {
+      proc.stdin?.on('error', () => {})
+      proc.stdin?.end(o.prompt)
+    }
     let stderr = ''
     let result: { ok: boolean; usage?: { input_tokens: number; output_tokens: number } } = { ok: false }
     o.onSpawn?.(proc.pid)
     let killTimer: ReturnType<typeof setTimeout> | undefined
     const onAbort = () => {
+      // Through cmd.exe the pid is the shell's, so end the whole tree.
+      if (plan.shell) return void killTree(proc.pid)
       proc.kill('SIGINT')
       // Codex ignored Ctrl-C: kill it.
       killTimer = setTimeout(() => proc.kill('SIGKILL'), CODEX_KILL_MS)
     }
     o.signal.addEventListener('abort', onAbort)
-    proc.stderr.on('data', (d) => (stderr = (stderr + d).slice(-4000)))
-    createInterface({ input: proc.stdout }).on('line', (line) => {
+    proc.stderr!.on('data', (d) => (stderr = (stderr + d).slice(-4000)))
+    createInterface({ input: proc.stdout! }).on('line', (line) => {
       let ev: any
       try {
         ev = JSON.parse(line)
