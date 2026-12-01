@@ -429,6 +429,28 @@ const scenes = {
       await d.shot?.('4-approved')
     }),
 
+  // A downloaded update's card is dismissed; the footer's Update button restarts into it later.
+  'update-dismiss': () =>
+    record('update-dismiss', { script: 'updates.json', update: 'update-release.json' }, async (d) => {
+      await d.wait(500)
+      await d.menu('toggle-terminal')
+      const card = d.page.getByTestId('update-card')
+      await card.waitFor({ timeout: 30_000 })
+      await d.moveTo(card.getByText('Update ready'))
+      await d.wait(1200)
+      await d.shot?.('1-update-ready')
+      await d.click(card.getByRole('button', { name: 'Dismiss' }))
+      await d.wait(1200)
+      const update = d.page.getByRole('button', { name: 'Update', exact: true })
+      await d.moveTo(update)
+      await d.wait(1500)
+      await d.shot?.('2-footer-update')
+      await d.click(update)
+      await d.page.getByTestId('update-card').getByText('Restarting…').first().waitFor({ timeout: 30_000 })
+      await d.wait(1800)
+      await d.shot?.('3-restarting')
+    }),
+
   // A chat's turn is cut off by a restart and picks up in the same chat when the app opens again.
   // Screenshots only (CHOO_DEMO_SHOTS); no GIF.
   'resume-after-restart': () =>
