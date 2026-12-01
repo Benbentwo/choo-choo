@@ -32,3 +32,16 @@ export function keyLabel(label: string, mac = isMac()): string {
     return keyName ? [...mods, keyName].join('+') : mods.join('+')
   })
 }
+
+/**
+ * Copy and paste keys for the terminal off macOS, where Ctrl+C and Ctrl+V are also what a shell
+ * reads. Like Windows Terminal: Ctrl+C copies when text is selected and interrupts otherwise,
+ * Ctrl+V pastes, and Ctrl+Shift+C / Ctrl+Shift+V always copy and paste. macOS keeps ⌘C and ⌘V.
+ */
+export function terminalKey(e: { key: string; ctrlKey: boolean; shiftKey: boolean; altKey: boolean; metaKey: boolean }, hasSelection: boolean, mac = isMac()): 'copy' | 'paste' | null {
+  if (mac || !e.ctrlKey || e.altKey || e.metaKey) return null
+  const key = e.key.toLowerCase()
+  if (key === 'v') return 'paste'
+  if (key === 'c' && (e.shiftKey || hasSelection)) return 'copy'
+  return null
+}

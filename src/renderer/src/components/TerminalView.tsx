@@ -3,6 +3,7 @@ import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import { useStore } from '../store'
 import { APPEARANCE_EVENT, pickAppearance, resolved, terminalTheme } from '../appearance'
+import { terminalKey } from '../keys'
 
 /**
  * A shell terminal, or with `attach` a read/write view onto a script's pty that the main process started.
@@ -40,6 +41,19 @@ export function TerminalView({ id, workspaceId, attach }: { id: string; workspac
       if (`${wsId}:${kind}` === id) term.reset()
     })
     term.onData((d) => window.api.ptyWrite(id, d))
+    // Windows and Linux: Ctrl+C with a selection copies and Ctrl+V pastes (see terminalKey). Returning
+    // false keeps xterm from sending the key to the shell; the browser's own copy or paste then runs.
+    term.attachCustomKeyEventHandler((e) => {
+      if (e.type !== 'keydown') return true
+      const action = terminalKey(e, term.hasSelection())
+      if (!action) return true
+      // Ctrl+Shift+C isn't a copy key to the browser, so copy by hand.
+      if (action === 'copy' && e.shiftKey) {
+        e.preventDefault()
+        void navigator.clipboard.writeText(term.getSelection()).catch(() => {})
+      }
+      return false
+    })
 
     const doFit = () => {
       if (disposed || !el.current?.offsetWidth) return

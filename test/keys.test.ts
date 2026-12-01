@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { keyLabel, mod } from '../src/renderer/src/keys'
+import { keyLabel, mod, terminalKey } from '../src/renderer/src/keys'
 
 describe('keyLabel', () => {
   it('leaves labels alone on macOS', () => {
@@ -41,5 +41,28 @@ describe('mod', () => {
     expect(mod({ metaKey: false, ctrlKey: true }, true)).toBe(false)
     expect(mod({ metaKey: false, ctrlKey: true }, false)).toBe(true)
     expect(mod({ metaKey: true, ctrlKey: false }, false)).toBe(false)
+  })
+})
+
+describe('terminalKey', () => {
+  const key = (k: string, o: Partial<{ ctrlKey: boolean; shiftKey: boolean; altKey: boolean; metaKey: boolean }> = {}) => ({ key: k, ctrlKey: true, shiftKey: false, altKey: false, metaKey: false, ...o })
+
+  it('leaves macOS alone', () => {
+    expect(terminalKey(key('c'), true, true)).toBeNull()
+    expect(terminalKey(key('v'), false, true)).toBeNull()
+  })
+
+  it('copies with a selection and interrupts without one', () => {
+    expect(terminalKey(key('c'), true, false)).toBe('copy')
+    expect(terminalKey(key('c'), false, false)).toBeNull()
+    expect(terminalKey(key('C', { shiftKey: true }), false, false)).toBe('copy')
+  })
+
+  it('pastes with Ctrl+V and Ctrl+Shift+V, and ignores other keys', () => {
+    expect(terminalKey(key('v'), false, false)).toBe('paste')
+    expect(terminalKey(key('V', { shiftKey: true }), false, false)).toBe('paste')
+    expect(terminalKey(key('v', { ctrlKey: false }), false, false)).toBeNull()
+    expect(terminalKey(key('v', { altKey: true }), false, false)).toBeNull()
+    expect(terminalKey(key('r'), true, false)).toBeNull()
   })
 })
