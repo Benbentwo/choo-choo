@@ -471,6 +471,10 @@ function GroupView({ ws, leaf, group, focused, accent }: { ws: Workspace; leaf: 
             </button>
           </div>
         )}
+        {/* Accent rule between the chat and terminal tabs and the open file/diff tabs. */}
+        {L.docTabs(group).length > 0 && (chats.length > 0 || group.terms.length > 0 || showReflectTab) && (
+          <div data-tab-separator aria-hidden className="mx-1 h-4 w-px shrink-0 self-center bg-accent" />
+        )}
         {L.docTabs(group).map((d) => {
           const on = !!doc && L.sameDoc(doc, d)
           return (
