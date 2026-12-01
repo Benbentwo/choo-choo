@@ -434,7 +434,8 @@ export async function grep(cwd: string, query: string, limit = 200): Promise<Gre
   const out = await tryGit(cwd, ['grep', '-n', '-I', '-i', '-F', '--untracked', '--max-count', '20', '-e', query])
   if (!out) return []
   const hits: GrepHit[] = []
-  for (const l of out.split('\n')) {
+  // Lines of a CRLF file end in \r, which `.` doesn't match.
+  for (const l of out.split(/\r?\n/)) {
     const m = l.match(/^(.+?):(\d+):(.*)$/)
     if (!m) continue
     hits.push({ path: m[1], line: Number(m[2]), text: m[3].trim().slice(0, 200) })

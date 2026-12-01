@@ -18,7 +18,8 @@ describe('parseGhApi', () => {
 })
 
 describe('startPrWatch', () => {
-  it('probes a known PR by number, and starts over when the workspace changes branch', async () => {
+  // The stand-in gh is a script; Windows only starts gh.exe, so this runs on macOS and Linux.
+  it.skipIf(process.platform === 'win32')('probes a known PR by number, and starts over when the workspace changes branch', async () => {
     const { mkdtempSync, writeFileSync, chmodSync, readFileSync } = await import('node:fs')
     const { tmpdir } = await import('node:os')
     const { join } = await import('node:path')

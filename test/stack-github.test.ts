@@ -47,7 +47,8 @@ describe('GitHub stack helpers', () => {
 
 // End to end against real git and a stand-in gh (test/fixtures/fake-gh.cjs): link, then merge through the middle PR.
 // Several hundred git and fake-gh process spawns, which can pass 5s on a busy macOS runner.
-describe('link and merge through', { timeout: 30_000 }, () => {
+// The stand-in gh is a script; Windows only starts gh.exe, so this runs on macOS and Linux.
+describe.skipIf(process.platform === 'win32')('link and merge through', { timeout: 30_000 }, () => {
   const run = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim()
   let ws: Workspace
   let stateFile: string

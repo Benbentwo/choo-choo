@@ -758,7 +758,8 @@ describe('host API', () => {
     expect(readFileSync(join(outside, 'secret.md'), 'utf8')).toBe('secret')
     expect(readdirSync(outside)).toEqual(['secret.md'])
     // A pipe left under a text file's name is refused, not waited on.
-    try {
+    // (Windows has no named pipes on disk; Git's mkfifo there makes something else.)
+    if (process.platform !== 'win32') try {
       execFileSync('mkfifo', [join(dir, '.choo-choo', 'pipe.md')])
       await expect(call(host, c, 'files.read', { repoId: 'r1', path: 'pipe.md' })).rejects.toThrow(/isn't a file/)
     } catch (e) {

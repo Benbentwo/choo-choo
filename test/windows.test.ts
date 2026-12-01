@@ -34,7 +34,9 @@ describe.runIf(win)('on Windows', () => {
 
   it('killTree ends a process and everything it started', async () => {
     // cmd.exe starts node, as an npm .cmd shim does.
-    const parent = spawn('cmd.exe', ['/d', '/c', 'node', '-e', 'setInterval(()=>{},1000)'], { stdio: 'ignore', windowsHide: true })
+    const dir = mkdtempSync(join(tmpdir(), 'choo-tree-'))
+    writeFileSync(join(dir, 'stay.js'), 'setInterval(() => {}, 1000)')
+    const parent = spawn('cmd.exe', ['/d', '/c', 'node', 'stay.js'], { cwd: dir, stdio: 'ignore', windowsHide: true })
     const pid = parent.pid!
     let below: number[] = []
     for (let i = 0; i < 40 && !below.length; i++) {
