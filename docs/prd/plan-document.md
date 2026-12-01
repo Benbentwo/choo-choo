@@ -2,10 +2,10 @@
 
 | | |
 |---|---|
-| Status | In progress |
+| Status | Shipped |
 | Owner | Claude |
 | Requested by | Ben, 2026-11-24 ("we should have better plan support") |
-| Last updated | 2026-11-25 |
+| Last updated | 2026-12-01 |
 
 ## Problem
 
@@ -66,7 +66,7 @@ Project threads (the orchestrator) had a worse problem: they ran with Write turn
 
 On for everyone, with no setting. Old chats need no migration. Their empty plan cards now show the plan text from the chat.
 
-README GIF: still to record from a cloud session (`scripts/demo/record.cjs` refuses to run on macOS).
+README GIF: `plan-document`, recorded from the real app by `scripts/demo/record.cjs` (plan mode, Plan doc split beside the chat, the plan file filling in, an edit saved, Changes, Approve and build).
 
 ## Open questions
 
