@@ -1,6 +1,6 @@
 import type * as Pty from 'node-pty'
 import { homedir } from 'node:os'
-import { argvShell, interactiveShell, scriptShell } from './shell'
+import { argvShell, interactiveShell, scriptEnv, scriptShell } from './shell'
 
 type Out = (id: string, data: string) => void
 type Exit = (id: string, code: number) => void
@@ -52,7 +52,7 @@ export function create(
       cols: 100,
       rows: 30,
       cwd: cwd || homedir(),
-      env: { ...(process.env as Record<string, string>), ...env, TERM: 'xterm-256color', COLORTERM: 'truecolor' }
+      env: { ...(process.env as Record<string, string>), ...(typeof command === 'string' ? scriptEnv() : {}), ...env, TERM: 'xterm-256color', COLORTERM: 'truecolor' }
     })
   } catch (e) {
     push(`\x1b[31mTerminal unavailable: ${(e as Error).message}\x1b[0m\r\n`)

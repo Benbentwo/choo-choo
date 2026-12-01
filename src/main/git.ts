@@ -1,11 +1,9 @@
-import { execFile } from 'node:child_process'
-import { promisify } from 'node:util'
+import { exec } from './exec'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { DiffStats, FileChange, GrepHit } from '@shared/types'
 import type { PrHeadSync } from '@shared/prReview'
 
-const exec = promisify(execFile)
 
 // Worktrees under ~/choo-choo/workspaces can pass Windows' 260-character path limit.
 const WIN_ARGS = process.platform === 'win32' ? ['-c', 'core.longpaths=true'] : []

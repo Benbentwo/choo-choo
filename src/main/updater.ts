@@ -1,16 +1,21 @@
 import { app, dialog, net, shell, type BrowserWindow } from 'electron'
 import { autoUpdater } from 'electron-updater'
-import { execFile } from 'node:child_process'
+import { exec } from './exec'
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { promisify } from 'node:util'
 import { isNewer, newestVersion, parseVersion, type AppUpdateMethod, type UpdateChannel, type UpdateStatus } from '@shared/updates'
 import { notesBetween, type GithubRelease, type ReleaseNote } from '@shared/releaseNotes'
 import { busyLine } from '@shared/restart'
 import * as store from './store'
 import { claudeSource, installedExecutable } from './claudeBinary'
+import { spawnPlan } from './shell'
 
-const run = promisify(execFile)
+const run = exec
+/** Runs your `claude`. On Windows an npm install is a .cmd shim, which only starts through cmd.exe. */
+function runClaude(path: string, args: string[], timeout: number) {
+  const plan = spawnPlan(path, args)
+  return run(plan.file, plan.args, { timeout, shell: plan.shell })
+}
 type Send = (channel: string, ...args: unknown[]) => void
 
 const RELEASES = 'https://github.com/Benbentwo/choo-choo/releases'
@@ -212,7 +217,7 @@ function bundledClaudeVersion(): string | undefined {
 async function binaryVersion(path: string | undefined): Promise<string | undefined> {
   if (!path) return undefined
   try {
-    const { stdout } = await run(path, ['--version'], { timeout: 15_000 })
+    const { stdout } = await runClaude(path, ['--version'], 15_000)
     return parseVersion(stdout)
   } catch {
     return undefined
@@ -253,7 +258,7 @@ export async function updateClaude(): Promise<UpdateStatus> {
   if (source !== 'installed' || !path) throw new Error('The bundled Claude Code updates with Choo Choo. Switch to your installed claude to update it on its own.')
   setClaude({ state: 'updating', error: undefined })
   try {
-    await run(path, ['update'], { timeout: 5 * 60 * 1000 })
+    await runClaude(path, ['update'], 5 * 60 * 1000)
   } catch (e) {
     setClaude({ state: 'error', error: `claude update failed: ${message(e)}` })
     return getStatus()

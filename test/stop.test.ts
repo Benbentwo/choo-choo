@@ -10,7 +10,7 @@ import { stoppedText } from '../src/shared/stop'
 const home = mkdtempSync(join(tmpdir(), 'choo-stop-'))
 vi.mock('electron', () => ({ app: { getPath: () => home } }))
 vi.mock('node:os', async (orig) => ({ ...(await orig<typeof import('node:os')>()), homedir: () => home }))
-vi.mock('../src/main/claudeBinary', () => ({ claudeExecutable: () => '/nonexistent/claude' }))
+vi.mock('../src/main/claudeBinary', () => ({ claudeExecutable: () => '/nonexistent/claude', claudeSdkExecutable: () => '/nonexistent/claude' }))
 vi.mock('../src/main/git', () => ({ snapshot: async () => null }))
 
 /**

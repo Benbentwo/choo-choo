@@ -6,7 +6,7 @@
 import { spawn } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import type { McpAddSpec, McpServerView } from '@shared/types'
-import { claudeExecutable } from './claudeBinary'
+import { claudeExecutable, claudeSdkExecutable } from './claudeBinary'
 import { runClaude } from './claudeCli'
 import { findOnPath } from './shell'
 
@@ -94,7 +94,7 @@ async function withSession<T>(cwd: string, env: Record<string, string>, fn: (q: 
     options: {
       abortController: abort,
       cwd: cwd || tmpdir(),
-      pathToClaudeCodeExecutable: claudeExecutable(),
+      pathToClaudeCodeExecutable: claudeSdkExecutable(),
       persistSession: false,
       settingSources: ['user', 'project', 'local'],
       env: { ...process.env, ...env }

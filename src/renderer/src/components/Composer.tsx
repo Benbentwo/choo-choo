@@ -547,7 +547,7 @@ export function Composer({ chat, ws }: { chat: Chat; ws: Workspace }) {
           </div>
           <button
             className={`rounded px-1.5 py-1 ${chat.planMode ? 'bg-amber-500/15 text-amber-400' : 'text-faint hover:bg-hover hover:text-fg'}`}
-            title="Plan mode: the agent proposes a plan before editing (⇧Tab)"
+            title={keyLabel('Plan mode: the agent proposes a plan before editing (⇧Tab)')}
             onClick={() => void update({ planMode: !chat.planMode })}
           >
             Plan

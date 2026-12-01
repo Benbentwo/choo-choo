@@ -198,9 +198,55 @@ jobs:
             dist/*.deb
             dist/*.yml
 
-  # Publishes once both platforms have uploaded, so the updater never sees a half-finished release.
+  # Unsigned x64 NSIS installer (decision 0026), uploaded to the draft prerelease the mac job made.
+  windows:
+    needs: mac
+    if: needs.mac.outputs.build == 'true'
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+      TAG: ${{ needs.mac.outputs.tag }}
+      VERSION: ${{ needs.mac.outputs.version }}
+      DRY_RUN: ${{ needs.mac.outputs.dry_run }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SHA }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: node scripts/install-claude-binaries.cjs win
+      - name: Build
+        run: |
+          npx electron-vite build
+          npx electron-builder --win --publish never -c.extraMetadata.version="$VERSION"
+          ls dist
+          dist/win-unpacked/resources/app.asar.unpacked/node_modules/@anthropic-ai/claude-agent-sdk-win32-x64/claude.exe --version
+      # beta.yml is what an installed app on the Beta channel reads.
+      - name: Upload to the prerelease
+        if: env.DRY_RUN != 'true'
+        run: |
+          files=(dist/*.exe dist/*.exe.blockmap)
+          for f in dist/beta.yml dist/latest.yml; do [ -f "$f" ] && files+=("$f"); done
+          gh release upload "$TAG" "${files[@]}" --clobber
+      - uses: actions/upload-artifact@v4
+        if: env.DRY_RUN == 'true'
+        with:
+          name: choo-choo-beta-windows
+          path: |
+            dist/*.exe
+            dist/beta.yml
+            dist/latest.yml
+
+  # Publishes once every platform has uploaded, so the updater never sees a half-finished release.
   publish:
-    needs: [mac, linux]
+    needs: [mac, linux, windows]
     if: always() && needs.mac.result == 'success' && needs.mac.outputs.build == 'true' && needs.mac.outputs.dry_run != 'true'
     runs-on: ubuntu-latest
     env:
@@ -209,16 +255,16 @@ jobs:
       TAG: ${{ needs.mac.outputs.tag }}
     steps:
       - name: Publish the prerelease
-        if: needs.linux.result == 'success'
+        if: needs.linux.result == 'success' && needs.windows.result == 'success'
         run: gh release edit "$TAG" --draft=false --prerelease --latest=false
-      - name: Remove the draft if the Linux build failed or was cancelled
-        if: needs.linux.result != 'success'
+      - name: Remove the draft if the Linux or Windows build failed or was cancelled
+        if: needs.linux.result != 'success' || needs.windows.result != 'success'
         run: |
           draft=$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null || echo false)
           if [ "$draft" = "true" ]; then gh release delete "$TAG" --yes; fi
           exit 1
       - name: Keep only the newest betas
-        if: needs.linux.result == 'success'
+        if: needs.linux.result == 'success' && needs.windows.result == 'success'
         run: |
           # Published prereleases whose tag has -beta., newest first; delete all but KEEP_BETAS, tags too.
           gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \

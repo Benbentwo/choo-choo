@@ -1,3 +1,4 @@
+import { lightsGap } from '../platform'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { TitleBarSpacer } from './TitleBarSpacer'
 import { useStore, reportError } from '../store'
@@ -552,7 +553,7 @@ export function UsagePage() {
       <div className="drag flex h-11 shrink-0 items-center gap-2 px-3">
         <TitleBarSpacer />
         {!s.sidebarOpen && (
-          <button title="Show sidebar" className="no-drag ml-[72px] rounded p-1 text-muted hover:bg-hover" onClick={() => s.set({ sidebarOpen: true })}>
+          <button title="Show sidebar" className={`no-drag ${lightsGap()} rounded p-1 text-muted hover:bg-hover`} onClick={() => s.set({ sidebarOpen: true })}>
             <IconSidebar width={16} height={16} />
           </button>
         )}

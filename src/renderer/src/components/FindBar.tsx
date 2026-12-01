@@ -145,7 +145,7 @@ export function FindBar({ box, watch }: { box: RefObject<HTMLElement | null>; wa
         className="w-48 rounded-md border border-line bg-bg px-2 py-0.5 text-[12px] text-fg outline-none focus:border-faint"
       />
       <span className="w-16 text-center text-[11px] text-faint tabular-nums">{!q ? '' : !ranges.length ? 'No results' : `${at + 1} of ${ranges.length >= MAX ? `${MAX}+` : ranges.length}`}</span>
-      <button className={btn} disabled={!ranges.length} title="Previous (⇧Enter)" onClick={() => step(-1)}>
+      <button className={btn} disabled={!ranges.length} title={keyLabel('Previous (⇧Enter)')} onClick={() => step(-1)}>
         <IconUp />
       </button>
       <button className={btn} disabled={!ranges.length} title="Next (Enter)" onClick={() => step(1)}>

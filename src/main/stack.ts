@@ -1,7 +1,6 @@
-import { execFile } from 'node:child_process'
+import { exec } from './exec'
 import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { promisify } from 'node:util'
 import type { Chat, FeedbackOptions, GithubStack, MergeThroughResult, PrInfo, Stack, StackJob, StackLayerStatus, StackStatus, Workspace } from '@shared/types'
 import { advanceStep, bottomFirst, feedbackSteps, githubLinkPlan, layerIndex, mergedBottom, mergeThroughPrs, nextLayerBranch, parentRef, prBaseFor, restackConflictPrompt, stackFeedbackPrompt } from '@shared/stack'
 import { summarizeChecks } from '@shared/prStatus'
@@ -14,7 +13,6 @@ import * as gh from './github'
  * See docs/prd/stacked-prs.md and docs/decisions/0010-one-worktree-per-stack.md.
  */
 
-const exec = promisify(execFile)
 /** Never open an editor: rebase --continue keeps the original messages. */
 const ENV = { ...process.env, GIT_EDITOR: 'true', GIT_SEQUENCE_EDITOR: 'true' }
 

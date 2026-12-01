@@ -4,7 +4,7 @@ import { useStore, addRepository, openOrchestrator } from '../store'
 import { IconAddon, IconEye, IconFolder, IconFolderPlus, IconGear, IconGlobe, IconOrchestrator, IconSidebar, IconTool } from '../icons'
 import { BrandMark } from './BrandMark'
 import { ContinueCard } from './ContinueWork'
-import { isMac } from '../platform'
+import { isMac, lightsGap } from '../platform'
 
 const TOOLS: Record<string, { name: string; install: string }> = {
   git: { name: 'Git for Windows (git and Git Bash)', install: 'winget install Git.Git' },
@@ -97,7 +97,7 @@ export function Home() {
       <div className="drag flex h-11 items-center px-3">
         <TitleBarSpacer />
         {!s.sidebarOpen && (
-          <button title="Show sidebar" className="no-drag ml-[72px] rounded p-1 text-muted hover:bg-hover" onClick={() => s.set({ sidebarOpen: true })}>
+          <button title="Show sidebar" className={`no-drag ${lightsGap()} rounded p-1 text-muted hover:bg-hover`} onClick={() => s.set({ sidebarOpen: true })}>
             <IconSidebar width={16} height={16} />
           </button>
         )}

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { Chat, ChatItem, Workspace } from '@shared/types'
 import { CHECK_IN_QUESTION, statusBlock, turnStart } from '@shared/liveStatus'
 import * as store from './store'
-import { claudeExecutable } from './claudeBinary'
+import { claudeSdkExecutable } from './claudeBinary'
 import { redactSecrets, renderTurn } from './extras'
 import { isRunning, liveCompacting, liveTasks } from './agent'
 
@@ -55,7 +55,7 @@ export async function checkIn(chat: Chat, ws: Workspace, question: string | unde
     const res = query({
       prompt,
       options: {
-        pathToClaudeCodeExecutable: claudeExecutable(),
+        pathToClaudeCodeExecutable: claudeSdkExecutable(),
         cwd: ws.path,
         model: 'sonnet',
         systemPrompt: SYSTEM,

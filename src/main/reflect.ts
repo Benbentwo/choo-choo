@@ -3,7 +3,7 @@ import type { Repo, Workspace } from '@shared/types'
 import { REFLECT_PROMPT, condenseTranscript, feedbackBlock, parseReflectResult, type ReflectProposal, type ReflectResult } from '@shared/reflect'
 import * as store from './store'
 import * as git from './git'
-import { claudeExecutable } from './claudeBinary'
+import { claudeSdkExecutable } from './claudeBinary'
 
 const running = new Map<string, AbortController>()
 const REFLECT_TOOLS = new Set(['Read', 'Glob', 'Grep'])
@@ -74,7 +74,7 @@ async function reflectOnce(ws: Workspace, repo: Repo, env: Record<string, string
     const q = query({
       prompt: `${REFLECT_PROMPT}\n\nThe repo is checked out in the current directory.\n\n${note}<session>\n${transcript}\n</session>`,
       options: {
-        pathToClaudeCodeExecutable: claudeExecutable(),
+        pathToClaudeCodeExecutable: claudeSdkExecutable(),
         cwd: ws.path,
         model,
         effort: 'high',

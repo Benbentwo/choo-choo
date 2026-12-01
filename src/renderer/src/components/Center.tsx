@@ -1,3 +1,4 @@
+import { lightsGap } from '../platform'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { TitleBarSpacer } from './TitleBarSpacer'
 import { keyLabel } from '../keys'
@@ -194,7 +195,7 @@ function ClassicHeader({ ws, menu, threads }: { ws: Workspace; menu: (close: () 
       {/* Everything left of the pane toggles gives way first, so the toggles never slide under the right panel. */}
       <div className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden whitespace-nowrap">
         {!s.sidebarOpen && (
-          <button title="Show sidebar" className="no-drag ml-[72px] shrink-0 rounded p-1 text-muted hover:bg-hover" onClick={() => s.set({ sidebarOpen: true })}>
+          <button title="Show sidebar" className={`no-drag ${lightsGap()} shrink-0 rounded p-1 text-muted hover:bg-hover`} onClick={() => s.set({ sidebarOpen: true })}>
             <IconSidebar width={16} height={16} />
           </button>
         )}

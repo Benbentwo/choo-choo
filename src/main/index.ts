@@ -19,7 +19,7 @@ import * as store from './store'
 import * as git from './git'
 import * as agent from './agent'
 import * as pty from './pty'
-import { agentShellEnv, missingWindowsTools, scriptShell } from './shell'
+import { agentShellEnv, missingWindowsTools, scriptEnv, scriptShell } from './shell'
 import { expandHome, isInside } from './paths'
 import { namesInUse, pickCityName } from './names'
 import { readScripts } from './scripts'
@@ -1104,7 +1104,7 @@ async function archiveWorkspace(id: string) {
     const { execFile } = await import('node:child_process')
     const sh = scriptShell(archiveCmd)
     await new Promise<void>((resolve) =>
-      execFile(sh.file, sh.args, { cwd: ws.path, env: { ...process.env, ...workspaceEnv(ws) }, timeout: 120_000 }, () => resolve())
+      execFile(sh.file, sh.args, { cwd: ws.path, env: { ...process.env, ...scriptEnv(), ...workspaceEnv(ws) }, timeout: 120_000, windowsHide: true }, () => resolve())
     )
   }
   if (repo) await archive.stashWorktree(ws)

@@ -187,6 +187,14 @@ export function scriptShell(
   return { file: bash ?? 'bash.exe', args: ['-lc', command] }
 }
 
+/**
+ * Extra env for a repo script on Windows. Git Bash's login shell changes to the home folder unless
+ * CHERE_INVOKING is set, and scripts must start in the workspace. Empty elsewhere.
+ */
+export function scriptEnv(platform: NodeJS.Platform = process.platform): Record<string, string> {
+  return platform === 'win32' ? { CHERE_INVOKING: '1' } : {}
+}
+
 /** What's missing on Windows for agents and scripts to work: Git (with Git Bash) and the GitHub CLI. */
 export function missingWindowsTools(): string[] {
   if (process.platform !== 'win32') return []

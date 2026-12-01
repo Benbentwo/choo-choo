@@ -5,7 +5,7 @@ import { isAbsolute } from 'node:path'
 import type { BackgroundTask, Chat, ChatItem, PermissionDecision, PermissionRequest, Workspace } from '@shared/types'
 import * as store from './store'
 import * as git from './git'
-import { claudeExecutable } from './claudeBinary'
+import { claudeSdkExecutable } from './claudeBinary'
 import { runCodex } from './codex'
 import { BUILTIN_ADVISOR_TOOL, builtinAdvisorResult, enabledSubagents, expandShortcuts, renderTurn, runAdvisor, steerMessage, systemAppend } from './extras'
 import * as orchestrator from './orchestrator'
@@ -136,7 +136,7 @@ export async function reviewPlan(chat: Chat, ws: Workspace, planItemId: string, 
       cwd: ws.path,
       model: 'opus',
       env: { ...process.env, ...env },
-      executable: claudeExecutable(),
+      executable: claudeSdkExecutable(),
       signal: abort.signal
     })
     item.silent = res.silent
@@ -527,7 +527,7 @@ export async function send(
     const q = query({
       prompt: channel.input as never,
       options: {
-        pathToClaudeCodeExecutable: claudeExecutable(),
+        pathToClaudeCodeExecutable: claudeSdkExecutable(),
         cwd: ws.path,
         model: chat.model,
         effort: chat.effort,
@@ -815,7 +815,7 @@ async function advise(
       cwd: ws.path,
       model: extras.advisorModel,
       env: { ...process.env, ...env },
-      executable: claudeExecutable(),
+      executable: claudeSdkExecutable(),
       signal: abort.signal
     })
     item.pending = false

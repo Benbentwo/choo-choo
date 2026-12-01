@@ -1,5 +1,4 @@
-import { execFile } from 'node:child_process'
-import { promisify } from 'node:util'
+import { exec } from './exec'
 import {
   commitPreview,
   fileExcerpt,
@@ -11,7 +10,6 @@ import {
   type LinkPreview,
 } from '@shared/githubLink'
 
-const exec = promisify(execFile)
 
 /** Answers stay fresh this long; a hover after that fetches again. */
 const TTL = 3 * 60_000

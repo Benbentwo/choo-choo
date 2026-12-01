@@ -120,7 +120,10 @@ async function playTurn(prompt) {
         out({ type: 'assistant', session_id: sessionId, parent_tool_use_id: null, uuid: randomUUID(), message: { id: randomUUID(), role: 'assistant', model, content: [{ type: 'tool_use', id, name, input: step.input ?? {} }] } })
         if (step.bash) {
           // Really run it, so stopping has a real process to end.
-          const child = spawn('sh', ['-c', step.bash], { stdio: 'ignore' })
+          // Windows has no `sh` to count on: a node process that just stays alive stands in for the command.
+          const child = process.platform === 'win32' ? spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' }) : spawn('sh', ['-c', step.bash], { stdio: 'ignore' })
+          // The smoke test (scripts/smoke) reads these to check that a force stop ended the whole tree.
+          if (process.env.CHOO_DEMO_PIDFILE) require('node:fs').appendFileSync(process.env.CHOO_DEMO_PIDFILE, `${process.pid} ${child.pid}\n`)
           children.add(child)
           await new Promise((r) => child.on('exit', r))
           children.delete(child)
