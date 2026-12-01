@@ -403,6 +403,15 @@ export function syncWorkspace(view: Extract<PaneView, { kind: 'workspace' }>, ch
   return { ...view, inner: inner!, focusGroup }
 }
 
+/**
+ * Shows a chat in a workspace pane: its group (or the focused one, if no group has it yet) gets
+ * focus, closes any open doc and selects the chat.
+ */
+export function focusChat(view: Extract<PaneView, { kind: 'workspace' }>, chatId: string): Extract<PaneView, { kind: 'workspace' }> {
+  const g = groupOf(view.inner, chatId) ?? ((findNode(view.inner, view.focusGroup) as Group | null) ?? leavesOf(view.inner)[0])
+  return { ...view, inner: mapNode(view.inner, g.id, (n) => ({ ...showDoc(n as Group, null), active: chatId })), focusGroup: g.id }
+}
+
 /** Moves a chat or terminal tab into another group of the same workspace, or splits it out beside one. */
 export function moveTab(inner: GNode, tabId: string, targetGroup: string, side?: Side): { inner: GNode; group: string } {
   const from = groupOf(inner, tabId)
