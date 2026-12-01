@@ -32,6 +32,7 @@ Start here when you join the project, human or agent. These docs hold what the c
 | [Custom system prompts](prd/system-prompts.md) | Shipped (PR #32) |
 | [Telemetry](prd/telemetry.md) | Shipped (PR #33, #37) |
 | [Review plan](prd/plan-review.md) | Shipped |
+| [Plan document](prd/plan-document.md) | Shipped |
 | [Integrations](prd/integrations.md) | Notion shipped; Linear not merged |
 | [Add PR comments to chat](prd/pr-comments.md) | Shipped (PR #48) |
 | [Line comments to the agent or a GitHub review](prd/review-comments.md) | Shipped (PR #84) |

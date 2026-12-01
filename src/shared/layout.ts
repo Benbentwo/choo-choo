@@ -13,8 +13,8 @@ export type Dir = 'row' | 'col'
 export type Side = 'left' | 'right' | 'top' | 'bottom'
 
 export interface Doc {
-  /** reflect: the workspace's Reflect tab. */
-  kind: 'diff' | 'file' | 'reflect'
+  /** reflect: the workspace's Reflect tab. plan: a chat's plan document, with the chat id as `path`. */
+  kind: 'diff' | 'file' | 'reflect' | 'plan'
   path: string
   /** Line to scroll to in a file. */
   line?: number
