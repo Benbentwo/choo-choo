@@ -15,7 +15,7 @@ symlinkSync(outside, join(dir, 'link'))
 
 describe('plan files', () => {
   it('lives under the Claude config dir', () => {
-    expect(plansDir({ CLAUDE_CONFIG_DIR: '/c' })).toBe('/c/plans')
+    expect(plansDir({ CLAUDE_CONFIG_DIR: '/c' })).toBe(join('/c', 'plans'))
     expect(plansDir({})).toMatch(/\.claude\/plans$/)
   })
 
