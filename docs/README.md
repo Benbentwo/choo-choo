@@ -37,6 +37,7 @@ Start here when you join the project, human or agent. These docs hold what the c
 | [Add PR comments to chat](prd/pr-comments.md) | Shipped (PR #48) |
 | [Line comments to the agent or a GitHub review](prd/review-comments.md) | Shipped (PR #84) |
 | [AI-drafted review comments in your GitHub review](prd/review.md) | Shipped (PRs #184, #189) |
+| [Reviews in a project: project memory and review lessons](prd/review-memory.md) | In review |
 | [Markdown preview diffs and syntax-colored diffs](prd/markdown-diff.md) | Shipped (PR #137, Mermaid #145) |
 | [Image diffs (PNG and SVG)](prd/image-diff.md) | Shipped (PR #141) |
 | [Show more of the file around a diff](prd/diff-context.md) | Shipped (PR #185) |

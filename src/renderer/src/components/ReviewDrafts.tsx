@@ -1,7 +1,9 @@
 import { useState } from 'react'
 import type { Workspace } from '@shared/types'
 import { draftProblem, goesInSummary, isTheirs, summaryWith, type ReviewEvent } from '@shared/prReview'
-import { useStore, openDoc, setCodeComments, destOf, codeCommentsMessage, reviewTarget, reportError, type CodeComment } from '../store'
+import { useStore, openDoc, setCodeComments, destOf, codeCommentsMessage, reviewTarget, reportError, removeCodeComment, setDroppedDrafts, type CodeComment } from '../store'
+import { draftChanges, type ReviewMemory } from '@shared/reviewLessons'
+import { normalizeReviewSettings } from '@shared/reviewUpdates'
 import { usePrDiffTarget, usePrReview, sendToAgent, useWorkspaceMode } from '../prReview'
 import { IconBot, IconGithub, IconX } from '../icons'
 import { SEVERITY_STYLE } from './RightTabs'
@@ -36,6 +38,7 @@ export function ReviewDrafts({ ws }: { ws: Workspace }) {
   const [busy, setBusy] = useState(false)
   const [posted, setPosted] = useState<string | null>(null)
   const [editing, setEditing] = useState<string | null>(null)
+  const [learned, setLearned] = useState<{ busy: boolean; lessons: string[]; memory?: ReviewMemory | null; error?: string } | null>(null)
   // Drafts GitHub won't take on their lines go in the summary; other problems block the submit.
   const outside = new Set(github.filter((c) => goesInSummary(c, target)).map((c) => c.id))
   const problems = new Map(github.map((c) => [c.id, outside.has(c.id) ? null : draftProblem(c, target)] as const))
@@ -51,6 +54,8 @@ export function ReviewDrafts({ ws }: { ws: Workspace }) {
       const inline = github.filter((c) => !outside.has(c.id))
       const r = await window.api.submitPrReview(ws.id, inline, summaryWith(body, github.filter((c) => outside.has(c.id))), event)
       setCodeComments(ws.id, (list) => list.filter((c) => destOf(c) !== 'github'))
+      void learn(draftChanges(github, useStore.getState().droppedDrafts[ws.id] ?? []))
+      setDroppedDrafts(ws.id, () => [])
       setBody('')
       setEvent('COMMENT')
       setPosted(r.url || review?.pr.url || '')
@@ -60,11 +65,22 @@ export function ReviewDrafts({ ws }: { ws: Workspace }) {
       setBusy(false)
     }
   }
+  // What the person changed in the AI's drafts goes to the review's memory as lessons (Settings › Reviews).
+  const learn = async ({ changes, kept }: ReturnType<typeof draftChanges>) => {
+    if (!changes.length || !normalizeReviewSettings(useStore.getState().settings.reviews).learnFromEdits) return setLearned(null)
+    setLearned({ busy: true, lessons: [] })
+    try {
+      const r = await window.api.learnFromReview(ws.id, changes, kept)
+      setLearned({ busy: false, lessons: r.lessons, memory: r.memory })
+    } catch (e) {
+      setLearned({ busy: false, lessons: [], error: e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(e) })
+    }
+  }
   const sendAgent = async () => {
     await sendToAgent(ws, codeCommentsMessage(agent, '', reviewTarget(review, mode)))
     setCodeComments(ws.id, (list) => list.filter((c) => destOf(c) !== 'agent'))
   }
-  const remove = (id: string) => setCodeComments(ws.id, (list) => list.filter((x) => x.id !== id))
+  const remove = (id: string) => removeCodeComment(ws.id, id)
   const update = (id: string, patch: Partial<CodeComment>) => setCodeComments(ws.id, (list) => list.map((x) => (x.id === id ? { ...x, ...patch } : x)))
   const link = 'text-[12px] text-faint hover:text-fg'
   const item = (c: CodeComment, i: number) => {
@@ -138,11 +154,12 @@ export function ReviewDrafts({ ws }: { ws: Workspace }) {
               Open
             </button>
           )}
-          <button title="Dismiss" className="text-faint hover:text-fg" onClick={() => setPosted(null)}>
+          <button title="Dismiss" className="text-faint hover:text-fg" onClick={() => (setPosted(null), setLearned(null))}>
             <IconX width={11} height={11} />
           </button>
         </div>
       )}
+      {posted !== null && learned && <Learned l={learned} />}
       {showGithub && (
         <div className="rounded-lg border border-line bg-bg">
           <div className="flex items-center gap-2 border-b border-line px-3 py-2 font-medium">
@@ -183,7 +200,7 @@ export function ReviewDrafts({ ws }: { ws: Workspace }) {
               {busy ? 'Submitting…' : 'Submit review to GitHub'}
             </button>
             {github.length > 0 && (
-              <button className="rounded-md border border-line px-2.5 py-1 text-[12.5px] text-muted hover:bg-hover" onClick={() => setCodeComments(ws.id, (list) => list.filter((c) => destOf(c) !== 'github'))}>
+              <button className="rounded-md border border-line px-2.5 py-1 text-[12.5px] text-muted hover:bg-hover" onClick={() => (setCodeComments(ws.id, (list) => list.filter((c) => destOf(c) !== 'github')), setDroppedDrafts(ws.id, () => []))}>
                 Discard
               </button>
             )}
@@ -204,6 +221,34 @@ export function ReviewDrafts({ ws }: { ws: Workspace }) {
             <span className="text-[12px] text-faint">{reviewing ? 'It answers and suggests changes; it won\'t push.' : 'or press ↵ in the chat'}</span>
           </div>
         </div>
+      )}
+    </div>
+  )
+}
+
+/** After a submit: the review lessons saved from what the person changed in the AI's drafts. */
+function Learned({ l }: { l: { busy: boolean; lessons: string[]; memory?: ReviewMemory | null; error?: string } }) {
+  const where = l.memory ? (l.memory.kind === 'project' ? `the ${l.memory.name} project's memory` : `${l.memory.name}'s memory`) : 'memory'
+  return (
+    <div className="rounded-lg border border-line bg-bg px-3 py-2 text-[12.5px]" data-testid="review-lessons">
+      {l.busy ? (
+        <span className="text-accent">Learning from your edits to the AI's drafts…</span>
+      ) : l.error ? (
+        <span className="text-muted">Couldn't save review lessons: {l.error}</span>
+      ) : l.lessons.length ? (
+        <>
+          <div className="font-medium">
+            Saved {l.lessons.length === 1 ? 'a review lesson' : `${l.lessons.length} review lessons`} to {where}
+          </div>
+          <ul className="selectable mt-1 list-disc pl-4 text-muted">
+            {l.lessons.map((x, i) => (
+              <li key={i}>{x}</li>
+            ))}
+          </ul>
+          <div className="mt-1 text-[11.5px] text-faint">The next AI review here follows them. Edit or remove them in the memory file.</div>
+        </>
+      ) : (
+        <span className="text-muted">Your edits didn't add a new review lesson.</span>
       )}
     </div>
   )

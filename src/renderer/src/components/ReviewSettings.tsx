@@ -293,6 +293,24 @@ export function ReviewSettingsSection({
         })}
       </Group>
 
+      <Group title="AI review comments">
+        <div className="text-[12px] text-faint">
+          Open a PR in a project to have AI reviews follow that project's
+          memory: its conventions, decisions and lessons from your past
+          reviews. Outside a project they use the repo's memory.
+        </div>
+        {Check({
+          k: "useMemory",
+          label: "Use project memory in AI reviews",
+          hint: "Draft review comments and Security review read it before they comment.",
+        })}
+        {Check({
+          k: "learnFromEdits",
+          label: "Learn from my edits to AI drafts",
+          hint: "When you submit, what you changed or deleted becomes short review lessons in that memory.",
+        })}
+      </Group>
+
       <Group title="Check GitHub every">
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex rounded-md border border-line text-[12px]">

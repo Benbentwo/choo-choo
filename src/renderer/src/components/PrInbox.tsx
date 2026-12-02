@@ -6,6 +6,8 @@ import { createPortal } from 'react-dom'
 import { NO_FILTERS, REVIEW, STATUS, UPDATED, activeCount, applyPrFilters, buttonLabel, toggleValue, valuesWithCounts, type Option, type PrFilters } from '@shared/prFilters'
 import { useStore, refreshPrInbox, openPrWorkspace, reportError, setPrReposCollapsed } from '../store'
 import { IconDown, IconGear, IconGithub, IconPR, IconRight, IconSidebar } from '../icons'
+import { Menu, type MenuItem } from './Menu'
+import { ProjectIcon } from './ProjectIcon'
 
 const FILTER_KEY = 'prs-filter'
 const FILTERS: { id: PrFilter; label: string }[] = [
@@ -63,10 +65,10 @@ export function PrInboxPage() {
     }
   }
 
-  const open = async (p: InboxPr) => {
+  const open = async (p: InboxPr, groupId?: string) => {
     setOpening(key(p))
     try {
-      await openPrWorkspace(p)
+      await openPrWorkspace(p, groupId)
     } catch (e) {
       reportError(e)
     } finally {
@@ -157,7 +159,7 @@ export function PrInboxPage() {
               </button>
               {!folded(g.repo) &&
                 g.prs.map((p) => (
-                  <PrRow key={key(p)} pr={p} selected={selected === key(p)} opening={opening === key(p)} onSelect={() => setSelected(key(p))} onOpen={() => void open(p)} onAuthor={() => setFilters({ authors: filters.authors.includes(p.author) ? filters.authors : [...filters.authors, p.author] })} />
+                  <PrRow key={key(p)} pr={p} selected={selected === key(p)} opening={opening === key(p)} onSelect={() => setSelected(key(p))} onOpen={(g) => void open(p, g)} onAuthor={() => setFilters({ authors: filters.authors.includes(p.author) ? filters.authors : [...filters.authors, p.author] })} />
                 ))}
             </section>
           ))}
@@ -167,8 +169,19 @@ export function PrInboxPage() {
   )
 }
 
-function PrRow({ pr, selected, opening, onSelect, onOpen, onAuthor }: { pr: InboxPr; selected: boolean; opening: boolean; onSelect: () => void; onOpen: () => void; onAuthor: () => void }) {
+function PrRow({ pr, selected, opening, onSelect, onOpen, onAuthor }: { pr: InboxPr; selected: boolean; opening: boolean; onSelect: () => void; onOpen: (groupId?: string) => void; onAuthor: () => void }) {
   const ws = useStore((s) => (pr.workspaceId ? s.workspaces.find((w) => w.id === pr.workspaceId) : undefined))
+  const groups = useStore((s) => (s.settings.experimentalProjects ? s.groups : []))
+  const [menu, setMenu] = useState<{ x: number; y: number } | 'button' | null>(null)
+  const more = useRef<HTMLButtonElement>(null)
+  // Opening a PR in a project lets its AI review follow the project's memory (docs/prd/review-memory.md).
+  const withRepo = groups.filter((g) => pr.repoId && g.repoIds.includes(pr.repoId))
+  const projectItems: MenuItem[] = [
+    { kind: 'label', label: ws ? 'Move the review to a project' : 'Open the review in a project' },
+    ...[...withRepo, ...groups.filter((g) => !withRepo.includes(g))].map(
+      (g): MenuItem => ({ label: g.name, icon: <ProjectIcon group={g} />, checked: ws?.orchestratorId === g.id, hint: withRepo.includes(g) ? undefined : 'adds the repo', onClick: () => onOpen(g.id) })
+    )
+  ]
   const openLabel = ws ? `Go to workspace ${ws.title}` : pr.repoId ? 'Open a workspace on this PR' : `Clone ${pr.repo} and open a workspace on this PR`
   const u = pr.update
   const fresh = !!u?.fresh
@@ -179,7 +192,12 @@ function PrRow({ pr, selected, opening, onSelect, onOpen, onAuthor }: { pr: Inbo
       role="button"
       tabIndex={-1}
       onClick={onSelect}
-      onDoubleClick={onOpen}
+      onDoubleClick={() => onOpen()}
+      onContextMenu={(e) => {
+        if (!groups.length) return
+        e.preventDefault()
+        setMenu({ x: e.clientX, y: e.clientY })
+      }}
       className={`group relative flex items-center gap-3 rounded-md px-2 py-2 ${selected ? 'bg-raised' : 'hover:bg-hover'}`}
     >
       {fresh && <span className="absolute top-[13px] -left-2.5 h-1.5 w-1.5 rounded-full bg-accent" title="Changed for you since you last looked" />}
@@ -250,6 +268,23 @@ function PrRow({ pr, selected, opening, onSelect, onOpen, onAuthor }: { pr: Inbo
         {opening ? 'Opening…' : fresh ? 'Review changes' : ws ? 'Go' : 'Open'}
         <IconRight width={14} height={14} />
       </button>
+      {groups.length > 0 && (
+        <button
+          ref={more}
+          className={`shrink-0 rounded p-1 text-muted hover:bg-hover hover:text-fg ${selected || menu ? '' : 'invisible group-hover:visible'}`}
+          title="Open in a project, so the AI review follows its memory"
+          aria-label="Open in a project"
+          data-testid="pr-open-in-project"
+          disabled={opening}
+          onClick={(e) => {
+            e.stopPropagation()
+            setMenu('button')
+          }}
+        >
+          <IconDown width={14} height={14} />
+        </button>
+      )}
+      {menu && <Menu items={projectItems} anchor={menu === 'button' ? more.current : null} at={menu === 'button' ? undefined : menu} onClose={() => setMenu(null)} />}
     </div>
   )
 }

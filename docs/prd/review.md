@@ -78,6 +78,8 @@ On for everyone. Reviews run before this change keep showing as findings, each w
 
 ## Future work
 
+- Project memory and lessons from your edits: done in [review-memory.md](review-memory.md).
+
 - Undo for a deleted draft.
 - Re-draft from a follow-up turn in the same review chat (today drafts come from the first finished reply).
 - Pull the pending github.com review's comments into the app's list, so they can be edited there too.

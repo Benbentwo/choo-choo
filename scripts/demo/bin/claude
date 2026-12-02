@@ -99,7 +99,9 @@ async function streamText(text, usage) {
 async function playTurn(prompt) {
   // The app's one-shot naming prompts get a JSON title; everything else plays the first matching turn.
   const naming = /^(Name this coding task|Below is a coding session|Below is a conversation about a software project)/.test(prompt)
-  const turn = naming ? null : pickTurn(prompt)
+  // Other one-shot helper prompts (review lessons, …) answered from the script's `oneShots`.
+  const oneShot = (script.oneShots ?? []).find((o) => new RegExp(o.match, 's').test(prompt))
+  const turn = naming || oneShot ? null : pickTurn(prompt)
   const started = Date.now()
   stuck = !!turn?.stuck
   interrupted = false
@@ -107,7 +109,7 @@ async function playTurn(prompt) {
     // Naming and other one-shot helper prompts.
     const m = /Task:\n([\s\S]*)$/.exec(prompt)
     const title = (script.titles ?? []).find((t) => new RegExp(t.match, 's').test(prompt))
-    const reply = title ? JSON.stringify({ title: title.title, branch: title.branch }) : m ? JSON.stringify({ title: 'Demo task', branch: 'demo-task' }) : 'OK.'
+    const reply = oneShot ? (typeof oneShot.reply === 'string' ? oneShot.reply : JSON.stringify(oneShot.reply)) : title ? JSON.stringify({ title: title.title, branch: title.branch }) : m ? JSON.stringify({ title: 'Demo task', branch: 'demo-task' }) : 'OK.'
     out({ type: 'assistant', session_id: sessionId, parent_tool_use_id: null, uuid: randomUUID(), message: { id: randomUUID(), role: 'assistant', model, content: [{ type: 'text', text: reply }] } })
   } else {
     for (const step of turn.steps) {

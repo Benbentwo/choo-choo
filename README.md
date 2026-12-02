@@ -98,6 +98,7 @@ Choo Choo is an open-source, community-driven option for people who want to keep
 **Review and ship**
 - **Build and Review modes.** Each workspace knows whether you're building it or reviewing someone else's PR, and the top right shows the PR and one button for the next step.
 - **Review before you ship.** Diffs against the PR's target branch, with arrows that show more of the file around a change and a Tree or Flat file list. GitHub-style reviews: AI drafts line comments with suggested changes into your review, you edit, delete or add your own, then submit it with Comment, Approve or Request changes. Line comments can also go to the agent instead.
+- **Reviews that remember.** Open a PR's review in a project and the AI drafts its comments following that project's memory: your conventions, decisions and lessons from past reviews. What you reword or delete in its drafts becomes a short lesson for next time.
 - **Markdown preview diffs.** A Markdown file's diff shows the rendered document with changed blocks marked, and you can comment right on it. Mermaid diagrams draw as diagrams. Code diffs keep their syntax colors on the green and red lines.
 - **Image diffs.** A changed PNG or SVG shows before and after side by side. Click one to open it full size and flip between the two.
 - **PRs page.** Every open PR waiting on your review, plus your own, grouped by repo. One click opens a workspace on the PR's branch. "Since your review" shows only what the author changed.
@@ -107,6 +108,10 @@ Choo Choo is an open-source, community-driven option for people who want to keep
 
 <p align="center">
   <img src="docs/media/gifs/ai-review.gif" alt="On a coworker's PR, the Review tab's Draft review comments runs an AI review. Three comments land in Your GitHub review, two with suggested changes. One is reworded in place, the diff shows the drafts on their lines with their suggestions, and the review is submitted with Request changes; the comment on a line outside the diff goes in the summary." width="900">
+</p>
+
+<p align="center">
+  <img src="docs/media/gifs/review-memory.gif" alt="A PR's Review tab says its AI review follows the repo's memory. Open in project picks Trip checkout, the workspace moves under that project in the sidebar, and the line now reads Trip checkout project, 1 lesson. Draft review comments drafts four comments that follow the project's conventions. One nit is deleted and one comment is shortened, the review is submitted, and two review lessons are saved to the project's memory." width="900">
 </p>
 
 <p align="center">
