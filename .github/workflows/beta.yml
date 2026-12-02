@@ -140,7 +140,16 @@ jobs:
         run: |
           # latest-mac.yml is what the updater reads; it lists the zips.
           test -f dist/latest-mac.yml || { echo "::error::No latest-mac.yml was built."; exit 1; }
-          gh release upload "$TAG" dist/*.dmg dist/*.zip dist/*.blockmap dist/latest-mac.yml --clobber
+          # GitHub turns spaces in asset names into dots ("Choo.Choo-…zip"), but latest-mac.yml names the zips
+          # "Choo-Choo-…zip" (v0.4.1-beta.97 404'd on that). Upload under hyphenated names, which also gives
+          # the blockmap the name the updater asks for (the zip's URL + .blockmap).
+          mkdir -p upload
+          for f in dist/*.dmg dist/*.zip dist/*.blockmap dist/latest-mac.yml; do cp "$f" "upload/$(basename "$f" | tr ' ' '-')"; done
+          # Every file the updater will ask for must be there.
+          for u in $(grep -E '^ *(- )?url: ' upload/latest-mac.yml | sed -E 's/.*url: *//'); do
+            test -f "upload/$u" || { echo "::error::latest-mac.yml names $u, which wasn't built."; ls upload; exit 1; }
+          done
+          gh release upload "$TAG" upload/* --clobber
       - name: Check signing and notarization
         if: steps.gate.outputs.build == 'true'
         run: |
@@ -272,6 +281,11 @@ jobs:
           assets=$(gh release view "$TAG" --json assets --jq '.assets[].name')
           for f in latest-mac.yml latest-linux.yml latest.yml; do
             grep -qx "$f" <<< "$assets" || { echo "::error::$TAG is missing $f."; exit 1; }
+          done
+          # And every file those list, under the exact name the updater asks for.
+          for f in latest-mac.yml latest-linux.yml latest.yml; do
+            gh release download "$TAG" -p "$f" -O - | grep -E '^ *(- )?(url|path): ' | sed -E 's/.*(url|path): *//' | sort -u \
+              | while read -r u; do grep -qxF "$u" <<< "$assets" || { echo "::error::$f names $u, which $TAG doesn't have."; exit 1; }; done
           done
           gh release edit "$TAG" --draft=false --prerelease --latest=false
       - name: Remove the draft if the Linux or Windows build failed or was cancelled
