@@ -137,8 +137,12 @@ export const REVIEW_KINDS: Record<ReviewSource, { name: string; short: string; a
   claude: { name: 'Claude Code /code-review', short: '/code-review', about: 'Claude Code\'s built-in bug hunt. Findings only; nothing is drafted or posted.' }
 }
 
-/** A chat's review kind. Chats from before `claude` existed are told apart by their title. */
-export const kindOf = (c: Pick<Chat, 'reviewKind' | 'title'>): ReviewSource => c.reviewKind ?? (c.title === 'Claude Code review' ? 'claude' : 'code')
+/**
+ * A chat's review kind. /code-review chats from before `claude` existed were saved as `code`, so they're
+ * told apart by their title.
+ */
+export const kindOf = (c: Pick<Chat, 'reviewKind' | 'title'>): ReviewSource =>
+  c.reviewKind === 'claude' || (c.reviewKind !== 'security' && c.title === 'Claude Code review') ? 'claude' : (c.reviewKind ?? 'code')
 
 /** A finding as shown in the diff, tagged with the review it came from and, for a draft, its id. */
 export type TaggedFinding = ReviewFinding & { source: ReviewSource; id?: string; chatId?: string }

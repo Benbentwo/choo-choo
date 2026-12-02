@@ -45,12 +45,20 @@ export function AgentReview({ ws }: { ws: Workspace }) {
   const drafts = slots.flatMap((r) => (r.chat && r.prepared ? r.prepared.filter((c) => !c.posted).map((c) => ({ c, chatId: r.chat!.id })) : []))
   const target = usePrDiffTarget(ws, !!pr && drafts.length > 0)
   const outside = target ? drafts.filter(({ c }) => preparedProblem(c, target)).length : 0
+  // Usually local commits that aren't pushed yet: no line number can be trusted, so all go in the summary.
+  const behind = !!target && !target.headMatches
+  const outsideNote = !pr
+    ? ''
+    : behind
+      ? `This worktree isn't on PR #${pr.number}'s latest commit (push or pull first), so all ${plural(drafts.length, 'comment')} would go in the review's summary instead of on their lines.`
+      : outside
+        ? `${plural(outside, 'comment')} on lines outside the PR's diff will go in the review's summary instead of inline.`
+        : ''
 
   const post = async () => {
     if (!pr) return
     const n = drafts.length
-    const note = outside ? `\n\n${plural(outside, 'comment')} on lines outside the PR's diff will go in the review's summary instead of inline.` : ''
-    if (!confirm(`Post ${plural(n, 'comment')} to PR #${pr.number} as one review from your GitHub account?${note}`)) return
+    if (!confirm(`Post ${plural(n, 'comment')} to PR #${pr.number} as one review from your GitHub account?${outsideNote ? `\n\n${outsideNote}` : ''}`)) return
     setBusy(true)
     try {
       const r = await window.api.postPreparedComments(ws.id, drafts.map((d) => d.c))
@@ -94,7 +102,7 @@ export function AgentReview({ ws }: { ws: Workspace }) {
         <div className="mx-3 mb-2 flex items-center gap-2 rounded-lg border border-add/40 bg-add/10 px-3 py-2 text-[12.5px]">
           <span className="flex-1">
             Posted a review on PR #{posted.number} with {plural(posted.inline, 'line comment')}
-            {posted.inBody ? `; ${plural(posted.inBody, 'comment')} went in the summary because ${posted.inBody === 1 ? 'its lines aren\'t' : 'their lines aren\'t'} in the PR's diff` : ''}.
+            {posted.inBody ? `; ${plural(posted.inBody, 'comment')} went in the summary because ${posted.inBody === 1 ? 'it' : 'they'} couldn't be placed on ${posted.inBody === 1 ? 'its' : 'their'} lines in the PR's diff` : ''}.
           </span>
           {posted.url && (
             <button className="text-muted hover:text-fg" onClick={() => void window.api.openExternal(posted.url)}>
@@ -115,7 +123,7 @@ export function AgentReview({ ws }: { ws: Workspace }) {
                 <IconGithub width={12} height={12} />
                 {busy ? 'Posting…' : `Post ${plural(drafts.length, 'comment')} to PR #${pr.number}`}
               </button>
-              <span className="text-[12px] text-faint">{outside ? `${outside} outside the PR's diff will go in the summary.` : 'Posted as one review, after you confirm.'}</span>
+              <span className={`text-[12px] ${behind ? 'text-amber-400' : 'text-faint'}`}>{behind ? `Worktree isn't on the PR's latest commit: all would go in the summary.` : outside ? `${outside} outside the PR's diff will go in the summary.` : 'Posted as one review, after you confirm.'}</span>
             </>
           ) : (
             <span className="text-[12px] text-faint">No open PR to post to.</span>

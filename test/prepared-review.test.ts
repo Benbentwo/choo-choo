@@ -27,7 +27,7 @@ describe('preparedReviewPayload', () => {
     expect(r.inline).toEqual(['in'])
     expect(r.inBody).toEqual(['gap', 'other', 'dirty', 'noline'])
     expect(r.payload.comments).toHaveLength(1)
-    expect(r.payload.body).toContain("4 comments are on lines outside this PR's diff")
+    expect(r.payload.body).toContain("4 comments couldn't be placed on their lines in this PR's diff")
     expect(r.payload.body).toContain('**`a.ts:6-10`**')
     expect(r.payload.body).toContain('**`b.ts:3`**')
     // A suggestion can't apply outside a line comment, so it is a plain code block there.
@@ -38,7 +38,7 @@ describe('preparedReviewPayload', () => {
   it('puts everything in the body when the worktree is not on the PR head', () => {
     const r = preparedReviewPayload([c('1', {})], { ...target, headMatches: false })
     expect(r.inline).toEqual([])
-    expect(r.payload.body).toContain('One comment is on lines outside')
+    expect(r.payload.body).toContain("One comment couldn't be placed on its lines")
   })
 })
 

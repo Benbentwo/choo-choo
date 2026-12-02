@@ -73,6 +73,7 @@ describe('draft review comments', () => {
   it('tells the two kinds of review apart, including old /code-review chats', () => {
     expect(kindOf({ reviewKind: 'claude', title: 'x' })).toBe('claude')
     expect(kindOf({ title: 'Claude Code review' })).toBe('claude')
+    expect(kindOf({ reviewKind: 'code', title: 'Claude Code review' })).toBe('claude')
     expect(kindOf({ title: 'Review' })).toBe('code')
     expect(kindOf({ reviewKind: 'security', title: 'Security review' })).toBe('security')
   })

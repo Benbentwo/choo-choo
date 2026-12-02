@@ -319,7 +319,7 @@ export function preparedReviewPayload(comments: PreparedComment[], target: PrDif
   for (const c of comments) (preparedProblem(c, target) ? inBody : inline).push(c)
   const body = inBody.length
     ? [
-        inBody.length === 1 ? 'One comment is on lines outside this PR\'s diff, so it is here instead of inline:' : `${inBody.length} comments are on lines outside this PR's diff, so they are here instead of inline:`,
+        inBody.length === 1 ? 'One comment couldn\'t be placed on its lines in this PR\'s diff, so it is here instead:' : `${inBody.length} comments couldn't be placed on their lines in this PR's diff, so they are here instead:`,
         ...inBody.map((c) => `**\`${findingWhere(c)}\`**\n\n${preparedText(c, false)}`)
       ].join('\n\n')
     : ''
