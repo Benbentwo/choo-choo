@@ -97,13 +97,21 @@ Choo Choo is an open-source, community-driven option for people who want to keep
 
 **Review and ship**
 - **Build and Review modes.** Each workspace knows whether you're building it or reviewing someone else's PR, and the top right shows the PR and one button for the next step.
-- **Review before you ship.** Diffs against the PR's target branch, an agent review that drafts PR comments with suggested changes for you to edit and post (or Claude Code's own /code-review), and line comments that go to the agent or into a GitHub review.
+- **Review before you ship.** Diffs against the PR's target branch, with arrows that show more of the file around a change and a Tree or Flat file list. GitHub-style reviews: AI drafts line comments with suggested changes into your review, you edit, delete or add your own, then submit it with Comment, Approve or Request changes. Line comments can also go to the agent instead.
 - **Markdown preview diffs.** A Markdown file's diff shows the rendered document with changed blocks marked, and you can comment right on it. Mermaid diagrams draw as diagrams. Code diffs keep their syntax colors on the green and red lines.
 - **Image diffs.** A changed PNG or SVG shows before and after side by side. Click one to open it full size and flip between the two.
 - **PRs page.** Every open PR waiting on your review, plus your own, grouped by repo. One click opens a workspace on the PR's branch. "Since your review" shows only what the author changed.
 - **Stacked PRs.** Keep a stack of PRs in one workspace, switch layers in one click, and let the app restack the PRs above after a change.
 - **PRs in one click.** Create a PR or draft, watch checks, re-run failures and squash-merge, all through your `gh` login.
 - **GitHub link previews.** GitHub links in chat show as short pills like `web#488` with a state dot. Hover one for a small card with its title, state, checks, review and size, and open it in a workspace from there.
+
+<p align="center">
+  <img src="docs/media/gifs/ai-review.gif" alt="On a coworker's PR, the Review tab's Draft review comments runs an AI review. Three comments land in Your GitHub review, two with suggested changes. One is reworded in place, the diff shows the drafts on their lines with their suggestions, and the review is submitted with Request changes; the comment on a line outside the diff goes in the summary." width="900">
+</p>
+
+<p align="center">
+  <img src="docs/media/gifs/diff-tools.gif" alt="The Changes list switches from Flat to Tree, grouping files into folders that fold and unfold. A Markdown file's code diff shows one changed line; the arrow above the hunk shows the lines above it, and the arrow below shows the rest of the file." width="900">
+</p>
 
 <p align="center">
   <img src="docs/media/gifs/markdown-diff.gif" alt="A Markdown file's diff opens as the rendered document: an edited sentence shows its old text in red above the new text in green, a removed list item is red and new sections are green. Clicking + Comment beside a list item opens the comment box, and the comment is queued for the agent under that item. Code shows the Markdown source, and a TSX file's diff keeps its syntax colors on the green and red lines." width="900">

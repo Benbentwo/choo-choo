@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | In progress |
+| Status | Shipped (PR #185) |
 | Owner | Choo Choo maintainers |
 | Requested by | Ben, 2026-12-02 (in-app comment) |
 | Last updated | 2026-12-02 |

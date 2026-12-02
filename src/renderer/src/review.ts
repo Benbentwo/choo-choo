@@ -173,14 +173,21 @@ export function withReviewDrafts(list: CodeComment[], chatId: string, kind: 'cod
   return [...keep, ...findings.map((f) => findingDraft(f, { reviewChat: chatId, reviewSource: kind, ...(commit ? { commit } : {}) }))]
 }
 
-/** Review chats started before drafting existed stay as findings, so an upgrade doesn't fill reviews with old comments. */
-function draftsSince(): number {
-  const v = Number(localStorage.getItem('reviewDraftsSince'))
-  if (v > 0) return v
-  const now = Date.now()
-  localStorage.setItem('reviewDraftsSince', String(now))
-  return now
-}
+/**
+ * Review chats started before drafting existed stay as findings, so an upgrade doesn't fill reviews with
+ * old comments. Set the first time the app starts with this code, before any review can finish.
+ */
+const DRAFTS_SINCE = (() => {
+  try {
+    const v = Number(localStorage.getItem('reviewDraftsSince'))
+    if (v > 0) return v
+    const now = Date.now()
+    localStorage.setItem('reviewDraftsSince', String(now))
+    return now
+  } catch {
+    return 0
+  }
+})()
 
 /** Review chats whose findings were already turned into drafts. Deleting every draft doesn't bring them back. */
 function markDrafted(chatId: string) {
@@ -232,7 +239,7 @@ export function useDraftReviewComments(ws: Workspace) {
   const { code, security } = useReview(ws.id)
   const review = usePrReview(ws)
   const open = review?.pr.state === 'OPEN'
-  const pending = [code, security].filter((r) => r.chat && r.findings && !r.running && !r.drafted && r.kind !== 'claude' && r.chat.createdAt >= draftsSince())
+  const pending = [code, security].filter((r) => r.chat && r.findings && !r.running && !r.drafted && r.kind !== 'claude' && r.chat.createdAt >= DRAFTS_SINCE)
   const target = usePrDiffTarget(ws, open && pending.length > 0)
   useEffect(() => {
     if (!open || !target) return

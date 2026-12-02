@@ -95,7 +95,7 @@ function ReviewStatus({ ws, r, open }: { ws: Workspace; r: ReviewState; open: bo
       : 'Drafting comments…'
     : r.drafted
       ? r.findings?.length
-        ? `Drafted ${plural(r.findings.length, 'comment')} into your review${drafts < r.findings.length ? ` (${drafts} still there)` : ''}.`
+        ? `Drafted ${plural(r.findings.length, 'comment')}${drafts ? ' into your review' : ''}.`
         : 'No issues found.'
       : r.findings
         ? r.findings.length

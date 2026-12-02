@@ -2,10 +2,10 @@
 
 | | |
 |---|---|
-| Status | Shipped (PR #84) |
+| Status | Shipped (PR #84; pending github.com reviews #187, #189) |
 | Owner | Claude |
 | Requested by | Ben, 2026-11-10 |
-| Last updated | 2026-11-12 |
+| Last updated | 2026-12-02 |
 
 ## Problem
 
@@ -29,9 +29,9 @@ Three cases:
 
 ## Non-goals
 
-- Syncing with a pending review started on github.com. Drafts live in the app until submitted. Its comments do show in the diff so they can be edited or deleted, but submitting it happens on github.com.
+- Pulling the app's drafts into a pending review on github.com before submit. Drafts live in the app until submitted; Submit review then adds them to that pending review and submits it.
 - Editing or deleting comments after they're posted.
-- Suggested-change blocks written for you. The Review tab's draft comments now do this ([Review tab](review.md)).
+- Suggested-change blocks written for you. AI draft comments now do this ([AI-drafted review comments](review.md)).
 
 ## User experience
 
@@ -44,7 +44,7 @@ Three cases:
 - **Agent on someone else's PR.** Agent comments and Ask agent tell the agent not to commit or push, and to answer or draft a GitHub suggestion instead.
 - **Agent findings.** Each finding in the diff has "Add to my review" (someone else's PR) or "Add to GitHub review" and Fix (your own). Adding copies it into your review as a draft you can edit.
 - **GitHub threads.** Unresolved threads show on their line: Reply posts on GitHub, Resolve resolves the thread, Ask agent sends the thread to the agent.
-- **Your pending comments on github.com.** Unsubmitted comments from a pending review you (or a tool using your `gh` sign-in) started on github.com show on their line tagged "Unsubmitted on github.com", with Edit and Delete (confirmed first). They aren't handed to the agent as PR feedback, and the app's Submit review doesn't post them: that review is submitted on github.com. Deleting the last one leaves the empty pending review on GitHub. A pending reply inside someone else's thread still shows as an ordinary reply, without Edit or Delete.
+- **Your pending comments on github.com.** Unsubmitted comments from a pending review you (or a tool using your `gh` sign-in) started on github.com show on their line tagged "Unsubmitted on github.com", with Edit and Delete (confirmed first). They aren't handed to the agent as PR feedback. Your GitHub review says it will submit them too, and Submit review adds the app's drafts to that pending review and submits it, since GitHub allows one pending review per person. Deleting the last one leaves the empty pending review on GitHub. A pending reply inside someone else's thread still shows as an ordinary reply, without Edit or Delete.
 - **Header.** A pill next to the branch says "Needs your review #214 · alex", "You approved #214 · alex", or "Your PR #212". Clicking it opens the Review tab.
 - **Lines GitHub won't take.** A comment can only go to GitHub when its lines are in the PR's diff, the worktree is on the PR's head commit, and the file has no uncommitted changes. Otherwise the GitHub option is off and says why, and drafts that no longer fit are marked before submit.
 

@@ -40,7 +40,9 @@ export function ReviewDrafts({ ws }: { ws: Workspace }) {
   const outside = new Set(github.filter((c) => goesInSummary(c, target)).map((c) => c.id))
   const problems = new Map(github.map((c) => [c.id, outside.has(c.id) ? null : draftProblem(c, target)] as const))
   const blocked = github.some((c) => problems.get(c.id))
-  const needsText = event !== 'APPROVE' && !github.length && !body.trim()
+  // Comments the person started in a review on github.com: Submit finishes that review, with these in it.
+  const onGithub = open ? (review?.info.pending?.length ?? 0) : 0
+  const needsText = event !== 'APPROVE' && !github.length && !onGithub && !body.trim()
   const ai = github.filter((c) => c.reviewChat).length
 
   const submit = async () => {
@@ -124,7 +126,7 @@ export function ReviewDrafts({ ws }: { ws: Workspace }) {
     )
   }
 
-  const showGithub = open && (theirs || github.length > 0)
+  const showGithub = open && (theirs || github.length > 0 || onGithub > 0)
   if (!showGithub && !agent.length && !posted) return null
   return (
     <div className="flex flex-col gap-3 px-3 pt-3 pb-1">
@@ -149,6 +151,11 @@ export function ReviewDrafts({ ws }: { ws: Workspace }) {
           </div>
           {github.length === 0 && <div className="px-3 py-2 text-[12.5px] text-faint">Draft comments with AI above, or click a line number in a diff to comment. Comments stay here as drafts until you submit.</div>}
           {github.map(item)}
+          {onGithub > 0 && (
+            <div className="border-t border-line/60 px-3 py-2 text-[12px] text-muted">
+              Also submits {onGithub === 1 ? 'the comment' : `the ${onGithub} comments`} you started in a review on github.com. They show in the diff, where you can edit or delete them.
+            </div>
+          )}
           <div className="border-t border-line/60 px-3 pt-2">
             <textarea
               rows={2}

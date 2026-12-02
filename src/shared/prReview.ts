@@ -220,6 +220,22 @@ export function reviewPayload(drafts: ReviewDraft[], body: string, event: Review
   }
 }
 
+/**
+ * The drafts as `addPullRequestReviewThread` inputs, for adding them to a review the person started on
+ * github.com: GitHub allows one pending review per person, so Submit finishes that one instead of
+ * starting another.
+ */
+export function pendingThreadInputs(drafts: ReviewDraft[], reviewId: string) {
+  return reviewPayload(drafts, '', 'COMMENT').comments.map((c) => ({
+    pullRequestReviewId: reviewId,
+    path: c.path,
+    body: c.body,
+    line: c.line,
+    side: c.side,
+    ...('start_line' in c ? { startLine: c.start_line, startSide: c.start_side } : {})
+  }))
+}
+
 const esc = (t: string) => t.replace(/</g, '&lt;').replace(/>/g, '&gt;')
 
 /**

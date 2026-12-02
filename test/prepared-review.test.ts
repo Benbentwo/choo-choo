@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { goesInSummary, preparedText, reviewPayload, splitSuggestion, suggestionBlock, summaryWith, type PrDiffTarget, type ReviewDraft } from '../src/shared/prReview'
+import { goesInSummary, pendingThreadInputs, preparedText, reviewPayload, splitSuggestion, suggestionBlock, summaryWith, type PrDiffTarget, type ReviewDraft } from '../src/shared/prReview'
 
 const target: PrDiffTarget = { lines: { 'a.ts': { new: [3, 4, 5, 6, 10], old: [] }, 'dirty.ts': { new: [1], old: [] } }, headMatches: true, dirty: ['dirty.ts'], head: 'abc' }
 const d = (over: Partial<ReviewDraft>): ReviewDraft => ({ file: 'a.ts', start: 3, end: 3, side: 'new', text: 'Fix it', ...over })
@@ -30,6 +30,15 @@ describe('AI drafts in the GitHub review', () => {
     expect(body).toBe("My summary\n\n2 comments couldn't be placed on their lines in this PR's diff:\n\n**`a.ts:6-10`**\n\nRange\n\nSuggested change:\n```\nx\n```\n\n**`b.ts`**\n\nWhole file")
     expect(summaryWith(' only ', [])).toBe('only')
     expect(summaryWith('', [d({ start: 7, end: 7 })])).toMatch(/^One comment couldn't be placed/)
+  })
+})
+
+describe('pendingThreadInputs', () => {
+  it('adds drafts to a review started on github.com, ranges and removed lines included', () => {
+    expect(pendingThreadInputs([d({ start: 3, end: 5 }), d({ start: 4, end: 4, side: 'old', text: 'Gone' })], 'PRR_1')).toEqual([
+      { pullRequestReviewId: 'PRR_1', path: 'a.ts', body: 'Fix it', line: 5, side: 'RIGHT', startLine: 3, startSide: 'RIGHT' },
+      { pullRequestReviewId: 'PRR_1', path: 'a.ts', body: 'Gone', line: 4, side: 'LEFT' }
+    ])
   })
 })
 

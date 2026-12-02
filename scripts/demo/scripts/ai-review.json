@@ -1,0 +1,75 @@
+{
+  "titles": [
+    {
+      "match": "promo code",
+      "title": "Promo code in the cart",
+      "branch": "promo-code"
+    }
+  ],
+  "turns": [
+    {
+      "match": "^Review the changes on this branch",
+      "steps": [
+        {
+          "sleep": 800
+        },
+        {
+          "text": "I'll read the diff against `main` and draft comments for you to check."
+        },
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git diff $(git merge-base HEAD main)"
+          },
+          "result": "diff --git a/src/components/CartSummary.tsx ...",
+          "wait": 900
+        },
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "src/pages/Checkout.tsx"
+          },
+          "result": "export function Checkout() { \u2026 }",
+          "wait": 600
+        },
+        {
+          "text": "Two small fixes in `CartSummary` and one question about where `promo` comes from.\n\n```json\n[\n  {\n    \"file\": \"src/components/CartSummary.tsx\",\n    \"line\": 3,\n    \"severity\": \"medium\",\n    \"message\": \"Use `===` and ignore case here, so a traveler who types `trail10` still gets the discount.\",\n    \"suggestion\": \"  const discount = promo?.toUpperCase() === 'TRAIL10' ? subtotal * 0.1 : 0\"\n  },\n  {\n    \"file\": \"src/components/CartSummary.tsx\",\n    \"startLine\": 7,\n    \"line\": 8,\n    \"severity\": \"low\",\n    \"message\": \"Format these like the total. As written, a $12.50 subtotal shows as `$12.5`.\",\n    \"suggestion\": \"      <div>Subtotal: ${subtotal.toFixed(2)}</div>\\n      {discount > 0 && <div>Promo: -${discount.toFixed(2)}</div>}\"\n  },\n  {\n    \"file\": \"src/pages/Checkout.tsx\",\n    \"line\": 7,\n    \"severity\": \"high\",\n    \"message\": \"`Checkout` never passes `promo` to `CartSummary`, so the discount can't show yet. Is the promo field coming in a follow-up PR?\"\n  }\n]\n```"
+        }
+      ]
+    },
+    {
+      "match": "promo code",
+      "steps": [
+        {
+          "sleep": 800
+        },
+        {
+          "text": "I'll add a promo code to the cart summary."
+        },
+        {
+          "tool": "Edit",
+          "input": {
+            "file_path": "src/components/CartSummary.tsx"
+          },
+          "writeFile": {
+            "path": "src/components/CartSummary.tsx",
+            "content": "export function CartSummary({ items = [], promo }: { items?: { name: string; price: number }[]; promo?: string }) {\n  const subtotal = items.reduce((s, i) => s + i.price, 0)\n  const discount = promo == 'TRAIL10' ? subtotal * 0.1 : 0\n  const total = subtotal - discount\n  return (\n    <aside>\n      <div>Subtotal: ${subtotal}</div>\n      {discount > 0 && <div>Promo: -${discount}</div>}\n      <div>Total: ${total.toFixed(2)}</div>\n    </aside>\n  )\n}\n"
+          },
+          "result": "Edited.",
+          "wait": 700
+        },
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git commit -am 'Promo code in the cart'"
+          },
+          "bash": "git add -A && git commit -qm 'Promo code in the cart'",
+          "result": "[promo-code] Promo code in the cart"
+        },
+        {
+          "text": "Added a `promo` prop to `CartSummary` that takes 10% off with `TRAIL10`, and committed it."
+        }
+      ]
+    }
+  ]
+}
