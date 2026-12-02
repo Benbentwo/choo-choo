@@ -1,6 +1,6 @@
 import { useEffect, useMemo } from 'react'
 import type { Chat, ChatItem, ReviewFinding } from '@shared/types'
-import { findingWhere, suggestionBlock } from '@shared/prReview'
+import { findingWhere, suggestionBlock, type PreparedComment } from '@shared/prReview'
 import { REVIEW_CRITERIA, SECURITY_RULES } from '@shared/agentRules'
 import { setPrepared, useStore } from './store'
 
@@ -210,4 +210,14 @@ export const fixMessage = (f: ReviewFinding) => `Fix this review finding in ${fi
 export function draftsMessage(list: ReviewFinding[]): string {
   if (list.length === 1) return fixMessage(list[0])
   return [`Fix these ${list.length} review findings. Use the suggested replacements where they fit.`, ...list.map((f, i) => `${i + 1}. ${fixItem(f)}`)].join('\n\n')
+}
+
+/**
+ * The question to ask before a new review of `kind` replaces the one in its slot (draft comments and
+ * /code-review share one, security has its own), or null when no unposted drafts would be hidden.
+ */
+export function hiddenDraftsQuestion(kind: ReviewSource, main: PreparedComment[] | undefined, security: PreparedComment[] | undefined): string | null {
+  const n = ((kind === 'security' ? security : main) ?? []).filter((c) => !c.posted).length
+  if (!n) return null
+  return `${n} unposted draft${n === 1 ? '' : 's'} from the last review will be hidden. Start a new review?`
 }

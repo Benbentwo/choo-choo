@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { parseFindings, findingsFromItems, splitFindingsBlock, kindOf, draftsMessage, REVIEW_PROMPT, SECURITY_REVIEW_PROMPT } from '../src/renderer/src/review'
+import { parseFindings, findingsFromItems, splitFindingsBlock, kindOf, draftsMessage, hiddenDraftsQuestion, REVIEW_PROMPT, SECURITY_REVIEW_PROMPT } from '../src/renderer/src/review'
 
 describe('review findings', () => {
   it('parses the last json block and normalizes fields', () => {
@@ -85,5 +85,16 @@ describe('draft review comments', () => {
     expect(msg).toContain('1. a.ts:3-5 (low): Use a loop')
     expect(msg).toContain('Suggested replacement for lines 3-5:\n```\nloop()\n```')
     expect(msg).toContain('2. b.ts:7 (high): Null deref')
+  })
+})
+
+describe('hiddenDraftsQuestion', () => {
+  const d = (id: string, posted?: boolean) => ({ id, file: 'a.ts', line: 1, severity: 'low' as const, message: 'm', posted })
+  it('asks only when the replaced review still has unposted drafts', () => {
+    expect(hiddenDraftsQuestion('code', [d('1'), d('2'), d('3', true)], undefined)).toBe('2 unposted drafts from the last review will be hidden. Start a new review?')
+    expect(hiddenDraftsQuestion('claude', [d('1')], undefined)).toBe('1 unposted draft from the last review will be hidden. Start a new review?')
+    expect(hiddenDraftsQuestion('code', [d('1', true)], undefined)).toBeNull()
+    expect(hiddenDraftsQuestion('code', undefined, [d('1')])).toBeNull()
+    expect(hiddenDraftsQuestion('security', [d('1')], [d('2')])).toMatch(/^1 unposted draft /)
   })
 })

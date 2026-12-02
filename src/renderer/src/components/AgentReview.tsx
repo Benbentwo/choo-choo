@@ -4,7 +4,7 @@ import { findingWhere, preparedProblem, type PreparedComment } from '@shared/prR
 import { diffBase } from '@shared/stack'
 import { useStore, openDoc, newChatTab, reportError, reviewTarget, setPrepared } from '../store'
 import { usePrDiffTarget, usePrReview, sendToAgent, useWorkspaceMode } from '../prReview'
-import { CLAUDE_CODE_REVIEW_PROMPT, REVIEW_KINDS, REVIEW_PROMPT, SECURITY_REVIEW_PROMPT, draftsMessage, seedPrepared, useReview, type ReviewSource, type ReviewState } from '../review'
+import { CLAUDE_CODE_REVIEW_PROMPT, REVIEW_KINDS, REVIEW_PROMPT, SECURITY_REVIEW_PROMPT, draftsMessage, hiddenDraftsQuestion, seedPrepared, useReview, type ReviewSource, type ReviewState } from '../review'
 import { SEVERITY_STYLE, sendFix } from './RightTabs'
 import { IconGithub, IconX } from '../icons'
 
@@ -28,6 +28,8 @@ export function AgentReview({ ws }: { ws: Workspace }) {
   const securityOn = extras.agents.securityReviewer
 
   const start = async (kind: ReviewSource) => {
+    const question = hiddenDraftsQuestion(kind, code.prepared, security.prepared)
+    if (question && !confirm(question)) return
     await newChatTab(ws.id)
     const s = useStore.getState()
     const chatId = s.activeChat[ws.id]

@@ -35,6 +35,7 @@ The Review tab had "Start review" and "/code-review" side by side with no word o
 - After a review the top row has the short buttons (Draft comments, Security review, /code-review) with the descriptions as tooltips.
 - **Results.** Each review has a section headed by its kind's name, with its status (reviewing…, N drafts · M posted, N findings), its description and Open chat.
 - **Draft comments.** Each shows severity, `file:line` or `file:start-end` (opens the diff at that line), the comment, and the suggested change as code. On hover: Edit, delete (×), and Ask the agent to fix this (not on someone else's PR). Edit opens the comment and the suggested change in text boxes; ⌘↵ saves and Esc cancels. Deleting is immediate.
+- **Starting another review.** Draft comments and /code-review share one place in the tab, and the security review has its own. If the review being replaced still has unposted drafts, the tab first asks "N unposted drafts from the last review will be hidden. Start a new review?"
 - **/code-review findings** stay a list of findings with Ask the agent to fix this, plus "Turn into draft comments", which copies them into drafts without suggestions.
 - **Posting.** With an open PR, the footer has "Post N comments to PR #x". It says how many will land in the summary because their lines aren't in the PR's diff. Pressing it asks for confirmation, posts one review, and shows "Posted a review on PR #x with N line comments" (and how many went in the summary) with Open. Posted drafts stay in the list, dimmed and tagged "posted", and can't be edited.
 - **No PR.** The footer says there is no open PR and offers "Send all to agent", which sends every draft, with its suggested code, to the workspace's chat as one message.
@@ -67,7 +68,7 @@ The Review tab had "Start review" and "/code-review" side by side with no word o
 
 ## Testing
 
-`test/review.test.ts` covers parsing of suggestions, ranges and the old `fix` field, the prompts, `kindOf` and the message to the agent. `test/prepared-review.test.ts` covers the payload: suggestions and ranges inline, and lines outside the diff, uncommitted files and a worktree behind the PR going into the body. Manual: run a review in `npm run dev`, edit and delete drafts, restart, and post to a PR with a stand-in `gh`.
+`test/review.test.ts` covers parsing of suggestions, ranges and the old `fix` field, the prompts, `kindOf`, the message to the agent and the question before a new review hides unposted drafts. `test/prepared-review.test.ts` covers the payload: suggestions and ranges inline, and lines outside the diff, uncommitted files and a worktree behind the PR going into the body. Manual: run a review in `npm run dev`, edit and delete drafts, restart, and post to a PR with a stand-in `gh`.
 
 ## Rollout
 
@@ -77,4 +78,5 @@ On for everyone. Reviews from before this change become drafts (without suggesti
 
 - Undo for a deleted draft.
 - Post drafts together with "Your GitHub review" as one Approve or Request changes review.
+- Bring back the hidden drafts of an earlier review (they stay in `localStorage`).
 - Re-draft from a follow-up turn in the same review chat (today drafts come from the first finished review).
