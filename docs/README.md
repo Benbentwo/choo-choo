@@ -33,7 +33,7 @@ Start here when you join the project, human or agent. These docs hold what the c
 | [Telemetry](prd/telemetry.md) | Shipped (PR #33, #37) |
 | [Review plan](prd/plan-review.md) | Shipped |
 | [Plan document](prd/plan-document.md) | Shipped |
-| [Integrations](prd/integrations.md) | Notion shipped; Linear not merged |
+| [Integrations](prd/integrations.md) | Notion shipped; Slack in review; Linear not merged |
 | [Add PR comments to chat](prd/pr-comments.md) | Shipped (PR #48) |
 | [Line comments to the agent or a GitHub review](prd/review-comments.md) | Shipped (PR #84) |
 | [AI-drafted review comments in your GitHub review](prd/review.md) | Shipped (PRs #184, #189) |

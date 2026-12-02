@@ -18,7 +18,12 @@ function buildCommit(): string {
 export default defineConfig({
   main: {
     plugins: [externalizeDepsPlugin()],
-    define: { __BUILD_COMMIT__: JSON.stringify(buildCommit()) },
+    define: {
+      __BUILD_COMMIT__: JSON.stringify(buildCommit()),
+      // The Slack app this build signs in with (docs/slack-app.md). A client ID is not a secret; empty
+      // means people paste their own in Settings > Integrations.
+      __SLACK_CLIENT_ID__: JSON.stringify(process.env.CHOO_CHOO_SLACK_CLIENT_ID ?? '')
+    },
     resolve: { alias: { '@shared': resolve('src/shared') } }
   },
   preload: {

@@ -27,7 +27,7 @@ export interface Loopback {
  * provider needs the redirect URI registered ahead of time; 0 picks a free port (for dynamic client
  * registration, where the URI is sent at registration).
  */
-export async function startLoopback(port = 0, path = '/callback', timeoutMs = 5 * 60_000): Promise<Loopback> {
+export async function startLoopback(port = 0, path = '/callback', timeoutMs = 5 * 60_000, host: '127.0.0.1' | 'localhost' = '127.0.0.1'): Promise<Loopback> {
   let resolve!: (code: string) => void
   let reject!: (e: Error) => void
   const result = new Promise<string>((res, rej) => ((resolve = res), (reject = rej)))
@@ -66,7 +66,9 @@ export async function startLoopback(port = 0, path = '/callback', timeoutMs = 5 
     server.close()
   }
   return {
-    redirectUri: `http://127.0.0.1:${actual}${path}`,
+    // The listener is always on 127.0.0.1; `host` only changes how the redirect URI is spelled, for
+    // providers (Slack) that match it against a registered `http://localhost:…` URL.
+    redirectUri: `http://${host}:${actual}${path}`,
     async waitForCode(authUrl, state) {
       expected = state
       timer = setTimeout(() => reject(new Error('Sign-in timed out')), timeoutMs)

@@ -15,10 +15,11 @@ const KINDS: { id: WorkspaceSource['kind']; label: string }[] = [
   { id: 'pr', label: 'PRs' },
   { id: 'branch', label: 'Branches' },
   { id: 'issue', label: 'Issues' },
-  { id: 'notion', label: 'Notion' }
+  { id: 'notion', label: 'Notion' },
+  { id: 'slack', label: 'Slack' }
 ]
 /** Source tabs that need a sign-in from Settings > Integrations. */
-const SIGN_IN: Record<IntegrationId, string> = { linear: 'pick an issue', notion: 'start from a page or task' }
+const SIGN_IN: Record<IntegrationId, string> = { linear: 'pick an issue', notion: 'start from a page or task', slack: 'start from a thread' }
 
 /** Conductor-style composer for a new workspace: pick the repo, the model, and optionally a PR, branch or issue to start from. */
 export function NewWorkspace({ repoId }: { repoId: string }) {
@@ -141,7 +142,7 @@ export function NewWorkspace({ repoId }: { repoId: string }) {
               </span>
             )}
             <div className="flex-1" />
-            <button ref={sourceBtn} className="flex items-center gap-1 rounded px-1.5 py-1 text-muted hover:bg-hover hover:text-fg" title="Start from a PR, branch, issue or Notion page" onClick={() => setMenu(menu === 'source' ? null : 'source')}>
+            <button ref={sourceBtn} className="flex items-center gap-1 rounded px-1.5 py-1 text-muted hover:bg-hover hover:text-fg" title="Start from a PR, branch, issue, Notion page or Slack thread" onClick={() => setMenu(menu === 'source' ? null : 'source')}>
               <IconGithub /> <IconDown className="text-faint" />
             </button>
           </div>
@@ -211,7 +212,7 @@ export function NewWorkspace({ repoId }: { repoId: string }) {
         </div>
         <div className="mt-2 flex items-center gap-1.5 px-1 text-[12px] text-faint">
           {source ? (
-            `Starts the workspace on ${source.source.kind === 'issue' || source.source.kind === 'notion' ? 'a new branch for' : ''} ${source.title}.`
+            `Starts the workspace on ${source.source.kind === 'issue' || source.source.kind === 'notion' || source.source.kind === 'slack' ? 'a new branch for' : ''} ${source.title}.`
           ) : (
             <>
               Starts a new branch from
@@ -258,7 +259,7 @@ function SourcePicker({ anchor, repoId, onPick, onClose }: { anchor: HTMLElement
   const [signingIn, setSigningIn] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
   const integrations = useIntegrations()
-  const service = kind === 'notion' ? kind : null
+  const service = kind === 'notion' || kind === 'slack' ? kind : null
   const account = service ? integrations.items?.find((i) => i.id === service) : undefined
   const needsSignIn = !!service && !account?.connected
 
@@ -319,7 +320,7 @@ function SourcePicker({ anchor, repoId, onPick, onClose }: { anchor: HTMLElement
             setKind(KINDS[(KINDS.findIndex((k) => k.id === kind) + 1) % KINDS.length].id)
           }
         }}
-        placeholder={kind === 'branch' ? 'Search branches' : kind === 'notion' ? 'Search Notion pages and tasks, or paste a link' : 'Search by title, number, or author'}
+        placeholder={kind === 'branch' ? 'Search branches' : kind === 'notion' ? 'Search Notion pages and tasks, or paste a link' : kind === 'slack' ? 'Paste a link to a Slack message' : 'Search by title, number, or author'}
         className="w-full border-b border-line bg-transparent px-3 py-2.5 outline-none placeholder:text-faint"
       />
       <div className="flex gap-1 border-b border-line px-2 py-1.5">
@@ -342,7 +343,7 @@ function SourcePicker({ anchor, repoId, onPick, onClose }: { anchor: HTMLElement
           </div>
         )}
         {!err && (needsSignIn ? !account : items === null) && <div className="px-2 py-3 text-[12px] text-faint">Loading…</div>}
-        {items?.length === 0 && <div className="px-2 py-3 text-[12px] text-faint">{kind === 'notion' && !q.trim() ? 'Type to search Notion, or paste a page link.' : 'Nothing found.'}</div>}
+        {items?.length === 0 && <div className="px-2 py-3 text-[12px] text-faint">{kind === 'notion' && !q.trim() ? 'Type to search Notion, or paste a page link.' : kind === 'slack' ? 'Paste a link to any message in the thread (Copy link in Slack).' : 'Nothing found.'}</div>}
         {items?.map((o, i) => (
           <button key={JSON.stringify(o.source)} onMouseEnter={() => setSel(i)} onClick={() => onPick(o)} className={`flex w-full items-center gap-3 rounded px-2 py-1.5 text-left ${i === sel ? 'bg-hover' : ''}`}>
             <div className="min-w-0 flex-1">

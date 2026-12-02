@@ -13,6 +13,7 @@ import { revisePlanMessage, reviewPlan as runPlanReview } from './planReview'
 import { planFileOf, readPlanFile, writePlanFile } from './plans'
 import { planTextOf, planVersions } from '@shared/plans'
 import * as notion from './integrations/notion'
+import * as slack from './integrations/slack'
 import { buildSystemPrompt } from '@shared/systemPrompt'
 import { resolveOutputStyle } from '@shared/outputStyle'
 import { onModelReported } from '@shared/modelSwitch'
@@ -558,6 +559,10 @@ export async function send(
     if (store.get().settings.notionAgentTools) {
       const server = await notion.agentServer()
       if (server) mcpServers.notion = server
+    }
+    if (store.get().settings.slackAgentTools) {
+      const server = await slack.agentServer()
+      if (server) mcpServers.slack = server
     }
     const first = expandShortcuts(prompt, extras)
     const channel = inputChannel(sdkUserMessage(turnPrefix ? `${turnPrefix}\n\n${first}` : first, images), turnDone)

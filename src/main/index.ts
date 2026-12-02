@@ -56,6 +56,7 @@ import { CHECK_IN_COMMAND, isStatusQuestion } from '@shared/liveStatus'
 import * as cloud from './cloud'
 import { registerIntegrationsIpc } from './integrations'
 import * as notion from './integrations/notion'
+import * as slack from './integrations/slack'
 import * as addonHost from './addonHost'
 import { originUrl, githubSlug } from './share'
 import { prBranch, type PrInbox } from '@shared/prInbox'
@@ -218,6 +219,8 @@ async function createWorkspace(repoId: string, source?: WorkspaceSource, folders
       context = gh.issueContext(source.number, issue)
     } else if (source?.kind === 'notion') {
       context = notion.pageContext(await notion.fetchPage(source.id))
+    } else if (source?.kind === 'slack') {
+      context = slack.threadContext(await slack.fetchThread(source.url))
     }
   }
   const workspace: Workspace = { id: randomUUID(), repoId, name, branch, ...(prNumber ? { prNumber } : {}), ...(source?.kind === 'issue' ? { issueNumber: source.number } : {}), baseRef, path, title, named, createdAt: Date.now() }
@@ -330,6 +333,7 @@ async function listSources(repoId: string, kind: WorkspaceSource['kind'], query:
   if (kind === 'pr') return gh.listPrs(repo.path, query)
   if (kind === 'issue') return gh.listIssues(repo.path, query)
   if (kind === 'notion') return notion.search(query)
+  if (kind === 'slack') return slack.search(query)
   const q = query.toLowerCase()
   return (await git.remoteBranches(repo.path))
     .filter((b) => b.name.toLowerCase().includes(q))

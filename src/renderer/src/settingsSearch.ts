@@ -138,6 +138,8 @@ export const SETTINGS_INDEX: SettingEntry[] = [
   { section: 'addons', label: 'From your sources', hint: 'Add-ons you can install.', keywords: 'addon install available' },
   { section: 'integrations', label: 'Linear', hint: 'Sign in to Linear.', keywords: 'issues tickets oauth integration' },
   { section: 'integrations', label: 'Notion', hint: 'Sign in to Notion.', keywords: 'docs pages oauth integration' },
+  { section: 'integrations', label: 'Slack', hint: 'Sign in to Slack.', keywords: 'chat messages threads oauth integration' },
+  { section: 'integrations', label: 'Slack app client ID', hint: 'The Slack app Choo Choo signs in with.', keywords: 'slack client id app pkce' },
 
   // Updates
   { section: 'updates', label: 'Check for Choo Choo updates', keywords: 'update version upgrade release' },
