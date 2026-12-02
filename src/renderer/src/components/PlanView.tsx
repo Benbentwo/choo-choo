@@ -9,6 +9,7 @@ import { previewBlocks } from '../mdPreview'
 import { COMPONENTS, MarkdownDiff } from './MarkdownDiff'
 import { MarkdownInput } from './MarkdownInput'
 import { FindBar } from './FindBar'
+import { keyLabel } from '../keys'
 
 type Mode = 'plan' | 'edit' | 'changes'
 
