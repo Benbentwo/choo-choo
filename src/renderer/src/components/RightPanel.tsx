@@ -508,7 +508,8 @@ function PrButton({ ws, hasChanges }: { ws: Workspace; hasChanges: boolean }) {
           )}
         </button>
       )}
-      <div className="no-drag relative flex items-center rounded-md border border-line">
+      {/* One line, never squeezed by the breadcrumb; the button's tint follows the rounded border. */}
+      <div className="no-drag relative flex shrink-0 items-center rounded-md border border-line whitespace-nowrap [&>button:first-child]:rounded-l-md [&>button:last-of-type]:rounded-r-md">
         {pr && mode === 'review' ? (
           <button
             className="flex items-center gap-1.5 bg-sky-400/15 px-2.5 py-1 text-sky-400 hover:bg-sky-400/25"
