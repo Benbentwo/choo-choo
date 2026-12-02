@@ -108,21 +108,24 @@ const diffScope = (base: string) =>
 
 /**
  * The Review tab's "Draft review comments" prompt: findings come back as ready-to-post PR comments with
- * suggested changes. With the reviewer agent on, it adds the reviewer's stricter rules.
+ * suggested changes. With the reviewer agent on, it adds the reviewer's stricter rules; `memory` is the
+ * project memory block (memoryForReview in shared/reviewLessons.ts).
  */
-export const REVIEW_PROMPT = (base: string, strict = false) =>
+export const REVIEW_PROMPT = (base: string, strict = false, memory = '') =>
   [
     `Review ${diffScope(base)}.`,
     DRAFT_ONLY,
+    ...(memory ? ['', memory, ''] : []),
     'Look for bugs, missed edge cases, security problems, and code that does not match the conventions of this repo.',
     ...(strict ? ['', REVIEW_CRITERIA, ''] : []),
     ...COMMENTS_FORMAT
   ].join('\n')
 
-export const SECURITY_REVIEW_PROMPT = (base: string) =>
+export const SECURITY_REVIEW_PROMPT = (base: string, memory = '') =>
   [
     `Do a security review of ${diffScope(base)}, plus any code those changes reach.`,
     DRAFT_ONLY,
+    ...(memory ? ['', memory, ''] : []),
     SECURITY_RULES,
     'Map critical and high severity to "high", medium to "medium", and low or informational to "low". Start each message with the CWE id when one fits.',
     ...COMMENTS_FORMAT
@@ -159,7 +162,7 @@ export function findingDraft(f: ReviewFinding, extra: Partial<CodeComment> = {})
   const end = f.line ?? 0
   const start = f.startLine && f.startLine < end ? f.startLine : end
   const text = f.suggestion ? preparedText(f) : f.fix ? `${f.message}\n\n${f.fix}` : f.message
-  return { id: crypto.randomUUID(), file: f.file, start, end, side: 'new', code: '', text, dest: 'github', fromFinding: true, severity: f.severity, ...extra }
+  return { id: crypto.randomUUID(), file: f.file, start, end, side: 'new', code: '', text, aiText: text, dest: 'github', fromFinding: true, severity: f.severity, ...extra }
 }
 
 /**

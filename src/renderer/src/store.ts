@@ -99,6 +99,7 @@ interface UI {
   openDoc: Record<string, Doc | null>
   /** Comments on diff lines, per workspace: queued for the agent, or drafts in the person's GitHub review. */
   codeComments: Record<string, CodeComment[]>
+  droppedDrafts: Record<string, DroppedDraft[]>
   /** Review chats whose findings were turned into GitHub review drafts (once each). */
   draftedReviews: string[]
   /** The workspace's PR with its author, the signed-in gh user and open feedback; loaded by the PR button. */
@@ -203,6 +204,7 @@ export const useStore = create<UI>((set, get) => ({
   activeChat: {},
   openDoc: {},
   codeComments: loadCodeComments(),
+  droppedDrafts: loadDropped(),
   draftedReviews: loadDraftedReviews(),
   prReview: {},
   prVersion: {},
@@ -719,12 +721,16 @@ export function refreshPrInbox(): Promise<void> {
 
 /**
  * Opens a workspace checked out on a PR's branch, on the Review tab. Reuses one that's already open,
- * and clones the repo first when it isn't a project yet.
+ * and clones the repo first when it isn't a project yet. With a project, the workspace opens in it.
  */
-export async function openPrWorkspace(pr: InboxPr) {
+export async function openPrWorkspace(pr: InboxPr, groupId?: string) {
   const st = useStore.getState()
   reviewingPr(pr)
   if (pr.workspaceId && st.workspaces.some((w) => w.id === pr.workspaceId && !w.archived)) {
+    if (groupId) {
+      await window.api.setWorkspaceProject(pr.workspaceId, groupId)
+      await refreshState()
+    }
     st.set({ rightOpen: true, rightTab: 'review' })
     st.selectWorkspace(pr.workspaceId)
     return
@@ -732,6 +738,8 @@ export async function openPrWorkspace(pr: InboxPr) {
   let repoId = pr.repoId
   if (!repoId || !st.repos.some((r) => r.id === repoId)) repoId = (await window.api.cloneRepo(pr.repo)).id
   const { workspace, chat } = await window.api.createWorkspace(repoId, { kind: 'pr', number: pr.number })
+  // In a project, the review reads the project's memory (docs/prd/review-memory.md).
+  if (groupId) await window.api.setWorkspaceProject(workspace.id, groupId)
   await refreshState()
   const now = useStore.getState()
   now.setActiveChat(workspace.id, chat.id)
@@ -1000,6 +1008,8 @@ export interface CodeComment {
   severity?: ReviewFinding['severity']
   /** The person changed the AI's text, so a new review run keeps it instead of replacing it. */
   edited?: boolean
+  /** What the AI first wrote, so submitting can tell what the person changed (review lessons). */
+  aiText?: string
   /** The worktree's commit the line numbers belong to; moved along when new commits come in. */
   commit?: string
   /** New commits changed the commented lines: shown for the person to check before it's posted. */
@@ -1007,6 +1017,42 @@ export interface CodeComment {
 }
 
 export const destOf = (c: CodeComment): CommentDest => c.dest ?? 'agent'
+
+/** An AI-drafted review comment the person deleted, kept until the review is submitted to learn from. */
+export interface DroppedDraft {
+  file: string
+  start: number
+  end: number
+  text: string
+}
+
+function loadDropped(): Record<string, DroppedDraft[]> {
+  try {
+    return JSON.parse(localStorage.getItem('droppedDrafts') ?? '{}') as Record<string, DroppedDraft[]>
+  } catch {
+    return {}
+  }
+}
+
+/** The person's deleted AI drafts in a workspace's review, cleared on submit or discard. */
+export function setDroppedDrafts(wsId: string, fn: (list: DroppedDraft[]) => DroppedDraft[]) {
+  const st = useStore.getState()
+  const all = { ...st.droppedDrafts, [wsId]: fn(st.droppedDrafts[wsId] ?? []).slice(-50) }
+  if (!all[wsId].length) delete all[wsId]
+  st.set({ droppedDrafts: all })
+  try {
+    localStorage.setItem('droppedDrafts', JSON.stringify(all))
+  } catch {
+    /* storage unavailable */
+  }
+}
+
+/** Deletes a draft comment. An AI draft in the GitHub review is remembered, so submitting can learn from it. */
+export function removeCodeComment(wsId: string, id: string) {
+  const c = (useStore.getState().codeComments[wsId] ?? []).find((x) => x.id === id)
+  setCodeComments(wsId, (list) => list.filter((x) => x.id !== id))
+  if (c?.aiText && destOf(c) === 'github') setDroppedDrafts(wsId, (list) => [...list, { file: c.file, start: c.start, end: c.end, text: c.aiText! }])
+}
 
 
 /** Drafts survive a restart: a half-written review is too much to lose. */

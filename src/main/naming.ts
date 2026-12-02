@@ -24,7 +24,7 @@ export function fallbackTitle(text: string): string {
  * Sends one prompt to Haiku with no tools and returns the JSON object in its reply, or null when the
  * reply has none. Failures to run at all (no Claude binary, signed out, network) throw.
  */
-async function askHaiku(prompt: string): Promise<Record<string, unknown> | null> {
+export async function askHaiku(prompt: string): Promise<Record<string, unknown> | null> {
   const { query } = await import('@anthropic-ai/claude-agent-sdk')
   const q = query({
     prompt,

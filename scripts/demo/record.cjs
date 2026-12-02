@@ -6,8 +6,8 @@
 // Needs `npm run build` first, Playwright (`npm i -g playwright` or on NODE_PATH) and ffmpeg.
 const { _electron } = require('playwright')
 const { execFileSync } = require('node:child_process')
-const { mkdirSync, readdirSync, rmSync, statSync } = require('node:fs')
-const { join, resolve } = require('node:path')
+const { mkdirSync, readdirSync, rmSync, statSync, writeFileSync } = require('node:fs')
+const { dirname, join, resolve } = require('node:path')
 
 const REPO = resolve(__dirname, '../..')
 const OUT = join(REPO, 'docs/media/gifs')
@@ -180,10 +180,15 @@ function toGif(videoDir, name, { fps = 8, width = 1000, trimStart = 0 } = {}) {
   console.log(`${gif}  ${(statSync(gif).size / 1024).toFixed(0)} KB`)
 }
 
-async function record(name, { script, gh, update, settings, groups, opts }, scene) {
+async function record(name, { script, gh, update, settings, groups, memory, opts }, scene) {
   // CHOO_DEMO_NO_GIF=1 runs any scene without video, for checking it with CHOO_DEMO_SHOTS.
   if (process.env.CHOO_DEMO_NO_GIF) opts = { ...opts, noGif: true }
   const world = await freshWorld(name, settings, groups)
+  // Orchestrator and project memory files, by path under ~/choo-choo/memory (groups/<Project_name>.md).
+  for (const [file, text] of Object.entries(memory ?? {})) {
+    mkdirSync(dirname(join(world, 'home', 'choo-choo', 'memory', file)), { recursive: true })
+    writeFileSync(join(world, 'home', 'choo-choo', 'memory', file), text)
+  }
   const video = join(WORK, `${name}-video`)
   rmSync(video, { recursive: true, force: true })
   const t0 = Date.now()
@@ -1045,6 +1050,84 @@ const scenes = {
       await d.page.getByText('Review posted to GitHub.').waitFor({ timeout: 15_000 })
       await d.wait(900)
       await d.shot?.('6-posted')
+    }),
+
+  // A PR review opened in a project: AI drafts follow the project's memory, and what you change in
+  // them before submitting comes back to that memory as review lessons.
+  'review-memory': () =>
+    record(
+      'review-memory',
+      {
+        script: 'review-memory.json',
+        gh: 'review-memory-gh.json',
+        settings: { reviews: { syncViewed: false } },
+        opts: { fps: 6 },
+        memory: {
+          'groups/Trip_checkout.md':
+            '# Trip checkout\n\nCheckout rework across trailhead-web and trailhead-api.\n\n## Conventions\n- Money is shown with `formatPrice` (src/lib/money.ts), never with template strings.\n\n## Review lessons\nWhat the person changed in AI-drafted review comments. AI reviews follow these.\n\n- Start style-only comments with "Nit:". (2026-11-28)\n'
+        }
+      },
+      async (d) => {
+        await d.wait(500)
+        await d.menu('toggle-terminal')
+        await startWorkspace(d, 'Add a promo code to the cart summary')
+        await d.page.getByText('Added a ', { exact: false }).first().waitFor({ timeout: 40_000 })
+        await d.page.getByRole('button', { name: 'Review', exact: true }).first().waitFor({ timeout: 40_000 })
+        await d.click(d.page.getByRole('button', { name: 'Review', exact: true }).first())
+        await d.page.getByTestId('review-memory').first().waitFor({ timeout: 40_000 })
+        await d.wait(800)
+        d.startGif()
+        await d.wait(400)
+        await d.shot?.('1-repo-memory')
+        // Open the review in the project: its memory, review lessons and all, now guides the AI.
+        await d.click(d.page.getByTestId('review-project').first())
+        await d.wait(700)
+        await d.shot?.('2-pick-project')
+        await d.click(d.page.getByRole('button', { name: 'Trip checkout' }).last())
+        await d.page.getByTestId('review-memory').getByText('Trip checkout project').first().waitFor({ timeout: 10_000 })
+        await d.wait(1200)
+        await d.shot?.('3-in-project')
+        await d.click(d.page.getByRole('button', { name: 'Start', exact: true }).first())
+        await d.page.getByText(/Drafted 4 comments/).waitFor({ timeout: 40_000 })
+        await d.wait(1200)
+        await d.shot?.('4-drafted')
+        // Delete the nit about prop types, and shorten the question about Checkout.
+        const nit = d.page.getByTestId('review-draft').filter({ hasText: 'CartSummaryProps' }).first()
+        await d.moveTo(nit)
+        await d.wait(400)
+        await d.click(nit.getByRole('button', { name: 'Delete this comment' }))
+        await d.wait(700)
+        const q = d.page.getByTestId('review-draft').filter({ hasText: 'follow-up PR' }).first()
+        await d.moveTo(q)
+        await d.wait(400)
+        await d.click(q.getByRole('button', { name: 'Edit', exact: true }))
+        await d.wait(400)
+        const box = q.locator('textarea').first()
+        await box.press('ControlOrMeta+a')
+        await d.type('Is `promo` wired up in a follow-up PR?', 16)
+        await d.wait(400)
+        await d.page.keyboard.press('ControlOrMeta+Enter')
+        await d.wait(800)
+        await d.shot?.('5-edited')
+        await d.click(d.page.getByRole('button', { name: 'Submit review to GitHub' }))
+        await d.page.getByText('Review posted to GitHub.').waitFor({ timeout: 15_000 })
+        await d.page.getByText(/Saved 2 review lessons/).waitFor({ timeout: 15_000 })
+        await d.wait(2200)
+        await d.shot?.('6-lessons')
+      }
+    ),
+
+  // Screenshots only: the PRs page's menu for opening a PR's review in a project.
+  'review-in-project-menu': () =>
+    record('review-in-project-menu', { gh: 'prs.json', groups: [{ name: 'Search filters', repos: ['api'], icon: 'search', color: 'blue' }], opts: { noGif: true } }, async (d) => {
+      await d.wait(600)
+      await d.click(d.side('PRs'))
+      await d.wait(1800)
+      const row = d.page.locator('[id^="pr-"]').filter({ hasText: 'Show trip weather on the itinerary' }).first()
+      await d.moveTo(row)
+      await d.click(row.getByTestId('pr-open-in-project'))
+      await d.wait(700)
+      await d.shot?.('prs-open-in-project')
     }),
 
   // Reading a change like on GitHub: the Files list as a folder tree, and arrows that show the

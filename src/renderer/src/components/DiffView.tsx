@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { PrComment, Workspace } from '@shared/types'
-import { useStore, setCodeComments, destOf, reportError, type CodeComment } from '../store'
+import { useStore, setCodeComments, removeCodeComment, destOf, reportError, type CodeComment } from '../store'
 import { IconBot, IconGithub, IconUp, IconX } from '../icons'
 import { keyLabel } from '../keys'
 import { findingDraft, useDraftReviewComments, useReview, type TaggedFinding } from '../review'
@@ -360,7 +360,7 @@ export function DiffView({ ws, file, line }: { ws: Workspace; file: string; line
           >
             Move to {d === 'github' ? 'agent' : 'GitHub review'}
           </button>
-          <button title="Remove comment" className="text-faint hover:text-fg" onClick={() => setCodeComments(ws.id, (list) => list.filter((x) => x.id !== c.id))}>
+          <button title="Remove comment" className="text-faint hover:text-fg" onClick={() => removeCodeComment(ws.id, c.id)}>
             <IconX width={11} height={11} />
           </button>
         </div>

@@ -41,6 +41,7 @@ import * as plugins from './plugins'
 import { resolveTheme, titleBarOverlay } from '@shared/themes'
 import { autoSync, registerShareIpc } from './shareIpc'
 import * as orchestrator from './orchestrator'
+import * as reviewMem from './reviewMemory'
 import * as automations from './automations'
 import * as continueWork from './continueWork'
 import { projectThreads, resolveNote, routerChat, shouldAutoResolve, telemetryTags, threadTitle, threadWorkspaces, updateTarget, type PrState } from '@shared/projects'
@@ -1473,6 +1474,37 @@ function registerIpc() {
     const r = await gh.submitReview(ws.path, pr.number, drafts, body, event, pr.headRefOid)
     send('pr:changed', ws.id)
     return r
+  })
+  // Review memory (docs/prd/review-memory.md): which memory an AI review reads, and lessons from the person's edits.
+  h('review:memory', (id: string) => reviewMem.reviewMemory(findWs(id), store.get()))
+  h('review:learn', async (id: string, changes: unknown, kept: number) => {
+    const list = (Array.isArray(changes) ? changes : []).filter(
+      (c): c is import('@shared/reviewLessons').DraftChange => !!c && typeof c === 'object' && typeof (c as { where?: unknown }).where === 'string' && typeof (c as { before?: unknown }).before === 'string' && ((c as { kind?: unknown }).kind === 'deleted' || ((c as { kind?: unknown }).kind === 'edited' && typeof (c as { after?: unknown }).after === 'string'))
+    )
+    const r = await reviewMem.learnFromReview(findWs(id), store.get(), list, Number(kept) || 0)
+    if (r.lessons.length) send('state:changed')
+    return r
+  })
+  // Opens a workspace in a project (or takes it out of one with null): it moves under the project in the
+  // sidebar, with no thread, and AI reviews there use the project's memory. A repo the project lacks is added.
+  h('ws:setProject', (id: string, groupId: string | null) => {
+    const ws = findWs(id)
+    if (ws.orchestrator) throw new Error("An orchestrator's workspace can't move to a project.")
+    const s = store.get()
+    if (groupId) {
+      const g = s.groups?.find((x) => x.id === groupId)
+      if (!g) throw new Error('Unknown project')
+      if (!g.repoIds.includes(ws.repoId)) g.repoIds.push(ws.repoId)
+      if (ws.orchestratorId !== g.id) ws.threadId = undefined
+      ws.orchestratorId = g.id
+    } else if (ws.orchestratorId && s.groups?.some((g) => g.id === ws.orchestratorId)) {
+      ws.orchestratorId = undefined
+      ws.threadId = undefined
+      ws.orchestrated = undefined
+    }
+    store.save()
+    send('state:changed')
+    return ws
   })
   h('pr:replyThread', async (id: string, threadId: string, body: string) => {
     const ws = findWs(id)
