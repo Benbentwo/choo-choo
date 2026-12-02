@@ -21,7 +21,7 @@ Worktrees live at `~/choo-choo/workspaces/<repo>/<city-name>`, like Conductor's 
 ✅ built · 🟡 partial · ⬜ not yet
 
 ### Window and navigation
-- ✅ Three-pane layout: sidebar, chat, right panel; collapsible sidebar (⌘B), right panel (Analytics / Details toggle in the title bar, x in its header, ⌘⌥B), bottom panel (⌘J)
+- ✅ Three-pane layout: sidebar, chat, right panel; collapsible sidebar (⌘B), right panel (Analytics / Details toggle in the title bar, x in its header, ⌘⌥B; Analytics and Details each remember whether they're open), bottom panel (⌘J)
 - ✅ Resizable sidebar and right panel: drag the inner edge (width shown, double-click resets, drag far past the minimum to hide), widths remembered; Expand (⤢, ⌘⇧E) lets the right panel take over the chat area, Esc puts it back (choo-choo addition, [PRD](prd/resizable-panels.md))
 - ✅ Breadcrumb header: repo › branch, workspace menu (Reveal in Finder, copy path/branch, copy the active chat's `claude --resume` command, archive)
 - ✅ Back/forward between workspaces

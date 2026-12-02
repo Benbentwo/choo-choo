@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import type { Workspace } from '@shared/types'
-import { useStore } from '../store'
+import { useStore, isRightOpen, setRightOpen } from '../store'
 import { IconX } from '../icons'
 import { keyLabel } from '../keys'
 
@@ -34,19 +34,20 @@ export function PaneClose({ onClose, title, testId }: { onClose: () => void; tit
 /** What the right panel is called: an orchestrator's holds only its usage graphs, a workspace's holds its changes, checks and review. */
 export const rightPaneName = (ws: Workspace | null | undefined): string => (ws?.orchestrator ? 'Analytics' : 'Details')
 
-export function closeRightPane(): void {
-  useStore.getState().set({ rightOpen: false, rightExpanded: false })
+/** Hides the right panel beside `ws` (by default the one on screen). */
+export function closeRightPane(ws?: Workspace | null): void {
+  setRightOpen(false, ws ?? undefined)
 }
 
-/** Shows or hides the right panel (⌘⌥B). */
+/** Shows or hides the right panel (⌘⌥B). Analytics and Details each keep their own open state. */
 export function RightPaneToggle({ ws }: { ws: Workspace | null | undefined }) {
-  const open = useStore((s) => s.rightOpen)
+  const open = useStore((s) => isRightOpen(s, ws))
   const name = rightPaneName(ws)
   return (
     <PaneToggle
       testId="toggle-right"
       open={open}
-      onToggle={() => (open ? closeRightPane() : useStore.getState().set({ rightOpen: true }))}
+      onToggle={() => setRightOpen(!open, ws)}
       title={keyLabel(`${open ? 'Hide' : 'Show'} ${name.toLowerCase()} (⌘⌥B)`)}
     >
       {name}

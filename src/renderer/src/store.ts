@@ -138,7 +138,10 @@ interface UI {
   history: string[]
   historyIndex: number
   sidebarOpen: boolean
+  /** A workspace's right panel (Details) is shown. */
   rightOpen: boolean
+  /** An orchestrator's right panel (Analytics) is shown. It opens and closes apart from Details, and is remembered across launches. */
+  analyticsOpen: boolean
   /** The right panel fills the chat area (⌘⇧E); the chat panes fold into a strip. */
   rightExpanded: boolean
   /** The Threads panel fills a project orchestrator's pane, in place of the chat. */
@@ -223,6 +226,7 @@ export const useStore = create<UI>((set, get) => ({
   historyIndex: -1,
   sidebarOpen: true,
   rightOpen: true,
+  analyticsOpen: (() => { try { return localStorage.getItem('analytics-panel') !== 'closed' } catch { return true } })(),
   rightExpanded: false,
   threadsExpanded: false,
   namingChats: {},
@@ -873,7 +877,35 @@ export function savePanelWidth(field: 'sidebarWidth' | 'rightWidth' | 'threadsWi
 
 /** Expand the right panel over the chat area, or put it back. Expanding opens it if it was hidden. */
 export function toggleRightExpanded(on = !useStore.getState().rightExpanded) {
-  useStore.getState().set(on ? { rightExpanded: true, rightOpen: true } : { rightExpanded: false })
+  if (!on) return useStore.getState().set({ rightExpanded: false })
+  setRightOpen(true)
+  useStore.getState().set({ rightExpanded: true })
+}
+
+/** The workspace the right panel is beside. */
+function rightPanelWs(st: St = useStore.getState()): Workspace | undefined {
+  return st.workspaces.find((w) => w.id === st.rightWs && !w.archived)
+}
+
+/**
+ * Whether the right panel beside `ws` is shown. An orchestrator's Analytics panel and a
+ * workspace's Details panel each keep their own open state, so closing one doesn't hide the other.
+ */
+export function isRightOpen(st: St, ws: Workspace | null | undefined = rightPanelWs(st)): boolean {
+  return ws?.orchestrator ? st.analyticsOpen : st.rightOpen
+}
+
+/** Shows or hides the right panel beside `ws` (by default the one on screen). Hiding it also puts an expanded panel back. */
+export function setRightOpen(open: boolean, ws: Workspace | null | undefined = rightPanelWs()) {
+  const patch: Partial<UI> = ws?.orchestrator ? { analyticsOpen: open } : { rightOpen: open }
+  if (!open) patch.rightExpanded = false
+  useStore.getState().set(patch)
+  if (!ws?.orchestrator) return
+  try {
+    localStorage.setItem('analytics-panel', open ? 'open' : 'closed')
+  } catch {
+    /* storage unavailable */
+  }
 }
 
 /** Collapse a project in the sidebar so only its row shows, or expand it again. */
