@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { compareVersions, isNewer, newestVersion, parseVersion } from '../src/shared/updates'
+import { compareVersions, isNewer, newestVersion, parseVersion, shortUpdateError, updateFile } from '../src/shared/updates'
 
 describe('parseVersion', () => {
   it('reads claude --version output and release tags', () => {
@@ -38,5 +38,27 @@ describe('compareVersions', () => {
     expect(isNewer('2.1.318', '2.1.318')).toBe(false)
     expect(isNewer(undefined, '2.1.318')).toBe(false)
     expect(isNewer('2.1.319', undefined)).toBe(false)
+  })
+})
+
+describe('shortUpdateError', () => {
+  const raw =
+    'Cannot find latest-mac.yml in the latest release artifacts (https://github.com/Benbentwo/choo-choo/releases/download/v0.4.1-beta.94/latest-mac.yml): HttpError: 404 "method: GET url: https://github.com/Benbentwo/choo-choo/releases/download/v0.4.1-beta.94/latest-mac.yml\\n\\nPlease double check that your authentication token is correct." Headers: { "cache-control": "no-cache" } at createHttpError (/Applications/Choo Choo.app/Contents/Resources/app.asar/node_modules/builder-util-runtime/out/httpExecutor.js:53:12)'
+  it('names the missing update file instead of dumping the response', () => {
+    expect(shortUpdateError(raw)).toBe('The release is missing latest-mac.yml, so it can’t download here.')
+  })
+  it('keeps the first line and drops headers and the stack', () => {
+    expect(shortUpdateError('Download failed: HttpError: 502 "Bad gateway" Headers: {} at foo (x.js:1:1)\n at bar')).toBe('Download failed (GitHub answered 502)')
+    expect(shortUpdateError('net::ERR_INTERNET_DISCONNECTED\n    at SimpleURLLoaderWrapper')).toBe('net::ERR_INTERNET_DISCONNECTED')
+    expect(shortUpdateError('x'.repeat(300))).toHaveLength(158)
+    expect(shortUpdateError(undefined)).toBeUndefined()
+  })
+})
+
+describe('updateFile', () => {
+  it('is the yml electron-updater reads on each platform', () => {
+    expect(updateFile('darwin')).toBe('latest-mac.yml')
+    expect(updateFile('linux')).toBe('latest-linux.yml')
+    expect(updateFile('win32')).toBe('latest.yml')
   })
 })

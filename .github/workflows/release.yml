@@ -47,7 +47,7 @@ jobs:
           elif [ "$EVENT" = "release" ]; then
             tag="$RELEASE_TAG"
           else
-            draft=$(gh api "repos/$GITHUB_REPOSITORY/releases" --jq '[.[] | select(.draft)][0].tag_name // ""')
+            draft=$(gh api "repos/$GITHUB_REPOSITORY/releases" --jq '[.[] | select(.draft and (.prerelease | not))][0].tag_name // ""')
             if [ -n "$WANT" ]; then tag="v${WANT#v}"; else tag="$draft"; fi
             if [ -z "$tag" ]; then echo "::error::No draft release and no version given."; exit 1; fi
             if [ -n "$draft" ]; then
