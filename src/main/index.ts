@@ -11,7 +11,7 @@ import { diffBase } from '@shared/stack'
 import { MAX_IMAGE_BYTES, imageMime, isImageFile, type ImageDiff, type ImageSide } from '@shared/images'
 import { orderByIds } from '@shared/sidebarOrder'
 import { editMenuItems } from '@shared/editMenu'
-import type { ReviewDraft, ReviewEvent } from '@shared/prReview'
+import type { PrDiffTarget, ReviewDraft, ReviewEvent } from '@shared/prReview'
 import { normalizeExtras, normalizeTelemetry, telemetryEnv } from '@shared/types'
 import { RESUME_PROMPT, chatsToResume, interruptNote } from '@shared/restart'
 import { contextNow, sessionUsage } from './usage'
@@ -1413,10 +1413,7 @@ function registerIpc() {
     const pr = await gh.prForBranch(ws.path, prRef(ws))
     return pr ? { pr, info: await gh.prReview(ws.path, pr.number) } : null
   })
-  h('pr:diffTarget', async (id: string) => {
-    const ws = findWs(id)
-    const pr = await gh.prForBranch(ws.path, prRef(ws))
-    if (!pr) return null
+  const diffTarget = async (ws: Workspace, pr: PrInfo): Promise<PrDiffTarget> => {
     const [lines, head, status] = await Promise.all([
       gh.prDiffLines(ws.path, pr.number),
       git.git(ws.path, ['rev-parse', 'HEAD']).catch(() => ''),
@@ -1425,6 +1422,11 @@ function registerIpc() {
     // -z: "XY path\0", with a second path after renames.
     const dirty = status.split('\0').filter((e) => e.length > 3).map((e) => e.slice(3))
     return { lines, headMatches: !!pr.headRefOid && head.trim() === pr.headRefOid, dirty, head: head.trim() || undefined }
+  }
+  h('pr:diffTarget', async (id: string) => {
+    const ws = findWs(id)
+    const pr = await gh.prForBranch(ws.path, prRef(ws))
+    return pr ? diffTarget(ws, pr) : null
   })
   // The PR's author pushed: check, fast-forward, or (after a force-push) switch the worktree to the PR's head.
   h('pr:follow', async (id: string, how: 'check' | 'ff' | 'reset') => {

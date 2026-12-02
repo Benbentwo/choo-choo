@@ -1,0 +1,61 @@
+{
+  "titles": [
+    {
+      "match": "promo code",
+      "title": "Promo code totals",
+      "branch": "promo-totals"
+    }
+  ],
+  "turns": [
+    {
+      "match": "promo code",
+      "steps": [
+        {
+          "sleep": 600
+        },
+        {
+          "text": "I'll note the promo code in the totals doc, add its color and show it in the cart."
+        },
+        {
+          "tool": "Edit",
+          "input": {
+            "file_path": "docs/checkout.md"
+          },
+          "writeFile": {
+            "path": "docs/checkout.md",
+            "content": "# Checkout\n\nHow a trip gets paid for, from cart to confirmation.\n\n## Steps\n\n1. The cart shows each booking and the total.\n2. The traveler enters card details.\n3. We create an order in the API and show the confirmation page.\n\n## Payment methods\n\n- Visa and Mastercard\n- American Express\n\n## Totals\n\nTotals are rounded to cents on the server, after any promo code. The client only shows them.\n\n| Fee | Amount |\n| --- | --- |\n| Booking fee | $4.00 |\n| Card fee | 2.9% |\n\n## Flow\n\n```mermaid\nflowchart LR\n  Cart --> Card[Card details] --> Order --> Confirmation\n```\n"
+          },
+          "result": "Edited.",
+          "wait": 400
+        },
+        {
+          "tool": "Edit",
+          "input": {
+            "file_path": "src/theme.ts"
+          },
+          "writeFile": {
+            "path": "src/theme.ts",
+            "content": "export const theme = { accent: \"#3b82f6\", promo: \"#16a34a\" }\n"
+          },
+          "result": "Edited.",
+          "wait": 400
+        },
+        {
+          "tool": "Edit",
+          "input": {
+            "file_path": "src/components/CartSummary.tsx"
+          },
+          "writeFile": {
+            "path": "src/components/CartSummary.tsx",
+            "content": "export function CartSummary({ items = [], promo }: { items?: { name: string; price: number }[]; promo?: string }) {\n  const total = items.reduce((s, i) => s + i.price, 0)\n  return <aside>Total: ${total.toFixed(2)}{promo && <small> with {promo}</small>}</aside>\n}\n"
+          },
+          "result": "Edited.",
+          "wait": 400
+        },
+        {
+          "text": "Added the promo code to the totals doc, the theme and the cart."
+        }
+      ]
+    }
+  ]
+}

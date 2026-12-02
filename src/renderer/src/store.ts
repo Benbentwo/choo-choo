@@ -10,7 +10,7 @@ import { isTheirs, type CommentDest, type PrHeadSync, type PrReviewInfo } from '
 import type { Interdiff } from '@shared/reviewUpdates'
 import * as L from '@shared/layout'
 import { diffBase } from '@shared/stack'
-import { DEFAULT_SETTINGS, type BackgroundTask, type Effort, type ModelId, type ModelDetails, type WorkspaceSource, type PermissionRequest, type AppState, type Chat, type ChatItem, type DiffStats, type Repo, type RepoGroup, type PrInfo, type Settings, type Workspace, type Leftover, type StackStatus } from '@shared/types'
+import { DEFAULT_SETTINGS, type BackgroundTask, type Effort, type ModelId, type ModelDetails, type WorkspaceSource, type PermissionRequest, type AppState, type Chat, type ChatItem, type DiffStats, type Repo, type RepoGroup, type PrInfo, type Settings, type Workspace, type Leftover, type StackStatus, type ReviewFinding } from '@shared/types'
 
 export type Doc = L.Doc
 
@@ -99,6 +99,8 @@ interface UI {
   openDoc: Record<string, Doc | null>
   /** Comments on diff lines, per workspace: queued for the agent, or drafts in the person's GitHub review. */
   codeComments: Record<string, CodeComment[]>
+  /** Review chats whose findings were turned into GitHub review drafts (once each). */
+  draftedReviews: string[]
   /** The workspace's PR with its author, the signed-in gh user and open feedback; loaded by the PR button. */
   prReview: Record<string, { pr: PrInfo; info: PrReviewInfo } | null | undefined>
   /** Bumped when GitHub reports a change to a workspace's PR or checks; PR views reload on it. */
@@ -201,6 +203,7 @@ export const useStore = create<UI>((set, get) => ({
   activeChat: {},
   openDoc: {},
   codeComments: loadCodeComments(),
+  draftedReviews: loadDraftedReviews(),
   prReview: {},
   prVersion: {},
   prSync: {},
@@ -991,6 +994,12 @@ export interface CodeComment {
   dest?: CommentDest
   /** Copied from a reviewer-agent finding. */
   fromFinding?: boolean
+  /** Drafted by an AI review: the review chat it came from, which kind of review, and the finding's severity. */
+  reviewChat?: string
+  reviewSource?: 'code' | 'security'
+  severity?: ReviewFinding['severity']
+  /** The person changed the AI's text, so a new review run keeps it instead of replacing it. */
+  edited?: boolean
   /** The worktree's commit the line numbers belong to; moved along when new commits come in. */
   commit?: string
   /** New commits changed the commented lines: shown for the person to check before it's posted. */
@@ -1014,6 +1023,15 @@ function loadCodeComments(): Record<string, CodeComment[]> {
     return JSON.parse(localStorage.getItem('codeComments') ?? '{}') as Record<string, CodeComment[]>
   } catch {
     return {}
+  }
+}
+
+function loadDraftedReviews(): string[] {
+  try {
+    const v = JSON.parse(localStorage.getItem('draftedReviews') ?? '[]')
+    return Array.isArray(v) ? v : []
+  } catch {
+    return []
   }
 }
 

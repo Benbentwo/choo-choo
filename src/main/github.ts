@@ -3,7 +3,7 @@ import { exec } from './exec'
 import type { CheckRun, GithubRepo, PrComment, PrInfo, SourceOption } from '@shared/types'
 import { parsePrReviewInfo, PR_FEEDBACK_QUERY } from '@shared/prComments'
 import { comparePath } from '@shared/prStatus'
-import { patchLines, reviewPayload, type PrDiffLines, type PrReviewInfo, type ReviewDraft, type ReviewEvent } from '@shared/prReview'
+import { patchLines, pendingThreadInputs, reviewPayload, type PrDiffLines, type PrReviewInfo, type ReviewDraft, type ReviewEvent } from '@shared/prReview'
 import { parsePrInbox, prInboxQuery, type InboxPr, type PrRole } from '@shared/prInbox'
 import type { RepoItem } from '@shared/automations'
 
@@ -104,11 +104,36 @@ function ghError(text: string): string {
   }
 }
 
-/** Submits a review with line comments in one call, so nothing is posted until the person submits. */
+/**
+ * Submits a review with line comments in one call, so nothing is posted until the person submits. When
+ * the person has a pending review started on github.com, the drafts join it and it is submitted instead,
+ * since GitHub allows only one pending review per person.
+ */
 export async function submitReview(cwd: string, number: number, drafts: ReviewDraft[], body: string, event: ReviewEvent, commitId?: string): Promise<{ url: string }> {
+  const pending = await pendingReview(cwd, number)
+  if (pending) {
+    for (const input of pendingThreadInputs(drafts, pending.node_id)) {
+      const query = 'mutation($input: AddPullRequestReviewThreadInput!) { addPullRequestReviewThread(input: $input) { thread { id } } }'
+      await ghWithInput(cwd, ['api', 'graphql', '--input', '-'], JSON.stringify({ query, variables: { input } }))
+    }
+    const out = await ghWithInput(cwd, ['api', '--method', 'POST', `repos/{owner}/{repo}/pulls/${number}/reviews/${pending.id}/events`, '--input', '-'], JSON.stringify({ event, body: body.trim() }))
+    const res = JSON.parse(out || '{}') as { html_url?: string }
+    return { url: res.html_url ?? '' }
+  }
   const out = await ghWithInput(cwd, ['api', '--method', 'POST', `repos/{owner}/{repo}/pulls/${number}/reviews`, '--input', '-'], JSON.stringify(reviewPayload(drafts, body, event, commitId)))
   const res = JSON.parse(out || '{}') as { html_url?: string }
   return { url: res.html_url ?? '' }
+}
+
+/** The signed-in person's pending (unsubmitted) review on the PR; GitHub only shows it to them. */
+async function pendingReview(cwd: string, number: number): Promise<{ id: number; node_id: string } | null> {
+  try {
+    const { stdout } = await exec('gh', ['api', `repos/{owner}/{repo}/pulls/${number}/reviews?per_page=100`, '--jq', '[.[] | select(.state == "PENDING") | {id, node_id}] | last'], { cwd })
+    const r = JSON.parse(stdout.trim() || 'null') as { id: number; node_id: string } | null
+    return r?.id ? r : null
+  } catch {
+    return null
+  }
 }
 
 async function graphql(cwd: string, query: string, vars: Record<string, string>) {

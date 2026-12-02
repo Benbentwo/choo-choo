@@ -1,12 +1,55 @@
 #!/usr/bin/env node
 // A stand-in GitHub CLI for recording README GIFs: answers the PRs page searches from
-// $CHOO_DEMO_GH (a JSON file with `review`, `reviewed` and `mine` lists), REST calls
+// $CHOO_DEMO_GH (a JSON file with `review`, `reviewed` and `mine` lists), a workspace's PR (`pr`), REST calls
 // (`gh api repos/…`, for link previews) from its `rest` map of path to answer, and fails everything
 // else the way a repo with no GitHub remote would. See docs/demo-gifs.md.
 const { readFileSync } = require('node:fs')
 const args = process.argv.slice(2)
 const data = process.env.CHOO_DEMO_GH ? JSON.parse(readFileSync(process.env.CHOO_DEMO_GH, 'utf8')) : {}
 if (args[0] === 'auth' && args[1] === 'status') process.exit(0)
+
+// `pr`: one open PR, on whatever branch the workspace has checked out (not main), written by
+// `pr.author` and reviewed by `pr.viewer`. Its head is the worktree's HEAD and its files are the
+// worktree's committed changes against origin/main, so line comments land where GitHub would take them.
+// Submitted reviews are appended to $CHOO_DEMO_DIR/reviews.jsonl.
+const pr = data.pr
+const git = (...a) => require('node:child_process').execFileSync('git', a, { encoding: 'utf8' }).trim()
+const branch = () => { try { return git('rev-parse', '--abbrev-ref', 'HEAD') } catch { return '' } }
+if (pr && args[0] === 'pr' && args[1] === 'view' && branch() && branch() !== 'main') {
+  process.stdout.write(JSON.stringify({
+    number: pr.number, url: `https://github.com/${pr.repo}/pull/${pr.number}`, state: 'OPEN', isDraft: false, title: pr.title, mergeable: 'MERGEABLE',
+    reviewDecision: 'REVIEW_REQUIRED', mergeStateStatus: 'BLOCKED', headRefName: branch(), baseRefName: 'main', isCrossRepository: false,
+    headRepositoryOwner: { login: pr.author }, headRefOid: git('rev-parse', 'HEAD')
+  }))
+  process.exit(0)
+}
+if (pr && args[0] === 'pr' && args[1] === 'checks') {
+  process.stdout.write('[]')
+  process.exit(0)
+}
+if (pr && args[0] === 'api' && args[1] === 'graphql' && args.some((a) => a.startsWith('query=query($owner'))) {
+  const nodes = []
+  process.stdout.write(JSON.stringify({ data: { viewer: { login: pr.viewer }, repository: { pullRequest: { author: { login: pr.author }, reviewThreads: { nodes }, reviews: { nodes: [] }, comments: { nodes: [] } } } } }))
+  process.exit(0)
+}
+if (pr && args[0] === 'api' && args.some((a) => /pulls\/\d+\/files/.test(a))) {
+  const base = git('merge-base', 'HEAD', 'origin/main')
+  for (const f of git('diff', '--name-only', base, 'HEAD').split('\n').filter(Boolean)) {
+    const patch = git('diff', base, 'HEAD', '--', f).split('\n')
+    process.stdout.write(JSON.stringify({ filename: f, patch: patch.slice(patch.findIndex((l) => l.startsWith('@@'))).join('\n') }) + '\n')
+  }
+  process.exit(0)
+}
+if (pr && args[0] === 'api' && args.some((a) => /pulls\/\d+\/reviews\?/.test(a))) {
+  process.stdout.write('null')
+  process.exit(0)
+}
+if (pr && args[0] === 'api' && args.includes('--input') && args.some((a) => /pulls\/\d+\/reviews$/.test(a))) {
+  const body = readFileSync(0, 'utf8')
+  require('node:fs').appendFileSync(`${process.env.CHOO_DEMO_DIR || '/tmp/choo-demo'}/reviews.jsonl`, body.replace(/\n/g, ' ') + '\n')
+  process.stdout.write(JSON.stringify({ html_url: `https://github.com/${pr.repo}/pull/${pr.number}#pullrequestreview-1` }))
+  process.exit(0)
+}
 if (args[0] === 'api' && args[1] === 'graphql') {
   const q = args.find((a) => a.startsWith('query=')) ?? ''
   const role = /^query=query \{\s*(review|reviewed|mine): search/.exec(q)?.[1]

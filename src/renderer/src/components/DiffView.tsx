@@ -3,7 +3,8 @@ import type { PrComment, Workspace } from '@shared/types'
 import { useStore, setCodeComments, destOf, reportError, type CodeComment } from '../store'
 import { IconBot, IconGithub, IconUp, IconX } from '../icons'
 import { keyLabel } from '../keys'
-import { useReview } from '../review'
+import { findingDraft, useDraftReviewComments, useReview, type TaggedFinding } from '../review'
+import { DraftEditor, DraftText } from './DraftComment'
 import { pairedSegs } from '../wordDiff'
 import { mergeRuns, useDiffHighlight } from '../syntax'
 import { clampToDiff, getMdView, isMarkdownFile, previewBlocks, saveMdView, type MdView } from '../mdPreview'
@@ -71,6 +72,7 @@ export function DiffView({ ws, file, line }: { ws: Workspace; file: string; line
   const box = useRef<HTMLDivElement>(null)
   const stats = useStore((s) => s.stats[ws.id])
   const { findings } = useReview(ws.id)
+  useDraftReviewComments(ws)
   const mine = (findings ?? []).filter((f) => f.file === file)
   const queued = useStore((s) => s.codeComments[ws.id]) ?? []
   const queuedHere = queued.filter((c) => c.file === file)
@@ -87,7 +89,7 @@ export function DiffView({ ws, file, line }: { ws: Workspace; file: string; line
   const [draft, setDraft] = useState('')
   const [dest, setDest] = useState<CommentDest>(fallback)
   const [dragging, setDragging] = useState(false)
-  const [editing, setEditing] = useState<{ id: string; text: string } | null>(null)
+  const [editing, setEditing] = useState<string | null>(null)
 
   // Markdown preview: blocks picked for a comment (indexes into blocks), like sel for code lines.
   const [bsel, setBsel] = useState<{ a: number; b: number } | null>(null)
@@ -290,15 +292,14 @@ export function DiffView({ ws, file, line }: { ws: Workspace; file: string; line
   const addFinding = (f: ReviewFinding) => {
     if (!f.line) return
     const l = lines.find((x) => x.kind !== 'del' && x.newNo === f.line)
-    const text = f.fix ? `${f.message}\n\n${f.fix}` : f.message
-    setCodeComments(ws.id, (list) => [...list, { id: crypto.randomUUID(), file, start: f.line!, end: f.line!, side: 'new', code: l ? `${l.kind === 'add' ? '+' : ' '} ${l.text}` : '', text, dest: 'github', fromFinding: true, commit: target?.head }])
+    setCodeComments(ws.id, (list) => [...list, findingDraft(f, { code: l ? `${l.kind === 'add' ? '+' : ' '} ${l.text}` : '', commit: target?.head })])
   }
   const findingAdded = (f: ReviewFinding) => queuedHere.some((c) => c.fromFinding && c.start === f.line && c.text.startsWith(f.message))
   /** Queued comments that end on this row. */
   const queuedAt = (l: Line) => queuedHere.filter((c) => (c.side === 'old' ? l.kind === 'del' && l.oldNo === c.end : l.kind !== 'del' && l.newNo === c.end))
   const btn = 'rounded-md border border-line px-2 py-0.5 text-[12px] text-muted hover:bg-hover hover:text-fg disabled:opacity-40'
-  const Comment = ({ f }: { f: ReviewFinding }) => {
-    const problem = f.line ? draftProblem({ file, start: f.line, end: f.line, side: 'new', text: '' }, target) : 'This finding has no line.'
+  const Comment = ({ f }: { f: TaggedFinding }) => {
+    const problem = f.line ? draftProblem({ file, start: f.startLine && f.startLine < f.line ? f.startLine : f.line, end: f.line, side: 'new', text: '' }, target) : 'This finding has no line.'
     const added = findingAdded(f)
     const toReview = (
       <button className={theirs ? `rounded-md px-2 py-0.5 text-[12px] font-medium disabled:opacity-40 ${DEST_BUTTON.github}` : btn} disabled={!!problem || added} title={problem ?? 'Add this finding to your GitHub review as a draft you can edit'} onClick={() => addFinding(f)}>
@@ -309,7 +310,7 @@ export function DiffView({ ws, file, line }: { ws: Workspace; file: string; line
       <div className="sticky left-0 my-1 mr-4 ml-[6.5rem] w-[calc(100cqw-7.5rem)] max-w-3xl rounded-md border border-line bg-panel px-3 py-2 font-sans">
         <div className="flex items-center gap-2">
           <span className={`text-[11px] font-medium uppercase ${SEVERITY_STYLE[f.severity]}`}>{f.severity}</span>
-          <span className="text-[11px] text-faint">Reviewer agent</span>
+          <span className="text-[11px] text-faint">{f.source === 'claude' ? '/code-review' : 'Reviewer agent'}</span>
           <span className="flex-1" />
           {open && toReview}
           {!theirs && (
@@ -318,8 +319,9 @@ export function DiffView({ ws, file, line }: { ws: Workspace; file: string; line
             </button>
           )}
         </div>
-        <div className="whitespace-normal">{f.message}</div>
-        {f.fix && <div className="mt-1 whitespace-normal text-muted">{f.fix}</div>}
+        <div className="whitespace-pre-wrap">{f.message}</div>
+        {f.fix && !f.suggestion && <div className="mt-1 whitespace-normal text-muted">{f.fix}</div>}
+        {f.suggestion && <pre className="mt-1 overflow-x-auto rounded border border-line px-2 py-1 text-[11.5px] text-add">{f.suggestion}</pre>}
       </div>
     )
   }
@@ -327,11 +329,12 @@ export function DiffView({ ws, file, line }: { ws: Workspace; file: string; line
   const queuedBox = (c: CodeComment) => {
     const d = destOf(c)
     const problem = d === 'agent' ? draftProblem(c, target) : null
-    const isEditing = editing?.id === c.id
+    const isEditing = editing === c.id
     return (
       <div className="sticky left-0 my-1 mr-4 ml-[6.5rem] w-[calc(100cqw-7.5rem)] max-w-3xl rounded-md border border-accent/40 bg-panel px-3 py-2 font-sans">
         <div className="mb-1 flex items-center gap-2">
-          <span className="text-[12px] font-medium">You</span>
+          <span className="text-[12px] font-medium">{c.reviewChat ? (c.edited ? 'You, from AI draft' : 'AI draft') : 'You'}</span>
+          {c.severity && <span className={`text-[10.5px] font-medium uppercase ${SEVERITY_STYLE[c.severity]}`}>{c.severity}</span>}
           <DestTag dest={d} label={d === 'github' ? 'Pending in your GitHub review' : undefined} />
           {c.stale && (
             <span className="text-[11px] text-amber-400" title="New commits changed the lines this comment is on. Check it still applies.">
@@ -345,7 +348,7 @@ export function DiffView({ ws, file, line }: { ws: Workspace; file: string; line
             </button>
           )}
           {!isEditing && (
-            <button className="text-[12px] text-faint hover:text-fg" onClick={() => setEditing({ id: c.id, text: c.text })}>
+            <button className="text-[12px] text-faint hover:text-fg" onClick={() => setEditing(c.id)}>
               Edit
             </button>
           )}
@@ -362,39 +365,17 @@ export function DiffView({ ws, file, line }: { ws: Workspace; file: string; line
           </button>
         </div>
         {isEditing ? (
-          <div>
-            <textarea
-              autoFocus
-              rows={2}
-              className="w-full resize-none rounded border border-line bg-bg px-2 py-1 outline-none"
-              value={editing.text}
-              onChange={(e) => setEditing({ id: c.id, text: e.target.value })}
-              onKeyDown={(e) => {
-                if (e.key === 'Escape') setEditing(null)
-                if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && editing.text.trim()) {
-                  setCodeComments(ws.id, (list) => list.map((x) => (x.id === c.id ? { ...x, text: editing.text.trim() } : x)))
-                  setEditing(null)
-                }
-              }}
-            />
-            <div className="flex justify-end gap-2 text-[12px]">
-              <button className="text-muted hover:text-fg" onClick={() => setEditing(null)}>
-                Cancel
-              </button>
-              <button
-                className="rounded-md bg-fg px-2 py-0.5 font-medium text-bg disabled:opacity-40"
-                disabled={!editing.text.trim()}
-                onClick={() => {
-                  setCodeComments(ws.id, (list) => list.map((x) => (x.id === c.id ? { ...x, text: editing.text.trim() } : x)))
-                  setEditing(null)
-                }}
-              >
-                Save
-              </button>
-            </div>
-          </div>
+          <DraftEditor
+            text={c.text}
+            lines={c.start === c.end ? `line ${c.start}` : `lines ${c.start}-${c.end}`}
+            onCancel={() => setEditing(null)}
+            onSave={(text) => {
+              setCodeComments(ws.id, (list) => list.map((x) => (x.id === c.id ? { ...x, text, ...(x.reviewChat && text !== x.text ? { edited: true } : {}) } : x)))
+              setEditing(null)
+            }}
+          />
         ) : (
-          <div className="whitespace-pre-wrap">{c.text}</div>
+          <DraftText text={c.text} />
         )}
       </div>
     )

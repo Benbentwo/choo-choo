@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { parseFindings, findingsFromItems, splitFindingsBlock, REVIEW_PROMPT, SECURITY_REVIEW_PROMPT } from '../src/renderer/src/review'
+import { parseFindings, findingsFromItems, splitFindingsBlock, kindOf, withReviewDrafts, findingDraft, REVIEW_PROMPT, SECURITY_REVIEW_PROMPT } from '../src/renderer/src/review'
 
 describe('review findings', () => {
   it('parses the last json block and normalizes fields', () => {
@@ -41,5 +41,63 @@ describe('splitFindingsBlock', () => {
     expect(splitFindingsBlock('Config:\n```json\n{"name":"x"}\n```')).toBeNull()
     expect(splitFindingsBlock('Rows:\n```json\n[{"id":1},{"id":2}]\n```')).toBeNull()
     expect(splitFindingsBlock('no block')).toBeNull()
+  })
+})
+
+describe('draft review comments', () => {
+  it('parses suggestions, ranges and the body alias, and keeps fix working', () => {
+    const text = '```json\n' + JSON.stringify([
+      { file: 'a.ts', startLine: 3, line: 5, severity: 'low', message: 'Use a loop', suggestion: 'for (const x of xs) use(x)\n' },
+      { file: 'b.ts', line: 7, severity: 'high', body: 'Null deref', fix: 'Guard it' },
+      { file: 'c.ts', startLine: 9, line: 4, severity: 'low', message: 'bad range', suggestion: '  ' },
+      { file: 'd.ts', start_line: 1, line: 2, severity: 'low', message: 'snake case' }
+    ]) + '\n```'
+    expect(parseFindings(text)).toEqual([
+      { file: 'a.ts', line: 5, startLine: 3, severity: 'low', message: 'Use a loop', suggestion: 'for (const x of xs) use(x)' },
+      { file: 'b.ts', line: 7, severity: 'high', message: 'Null deref', fix: 'Guard it' },
+      { file: 'c.ts', line: 4, severity: 'low', message: 'bad range' },
+      { file: 'd.ts', line: 2, startLine: 1, severity: 'low', message: 'snake case' }
+    ])
+  })
+  it('asks for comments with suggestions and forbids posting or editing', () => {
+    for (const p of [REVIEW_PROMPT('main'), SECURITY_REVIEW_PROMPT('main')]) {
+      expect(p).toContain('"suggestion"')
+      expect(p).toContain('"startLine"')
+      expect(p).toMatch(/Do not post anything to GitHub/)
+      expect(p).toMatch(/do not change any files/)
+    }
+    // The chat shows these as button names by their first line.
+    expect(REVIEW_PROMPT('main')).toMatch(/^Review the changes on this branch compared to `/)
+    expect(SECURITY_REVIEW_PROMPT('main')).toMatch(/^Do a security review of the changes on this branch compared to `/)
+  })
+  it('tells the two kinds of review apart, including old /code-review chats', () => {
+    expect(kindOf({ reviewKind: 'claude', title: 'x' })).toBe('claude')
+    expect(kindOf({ title: 'Claude Code review' })).toBe('claude')
+    expect(kindOf({ reviewKind: 'code', title: 'Claude Code review' })).toBe('claude')
+    expect(kindOf({ title: 'Review' })).toBe('code')
+    expect(kindOf({ reviewKind: 'security', title: 'Security review' })).toBe('security')
+  })
+  it('drafts findings into the GitHub review, with suggestions as ```suggestion blocks', () => {
+    const d = findingDraft({ file: 'a.ts', startLine: 3, line: 5, severity: 'low', message: 'Use a loop', suggestion: 'loop()' }, { reviewChat: 'r1', reviewSource: 'code' })
+    expect(d).toMatchObject({ file: 'a.ts', start: 3, end: 5, side: 'new', dest: 'github', fromFinding: true, severity: 'low', reviewChat: 'r1', text: 'Use a loop\n\n```suggestion\nloop()\n```' })
+    expect(findingDraft({ file: 'b.ts', severity: 'high', message: 'Whole file' })).toMatchObject({ start: 0, end: 0 })
+  })
+})
+
+describe('withReviewDrafts', () => {
+  const f = (message: string) => ({ file: 'a.ts', line: 1, severity: 'low' as const, message })
+  const mine = { id: 'm', file: 'a.ts', start: 1, end: 1, side: 'new' as const, code: '', text: 'by hand', dest: 'github' as const }
+  it('replaces unedited drafts from an earlier run of the same kind and keeps the rest', () => {
+    let list = withReviewDrafts([mine], 'r1', 'code', [f('one'), f('two')], 'abc')
+    expect(list.map((c) => c.text)).toEqual(['by hand', 'one', 'two'])
+    expect(list[1]).toMatchObject({ commit: 'abc', reviewChat: 'r1', reviewSource: 'code' })
+    list = list.map((c) => (c.text === 'two' ? { ...c, text: 'two, edited', edited: true } : c))
+    list = withReviewDrafts(list, 's1', 'security', [f('sec')])
+    list = withReviewDrafts(list, 'r2', 'code', [f('three')])
+    expect(list.map((c) => c.text)).toEqual(['by hand', 'two, edited', 'sec', 'three'])
+  })
+  it('drafts a review chat only once', () => {
+    const once = withReviewDrafts([], 'r1', 'code', [f('one')])
+    expect(withReviewDrafts(once, 'r1', 'code', [f('one')])).toEqual(once)
   })
 })

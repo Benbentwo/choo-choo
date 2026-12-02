@@ -1001,6 +1001,81 @@ const scenes = {
       await d.shot?.('2-mermaid-comment')
     }),
 
+  // A GitHub-style review: AI drafts comments with suggested changes into your review, you edit one,
+  // see them on their lines, then submit the review with Request changes.
+  'ai-review': () =>
+    record('ai-review', { script: 'ai-review.json', gh: 'ai-review-gh.json', settings: { reviews: { syncViewed: false } } }, async (d) => {
+      await d.wait(500)
+      await d.menu('toggle-terminal')
+      await startWorkspace(d, 'Add a promo code to the cart summary')
+      await d.page.getByText('Added a ', { exact: false }).first().waitFor({ timeout: 40_000 })
+      // The PR shows up on the next poll; Review mode opens on the Review tab.
+      await d.page.getByRole('button', { name: 'Review', exact: true }).first().waitFor({ timeout: 40_000 })
+      await d.click(d.page.getByRole('button', { name: 'Review', exact: true }).first())
+      await d.page.getByText('Draft review comments').first().waitFor({ timeout: 40_000 })
+      await d.wait(800)
+      d.startGif()
+      await d.wait(400)
+      await d.shot?.('1-start')
+      await d.click(d.page.getByRole('button', { name: 'Start', exact: true }).first())
+      await d.page.getByText(/Drafted 3 comments/).waitFor({ timeout: 40_000 })
+      await d.wait(1100)
+      await d.shot?.('2-drafted')
+      // Edit the AI's wording; the suggested change has its own box.
+      const second = d.page.getByTestId('review-draft').nth(1)
+      await d.moveTo(second)
+      await d.wait(400)
+      await d.click(second.getByRole('button', { name: 'Edit', exact: true }))
+      await d.wait(500)
+      const box = second.locator('textarea').first()
+      await box.press('ControlOrMeta+a')
+      await d.type('Nit: format these like the total.', 14)
+      await d.wait(600)
+      await d.shot?.('3-editing')
+      await d.page.keyboard.press('ControlOrMeta+Enter')
+      await d.wait(1000)
+      // The drafts sit on their lines in the diff, suggested change and all.
+      await d.click(d.page.getByTestId('review-draft').first().getByRole('button', { name: /CartSummary\.tsx:3/ }))
+      await d.wait(1400)
+      await d.shot?.('4-in-diff')
+      await d.click(d.page.getByRole('radio', { name: 'Request changes' }))
+      await d.wait(300)
+      await d.shot?.('5-ready')
+      await d.click(d.page.getByRole('button', { name: 'Submit review to GitHub' }))
+      await d.page.getByText('Review posted to GitHub.').waitFor({ timeout: 15_000 })
+      await d.wait(900)
+      await d.shot?.('6-posted')
+    }),
+
+  // Reading a change like on GitHub: the Files list as a folder tree, and arrows that show the
+  // unchanged lines around a hunk.
+  'diff-tools': () =>
+    record('diff-tools', { script: 'diff-tools.json' }, async (d) => {
+      await d.wait(500)
+      await d.menu('toggle-terminal')
+      await startWorkspace(d, 'Show the promo code in the cart, the theme and the totals doc')
+      await d.page.getByText('Added the promo code', { exact: false }).first().waitFor({ timeout: 40_000 })
+      await d.wait(1000)
+      d.startGif()
+      await d.click(d.page.getByTestId('changes-view-tree'))
+      await d.wait(1600)
+      await d.shot?.('1-tree')
+      await d.click(d.page.getByRole('button', { name: /^components/ }).first())
+      await d.wait(900)
+      await d.click(d.page.getByRole('button', { name: /^components/ }).first())
+      await d.wait(700)
+      await d.click(d.page.getByText('checkout.md').last())
+      await d.wait(1200)
+      await d.click(d.page.getByRole('button', { name: 'Code', exact: true }))
+      await d.wait(1400)
+      await d.shot?.('2-hunk')
+      await d.click(d.page.locator('table').getByRole('button', { name: /^Show / }).first())
+      await d.wait(1400)
+      await d.click(d.page.locator('table').getByRole('button', { name: /^Show / }).last())
+      await d.wait(1600)
+      await d.shot?.('3-expanded')
+    }),
+
   // A changed PNG and SVG show before and after; click one to open it full size, flip with the arrow keys.
   'image-diff': () =>
     record('image-diff', { script: 'image-diff.json' }, async (d) => {
