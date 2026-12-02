@@ -186,8 +186,9 @@ async function record(name, { script, gh, update, settings, groups, memory, opts
   const world = await freshWorld(name, settings, groups)
   // Orchestrator and project memory files, by path under ~/choo-choo/memory (groups/<Project_name>.md).
   for (const [file, text] of Object.entries(memory ?? {})) {
-    mkdirSync(dirname(join(world, 'home', 'choo-choo', 'memory', file)), { recursive: true })
-    writeFileSync(join(world, 'home', 'choo-choo', 'memory', file), text)
+    // Only the owner can read them, and never over a file someone else put there first.
+    mkdirSync(dirname(join(world, 'home', 'choo-choo', 'memory', file)), { recursive: true, mode: 0o700 })
+    writeFileSync(join(world, 'home', 'choo-choo', 'memory', file), text, { mode: 0o600, flag: 'wx' })
   }
   const video = join(WORK, `${name}-video`)
   rmSync(video, { recursive: true, force: true })
