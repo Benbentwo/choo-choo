@@ -1,0 +1,83 @@
+{
+  "titles": [
+    {
+      "match": "Apple Pay",
+      "title": "Apple Pay at checkout",
+      "branch": "apple-pay-checkout"
+    }
+  ],
+  "turns": [
+    {
+      "match": "approved with my edits",
+      "steps": [
+        {
+          "sleep": 900
+        },
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "$CLAUDE_CONFIG_DIR/plans/apple-pay-checkout.md"
+          },
+          "result": "Read 22 lines.",
+          "wait": 700
+        },
+        {
+          "text": "Read your edits: I'll also hide the button for carts paid with a gift card. Starting with `src/payments.ts`."
+        }
+      ]
+    },
+    {
+      "match": "Plan Apple Pay",
+      "steps": [
+        {
+          "sleep": 800
+        },
+        {
+          "text": "I'll check how the cart pays today, then write the plan."
+        },
+        {
+          "tool": "Grep",
+          "input": {
+            "pattern": "CartSummary",
+            "path": "src"
+          },
+          "result": "src/components/CartSummary.tsx",
+          "wait": 700
+        },
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "$CLAUDE_CONFIG_DIR/plans/apple-pay-checkout.md",
+            "content": "# Apple Pay at checkout\n\n## Context\n\nTravelers on Safari and iOS want to pay without typing card details. The cart total already comes from the API, so only the payment step changes.\n\n## Steps\n\n1. Add `showApplePay()` in `src/payments.ts`, true when `ApplePaySession.canMakePayments()` is.\n2. Show a **Pay with Apple Pay** button in `CartSummary` next to the card form.\n3. On success, create the order with `method: \"apple_pay\"` and go to the confirmation page.\n\n## Tests\n\n- `showApplePay()` with and without `ApplePaySession`\n- `CartSummary` renders the button only when it's available\n"
+          },
+          "writeFile": {
+            "path": "$CLAUDE_CONFIG_DIR/plans/apple-pay-checkout.md",
+            "content": "# Apple Pay at checkout\n\n## Context\n\nTravelers on Safari and iOS want to pay without typing card details. The cart total already comes from the API, so only the payment step changes.\n\n## Steps\n\n1. Add `showApplePay()` in `src/payments.ts`, true when `ApplePaySession.canMakePayments()` is.\n2. Show a **Pay with Apple Pay** button in `CartSummary` next to the card form.\n3. On success, create the order with `method: \"apple_pay\"` and go to the confirmation page.\n\n## Tests\n\n- `showApplePay()` with and without `ApplePaySession`\n- `CartSummary` renders the button only when it's available\n"
+          },
+          "result": "File created.",
+          "wait": 1400
+        },
+        {
+          "tool": "ExitPlanMode",
+          "input": {
+            "plan": "# Apple Pay at checkout\n\n## Context\n\nTravelers on Safari and iOS want to pay without typing card details. The cart total already comes from the API, so only the payment step changes.\n\n## Steps\n\n1. Add `showApplePay()` in `src/payments.ts`, true when `ApplePaySession.canMakePayments()` is.\n2. Show a **Pay with Apple Pay** button in `CartSummary` next to the card form.\n3. On success, create the order with `method: \"apple_pay\"` and go to the confirmation page.\n\n## Tests\n\n- `showApplePay()` with and without `ApplePaySession`\n- `CartSummary` renders the button only when it's available\n",
+            "planFilePath": "$CLAUDE_CONFIG_DIR/plans/apple-pay-checkout.md"
+          },
+          "result": "",
+          "wait": 500
+        }
+      ]
+    },
+    {
+      "match": "Apple Pay",
+      "steps": [
+        {
+          "sleep": 1500
+        },
+        {
+          "text": "Happy to. Want a plan first? Turn on plan mode and I'll write one you can edit before I start."
+        }
+      ]
+    }
+  ]
+}

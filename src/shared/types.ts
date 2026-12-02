@@ -316,6 +316,8 @@ export interface Chat {
   advisorBlocker?: boolean
   /** Plan mode: the agent researches and proposes a plan without editing files. */
   planMode?: boolean
+  /** When the person last saved the plan file from the plan document. */
+  planEditedAt?: number
   /** Extra folders the agent may read and edit. */
   additionalDirectories?: string[]
   /** Codex thread, when this chat runs on Codex. */
@@ -621,6 +623,8 @@ export interface Settings extends AppearanceSettings {
   claudeBinary: 'bundled' | 'installed'
   /** Check GitHub Releases for new Choo Choo versions. Checking by hand still works when off. */
   checkAppUpdates: boolean
+  /** Signed builds download a found update right away. Off: they wait for Download update. Restarting always waits for you. */
+  autoDownloadUpdates: boolean
   /** stable: published releases. beta: also the signed prerelease built from every merge to main. */
   updateChannel: 'stable' | 'beta'
   /** Check npm for new Claude Code versions. Checking by hand still works when off. */
@@ -795,6 +799,7 @@ export const DEFAULT_SETTINGS: Settings = {
   experimentalProjects: true,
   claudeBinary: 'bundled',
   checkAppUpdates: true,
+  autoDownloadUpdates: true,
   updateChannel: 'stable',
   checkClaudeUpdates: true,
   resumeAfterRestart: true,
@@ -1277,6 +1282,13 @@ export interface Api {
   actOnAdvice(chatId: string, itemId: string, action: 'send' | 'dismiss'): Promise<void>
   /** Has fresh reviewers, who never saw the chat, check the plan in a plan card. */
   reviewPlan(chatId: string, planItemId: string): Promise<void>
+  /**
+   * The chat's plan file as it is now. `edited`: it differs from the latest plan card, so someone
+   * changed it after the agent presented it. No file yet: `file` and `text` are null.
+   */
+  readPlan(chatId: string): Promise<{ file: string | null; text: string | null; edited: boolean }>
+  /** Saves the person's edits to the chat's plan file. Refused while the chat is running. */
+  writePlan(chatId: string, text: string): Promise<void>
   /** Answers a side question about the chat (what it's doing, what it's waiting on) without interrupting the turn. */
   checkIn(chatId: string, question?: string): Promise<void>
   /** Sends a check-in's question into the running turn after all. */

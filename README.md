@@ -36,6 +36,12 @@ Choo Choo is an open-source, community-driven option for people who want to keep
 **Work in parallel**
 - **Agents in isolated worktrees.** Press + to start a workspace: a fresh git worktree and branch where a Claude Code agent works without touching your other checkouts.
 - **Chat built for coding agents.** Opus, Sonnet and Haiku with effort levels, plan mode, @file mentions, /slash commands and skills, image and file attachments, and "revert to here" checkpoints.
+- **Plans you can edit.** In plan mode, **Plan doc** opens the plan beside the chat and fills it in as Claude writes it. Edit it yourself, see your edits and each revision under **Changes**, and **Approve and build** tells Claude to read your edits first.
+
+<p align="center">
+  <img src="docs/media/gifs/plan-document.gif" alt="Plan mode is turned on and Plan doc opens beside the chat. Claude writes the plan and the document fills in next to the plan card. A line is added in Edit and saved, Changes shows it in green, and Approve and build has Claude read the edited plan before it starts." width="900">
+</p>
+
 - **Stop that always stops.** Stop (or Esc) shows Stopping… right away and ends the turn within seconds. If Claude doesn't respond, Force stop ends it and everything it started, and queued messages go back to the message box.
 - **Attach any file.** Drop, paste or pick any file into the message box. Pictures go to Claude as images; other files show as chips and go as paths the agent reads in place.
 - **Markdown as you type.** The message box formats `code`, **bold**, lists, links and code blocks in place, Slack-style, and sends plain Markdown.
@@ -151,10 +157,11 @@ Choo Choo is an open-source, community-driven option for people who want to keep
 - **Real terminals.** Setup, Run (⌘R) and terminal tabs per workspace, driven by `choo-choo.json` or `conductor.json`.
 - **Codex too.** Optionally run OpenAI's Codex CLI as a workspace agent.
 - **Keyboard first.** ⌘K search, ⌘T/⌘W tabs, ⌘B/⌘J panels, ⌘⇧U next unread.
-- **Native Mac app.** Signed and notarized builds for Apple silicon and Intel that update themselves, on a Stable or Beta channel. **What's new** shows what an update brings, and restarting waits for running chats; a chat that a restart cuts off picks up where it left off.
+- **Native Mac app.** Signed and notarized builds for Apple silicon and Intel that update themselves, on a Stable or Beta channel. **What's new** shows what an update brings, and restarting waits for running chats; a chat that a restart cuts off picks up where it left off. Updates download in the background unless you turn that off, and a ready update's card can be dismissed: **Update** in the sidebar footer restarts into it later.
 
 <p align="center">
-  <img src="docs/media/gifs/app-updates.gif" alt="An update has downloaded while a chat is running. What's new lists the changes since your version, and Restart when idle waits for the chat to finish before restarting." width="900">
+  <img src="docs/media/gifs/app-updates.gif" alt="An update has downloaded while a chat is running. What's new lists the changes since your version, and Restart when idle waits for the chat to finish before restarting." width="900"><br>
+  <img src="docs/media/gifs/update-dismiss.gif" alt="A downloaded update's Update ready card is dismissed. A small Update button appears in the sidebar footer beside the Settings gear, and clicking it restarts into the new version." width="900">
 </p>
 
 ## Coming from Conductor

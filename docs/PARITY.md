@@ -68,6 +68,7 @@ Worktrees live at `~/choo-choo/workspaces/<repo>/<city-name>`, like Conductor's 
 - ✅ @mention file autocomplete, /command autocomplete (built-ins, project and user commands, skills)
 - ✅ Attach images and any other file (paste, drop or pick); other files go to the agent as paths it reads ([PRD](prd/file-attachments.md)); add folders for the agent
 - ✅ Plan mode (⇧Tab) with "Approve and build"
+- ✅ Plan document (choo-choo addition): Plan doc opens the chat's plan file as a tab that updates while Claude writes it, can be edited (Claude re-reads it on Approve), and compares the versions Claude presented. Project threads can write plan files, and a plan card with no plan shows the one the agent wrote in the chat. See [PRD](prd/plan-document.md).
 - ✅ Next unread (button and ⌘⇧U)
 - ✅ Revert to here: restores files and forks the conversation
 - ✅ Codex agent (via the `codex` CLI)
@@ -105,7 +106,7 @@ Worktrees live at `~/choo-choo/workspaces/<repo>/<city-name>`, like Conductor's 
 ### Platform
 - ✅ macOS menus and shortcuts, desktop notifications
 - ✅ dmg/zip builds for Apple silicon and Intel, release workflow (signs and notarizes when secrets are set)
-- ✅ Auto-update from GitHub releases (signed builds install in place; unsigned ones offer brew upgrade or the download page)
+- ✅ Auto-update from GitHub releases (signed builds install in place; unsigned ones offer brew upgrade or the download page). An Auto-download toggle in Settings > Updates controls background downloads. The Update ready card can be dismissed, and a footer Update button next to the version then restarts into it ([PRD](prd/update-checks.md))
 - ✅ Update channels: Stable (published releases) or Beta (a signed prerelease from every merge to main), in Settings > Updates. See [decision 0015](decisions/0015-beta-channel-uses-prereleases.md).
 - ✅ Claude Code version and update check (Settings > Updates; runs `claude update` for an installed copy)
 - ✅ What's new: the update card and Settings > Updates show the release notes of every version between yours and the update, in plain words (choo-choo addition, [PRD](prd/update-checks.md))

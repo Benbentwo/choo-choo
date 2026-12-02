@@ -108,6 +108,8 @@ const api: Api = {
   forgetCloud: inv('chat:cloudForget') as Api['forgetCloud'],
   actOnAdvice: inv('advisor:act') as Api['actOnAdvice'],
   reviewPlan: inv('plan:review') as Api['reviewPlan'],
+  readPlan: inv('plan:read') as Api['readPlan'],
+  writePlan: inv('plan:write') as Api['writePlan'],
   checkIn: inv('chat:checkIn') as Api['checkIn'],
   forwardCheckIn: inv('chat:forwardCheckIn') as Api['forwardCheckIn'],
   respondPermission: (id, d, answers) => ipcRenderer.send('permission:respond', id, d, answers),

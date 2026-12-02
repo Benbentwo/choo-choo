@@ -10,6 +10,8 @@ import { runCodex } from './codex'
 import { BUILTIN_ADVISOR_TOOL, builtinAdvisorResult, enabledSubagents, expandShortcuts, renderTurn, runAdvisor, steerMessage, systemAppend } from './extras'
 import * as orchestrator from './orchestrator'
 import { revisePlanMessage, reviewPlan as runPlanReview } from './planReview'
+import { planFileOf, readPlanFile, writePlanFile } from './plans'
+import { planTextOf, planVersions } from '@shared/plans'
 import * as notion from './integrations/notion'
 import { buildSystemPrompt } from '@shared/systemPrompt'
 import { resolveOutputStyle } from '@shared/outputStyle'
@@ -111,6 +113,41 @@ export function resolveAdvice(chat: Chat, itemId: string, action: 'send' | 'dism
   return { item, message: item.source === 'planReview' ? revisePlanMessage(notes) : steerMessage({ silent: false, blocker: !!item.blocker, notes }) }
 }
 
+/**
+ * The text of a plan card. For the chat's latest plan that is the plan file as it is now, so edits the
+ * person made in the plan document count; otherwise what the card showed.
+ */
+export function currentPlanText(items: ChatItem[], planItemId: string): string {
+  const latest = planVersions(items).at(-1)
+  if (latest?.id === planItemId) {
+    const file = planFileOf(items)
+    const now = file ? readPlanFile(file)?.trim() : ''
+    if (now) return now
+  }
+  return planTextOf(items, planItemId)
+}
+
+/**
+ * A chat's plan file now, and whether the person edited it after the agent last presented it: they
+ * saved it from the plan document since the latest plan card, and it still differs from that card.
+ * Changes Claude made itself don't count.
+ */
+export function readPlan(items: ChatItem[], editedAt?: number): { file: string | null; text: string | null; edited: boolean } {
+  const file = planFileOf(items) ?? null
+  const text = file ? readPlanFile(file) : null
+  const shown = planVersions(items).at(-1)
+  const edited = text !== null && !!shown && !!editedAt && editedAt > shown.ts && text.trim() !== shown.text.trim()
+  return { file, text, edited }
+}
+
+export function writePlan(chat: Chat, text: string) {
+  const file = planFileOf(store.chatItems(chat.id))
+  if (!file) throw new Error('This chat has no plan file yet')
+  writePlanFile(file, text)
+  chat.planEditedAt = Date.now()
+  store.save()
+}
+
 /** Plan reviews in flight, per chat. */
 const reviewingPlans = new Map<string, AbortController>()
 
@@ -120,8 +157,9 @@ const reviewingPlans = new Map<string, AbortController>()
  */
 export async function reviewPlan(chat: Chat, ws: Workspace, planItemId: string, env: Record<string, string>, emit: Emit) {
   if (reviewingPlans.has(chat.id)) throw new Error('The plan is already being reviewed')
-  const plan = store.chatItems(chat.id).find((x) => x.id === planItemId)
-  const text = plan?.kind === 'tool' && plan.name === 'ExitPlanMode' ? String((plan.input as { plan?: string })?.plan ?? '').trim() : ''
+  const items = store.chatItems(chat.id)
+  const plan = items.find((x) => x.id === planItemId)
+  const text = plan?.kind === 'tool' && plan.name === 'ExitPlanMode' ? currentPlanText(items, planItemId) : ''
   if (!text) throw new Error('No plan to review')
   const item: Extract<ChatItem, { kind: 'advisor' }> = { id: randomUUID(), kind: 'advisor', source: 'planReview', planItemId, text: '', pending: true, ts: Date.now() }
   const put = () => {

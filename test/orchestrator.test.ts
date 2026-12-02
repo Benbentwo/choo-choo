@@ -136,6 +136,11 @@ describe('tools from add-ons', () => {
     expect(o.autoAllowTools).toEqual(['mcp__addon-plan-board__plan_read'])
     expect(needsApproval('ask', [], 'mcp__addon-plan-board__plan_start')).toBe(true)
   })
+  it('keeps edit tools but limits them to plan files, so plan mode can save its plan', () => {
+    const o = orch.queryOptions(sdk, repo, host) as { disallowedTools?: string[]; hooks?: { PreToolUse?: { matcher: string }[] } }
+    expect(o.disallowedTools).toBeUndefined()
+    expect(o.hooks?.PreToolUse?.[0].matcher.split('|').sort()).toEqual(['Edit', 'MultiEdit', 'NotebookEdit', 'Write'])
+  })
   it('tells the orchestrator which add-ons it has, and only when it has some', () => {
     const p = orch.systemPrompt(repo, '', [board])
     expect(p).toContain('- Plan board (tools named mcp__addon-plan-board__*): Plans that run one workspace per task.')
