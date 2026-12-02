@@ -111,6 +111,13 @@ export async function submitReview(cwd: string, number: number, drafts: ReviewDr
   return { url: res.html_url ?? '' }
 }
 
+/** Posts a review body built elsewhere (see `preparedReviewPayload`). */
+export async function postReview(cwd: string, number: number, payload: unknown): Promise<{ url: string }> {
+  const out = await ghWithInput(cwd, ['api', '--method', 'POST', `repos/{owner}/{repo}/pulls/${number}/reviews`, '--input', '-'], JSON.stringify(payload))
+  const res = JSON.parse(out || '{}') as { html_url?: string }
+  return { url: res.html_url ?? '' }
+}
+
 async function graphql(cwd: string, query: string, vars: Record<string, string>) {
   const args = ['api', 'graphql', '-f', `query=${query}`]
   for (const [k, v] of Object.entries(vars)) args.push('-f', `${k}=${v}`)

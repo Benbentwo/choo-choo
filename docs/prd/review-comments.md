@@ -31,7 +31,7 @@ Three cases:
 
 - Syncing with a pending review started on github.com. Drafts live in the app until submitted.
 - Editing or deleting comments after they're posted.
-- Suggested-change blocks written for you. The agent can draft one when asked.
+- Suggested-change blocks written for you. The Review tab's draft comments now do this ([Review tab](review.md)).
 
 ## User experience
 
@@ -95,4 +95,4 @@ On for everyone. Old queued comments have no destination and count as agent comm
 - Show outdated threads in place, on the lines they were written on, in a diff of the commit they were made on.
 - A Files view of only the changes since your review (today the Review tab lists the files; each opens the full PR diff).
 - Following updates in Build mode when someone else pushes to your branch (today it only reports).
-- Turn an agent's suggestion block into a draft in one click.
+- Turn an agent's suggestion block from a chat reply into a draft in one click. (The Review tab's own review already drafts suggestions: [Review tab](review.md).)

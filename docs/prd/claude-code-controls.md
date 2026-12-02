@@ -33,7 +33,7 @@ Claude Code has session features that Choo Choo chats couldn't reach: auto mode,
 - **Spend cap per message.** A number in the model menu, with a default in Settings > General. A run that hits it stops with a message saying so.
 - **Compact conversation.** Sends `/compact`.
 - **Output style.** Settings > Prompts > Output style sets the style for every Claude chat: Claude Code's setting (the default: whatever `~/.claude/settings.json` says), Default, each style Claude Code reports (its built-ins, such as Concise, Explanatory, Learning and Proactive, plus styles from plugins and `~/.claude/output-styles`), or Custom, which shows a box for your own prompt. Custom runs on top of Claude Code's Default style and adds the prompt to the end of the system prompt under "# Output style". The model menu's Output style section lets one chat pick its own: Settings default (shows which), Default, the same styles plus the repo's `.claude/output-styles`, and Custom when a custom prompt is saved. A change applies from a chat's next message.
-- **Claude Code /code-review.** A button in the Review tab runs Claude Code's built-in review skill. Findings it reports with its ReportFindings tool show in the Review list and inline in diffs. CONFIRMED findings count as high and PLAUSIBLE ones as medium.
+- **Claude Code /code-review.** A button in the Review tab runs Claude Code's built-in review skill, labelled apart from Choo Choo's own Draft review comments ([Review tab](review.md)). Findings it reports with its ReportFindings tool show in the Review list and inline in diffs. CONFIRMED findings count as high and PLAUSIBLE ones as medium.
 - **Background tasks.** While a turn runs, background shells, subagents and workflows are listed above the composer with their latest progress and a Stop button.
 
 ## Requirements
@@ -53,7 +53,7 @@ Claude Code has session features that Choo Choo chats couldn't reach: auto mode,
 - `src/shared/modelSwitch.ts`: `onModelPicked` (from `chat:update`) and `onModelReported` (from the `system`/`init` message's `model`) add, update or drop the `model` chat item. `Chat.reportedModel` keeps the last reported model.
 - `Chat` adds `fast`, `budgetUsd`, `outputStyle` and `goal`. `Settings` adds `defaultBudgetUsd`, `outputStyle` and `outputStyleCustom`. `Effort` adds `xhigh` and `max`. `Permission` adds `auto`.
 - IPC: `listOutputStyles(wsId?)` (no workspace: Settings, without repo styles) and `stopTask(chatId, taskId)`.
-- Renderer: `Composer.tsx` (Goal, tasks, Session and Output style sections), `Modals.tsx` (`OutputStyleSetting` in Settings > Prompts), `RightTabs.tsx` (the /code-review button), and `review.ts` (`reportedFindings`).
+- Renderer: `Composer.tsx` (Goal, tasks, Session and Output style sections), `Modals.tsx` (`OutputStyleSetting` in Settings > Prompts), `AgentReview.tsx` (the /code-review button), and `review.ts` (`reportedFindings`).
 
 ## Compliance, privacy and security
 

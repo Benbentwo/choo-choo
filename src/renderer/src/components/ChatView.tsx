@@ -4,6 +4,7 @@ import { ResolvedBanner } from './Projects'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import type { Chat, ChatItem, ReviewFinding } from '@shared/types'
+import { findingWhere } from '@shared/prReview'
 import { useStore, reportError, removePermission, openDoc, modelLabel } from '../store'
 import { splitFindingsBlock } from '../review'
 import { SEVERITY_STYLE, sendFix } from './RightTabs'
@@ -164,12 +165,12 @@ function FindingTiles({ findings, chat }: { findings: ReviewFinding[]; chat: Cha
             <div className="flex items-center gap-2">
               <span className={`text-[11px] font-medium uppercase ${SEVERITY_STYLE[f.severity]}`}>{f.severity}</span>
               <span className="min-w-0 truncate font-mono text-[11px] text-muted">
-                {f.file}
-                {f.line ? `:${f.line}` : ''}
+                {findingWhere(f)}
               </span>
             </div>
             <div className="mt-1">{f.message}</div>
-            {f.fix && <div className="mt-1 text-muted">{f.fix}</div>}
+            {f.fix && !f.suggestion && <div className="mt-1 text-muted">{f.fix}</div>}
+            {f.suggestion && <pre className="mt-1 overflow-x-auto rounded border border-line px-2 py-1 font-mono text-[11.5px] text-add">{f.suggestion}</pre>}
           </button>
           {ws && (
             <button className="block px-3 pb-2 text-[12px] text-muted hover:text-fg" onClick={() => void sendFix(ws, f)}>

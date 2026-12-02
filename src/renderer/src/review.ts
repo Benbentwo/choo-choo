@@ -1,28 +1,42 @@
 import { useEffect, useMemo } from 'react'
 import type { Chat, ChatItem, ReviewFinding } from '@shared/types'
+import { findingWhere, suggestionBlock } from '@shared/prReview'
 import { REVIEW_CRITERIA, SECURITY_RULES } from '@shared/agentRules'
-import { useStore } from './store'
+import { setPrepared, useStore } from './store'
 
 const SEVERITIES = new Set(['high', 'medium', 'low'])
 
-/** Pulls findings out of the last ```json block in a review reply. */
+const lineNo = (v: unknown) => (Number.isInteger(v) && (v as number) > 0 ? (v as number) : undefined)
+
+/**
+ * Pulls findings out of the last ```json block in a review reply. Choo Choo's review writes each as a
+ * ready-to-post comment (`message`, or `body`), with an optional `startLine` for a range and a
+ * `suggestion` with the replacement code; older replies have `fix` instead.
+ */
 export function parseFindings(text: string): ReviewFinding[] | null {
   const blocks = [...text.matchAll(/```json\s*([\s\S]*?)```/g)]
   const raw = blocks.length ? blocks[blocks.length - 1][1] : null
   if (!raw) return null
   try {
     const data = JSON.parse(raw)
-    const list = Array.isArray(data) ? data : Array.isArray(data?.findings) ? data.findings : null
+    const list = Array.isArray(data) ? data : Array.isArray(data?.findings) ? data.findings : Array.isArray(data?.comments) ? data.comments : null
     if (!list) return null
     return list
-      .filter((f: any) => f && typeof f.file === 'string' && typeof f.message === 'string')
-      .map((f: any) => ({
-        file: f.file.replace(/^\.?\//, ''),
-        line: Number.isInteger(f.line) && f.line > 0 ? f.line : undefined,
-        severity: SEVERITIES.has(f.severity) ? f.severity : 'medium',
-        message: f.message,
-        fix: typeof f.fix === 'string' ? f.fix : undefined
-      }))
+      .filter((f: any) => f && typeof f.file === 'string' && (typeof f.message === 'string' || typeof f.body === 'string'))
+      .map((f: any): ReviewFinding => {
+        const line = lineNo(f.line)
+        const start = lineNo(f.startLine ?? f.start_line)
+        const suggestion = typeof f.suggestion === 'string' && f.suggestion.trim() ? f.suggestion.replace(/\n+$/, '') : undefined
+        return {
+          file: f.file.replace(/^\.?\//, ''),
+          line,
+          ...(line && start && start < line ? { startLine: start } : {}),
+          severity: SEVERITIES.has(f.severity) ? f.severity : 'medium',
+          message: typeof f.message === 'string' ? f.message : f.body,
+          fix: typeof f.fix === 'string' ? f.fix : undefined,
+          ...(suggestion !== undefined ? { suggestion } : {})
+        }
+      })
   } catch {
     return null
   }
@@ -75,57 +89,121 @@ export function reportedFindings(input: unknown): ReviewFinding[] | null {
 /** Runs Claude Code's built-in /code-review skill. */
 export const CLAUDE_CODE_REVIEW_PROMPT = '/code-review'
 
-const FINDINGS_FORMAT = [
-  'Summarize briefly, then end your reply with every finding in a single ```json block: an array of',
-  '{"file": "path/from/repo/root", "line": <line number in the new file>, "severity": "high" | "medium" | "low", "message": "what is wrong", "fix": "how to fix it"}.',
-  'Use [] when there are no findings.'
+const COMMENTS_FORMAT = [
+  'Summarize briefly, then end your reply with every comment in a single ```json block: an array of',
+  '{"file": "path/from/repo/root", "startLine": <first line, only for a range>, "line": <last line>, "severity": "high" | "medium" | "low", "message": "the comment", "suggestion": "replacement code"}.',
+  '- Line numbers are in the new version of the file, on lines this branch added or changed where you can.',
+  '- Write "message" as the review comment to the PR\'s author: what is wrong and why, in a sentence or two, plain and specific.',
+  '- Whenever a concrete code change fixes it, set "suggestion" to the exact code that replaces lines startLine through line (or just line), with the file\'s indentation, ready to post as a GitHub suggested change. Leave "suggestion" out when no exact change applies, when the fix spans other places, or when the code would contain three backticks in a row.',
+  'Use [] when there is nothing to comment on.'
 ]
+
+/** The person reads, edits and posts these comments themselves; the agent only drafts them. */
+const DRAFT_ONLY =
+  'You are drafting review comments for me to check, edit and post on the pull request myself. Do not post anything to GitHub (no `gh pr review`, `gh pr comment` or `gh api` calls that write) and do not change any files.'
 
 const diffScope = (base: string) =>
   `the changes on this branch compared to \`${base}\` (use \`git diff $(git merge-base HEAD ${base})\` plus uncommitted and untracked files)`
 
-/** The Review tab's prompt. With the reviewer agent on, it adds the reviewer's stricter rules. */
+/**
+ * The Review tab's "Draft review comments" prompt: findings come back as ready-to-post PR comments with
+ * suggested changes. With the reviewer agent on, it adds the reviewer's stricter rules.
+ */
 export const REVIEW_PROMPT = (base: string, strict = false) =>
   [
     `Review ${diffScope(base)}.`,
-    'Look for bugs, missed edge cases, security problems, and code that does not match the conventions of this repo. Do not change any files.',
+    DRAFT_ONLY,
+    'Look for bugs, missed edge cases, security problems, and code that does not match the conventions of this repo.',
     ...(strict ? ['', REVIEW_CRITERIA, ''] : []),
-    ...FINDINGS_FORMAT
+    ...COMMENTS_FORMAT
   ].join('\n')
 
 export const SECURITY_REVIEW_PROMPT = (base: string) =>
   [
-    `Do a security review of ${diffScope(base)}, plus any code those changes reach. Do not change any files.`,
+    `Do a security review of ${diffScope(base)}, plus any code those changes reach.`,
+    DRAFT_ONLY,
     SECURITY_RULES,
     'Map critical and high severity to "high", medium to "medium", and low or informational to "low". Start each message with the CWE id when one fits.',
-    ...FINDINGS_FORMAT
+    ...COMMENTS_FORMAT
   ].join('\n')
 
-export type TaggedFinding = ReviewFinding & { source: 'code' | 'security' }
+/** Which review made a list: Choo Choo's draft comments, its security review, or Claude Code's /code-review. */
+export type ReviewSource = 'code' | 'security' | 'claude'
 
-function latest(chats: Chat[], wsId: string, kind: 'code' | 'security') {
+/** How each kind of review is named and described in the Review tab. */
+export const REVIEW_KINDS: Record<ReviewSource, { name: string; short: string; about: string }> = {
+  code: { name: 'Draft review comments', short: 'Draft comments', about: 'Choo Choo drafts line comments with suggested changes. Edit or delete them, then post them to the PR yourself.' },
+  security: { name: 'Security review', short: 'Security review', about: 'Drafts comments for security problems the same way, for you to edit and post.' },
+  claude: { name: 'Claude Code /code-review', short: '/code-review', about: 'Claude Code\'s built-in bug hunt. Findings only; nothing is drafted or posted.' }
+}
+
+/** A chat's review kind. Chats from before `claude` existed are told apart by their title. */
+export const kindOf = (c: Pick<Chat, 'reviewKind' | 'title'>): ReviewSource => c.reviewKind ?? (c.title === 'Claude Code review' ? 'claude' : 'code')
+
+/** A finding as shown in the diff, tagged with the review it came from and, for a draft, its id. */
+export type TaggedFinding = ReviewFinding & { source: ReviewSource; id?: string; chatId?: string }
+
+function latest(chats: Chat[], wsId: string, slot: 'main' | 'security') {
   return chats
-    .filter((c) => c.workspaceId === wsId && c.review && (c.reviewKind ?? 'code') === kind)
+    .filter((c) => c.workspaceId === wsId && c.review && (kindOf(c) === 'security') === (slot === 'security'))
     .sort((a, b) => b.createdAt - a.createdAt)[0]
 }
 
-function useReviewChat(wsId: string, kind: 'code' | 'security') {
-  const chat = useStore((s) => latest(s.chats, wsId, kind))
+/** Turns a review's findings into editable drafts, once per review chat. Deleting them all doesn't bring them back. */
+export function seedPrepared(chatId: string, findings: ReviewFinding[]) {
+  if (useStore.getState().preparedComments[chatId]) return
+  setPrepared(chatId, () => findings.map((f) => ({ ...f, id: crypto.randomUUID() })))
+}
+
+function useReviewChat(wsId: string, slot: 'main' | 'security') {
+  const chat = useStore((s) => latest(s.chats, wsId, slot))
+  const kind: ReviewSource = chat ? kindOf(chat) : slot === 'security' ? 'security' : 'code'
   const items = useStore((s) => (chat ? s.items[chat.id] : undefined))
+  const prepared = useStore((s) => (chat ? s.preparedComments[chat.id] : undefined))
+  const running = chat?.status === 'running'
   useEffect(() => {
     if (chat && !items) void window.api.getChatItems(chat.id).then((it) => useStore.getState().setItems(chat.id, it))
   }, [chat?.id, !!items])
   const findings = useMemo(() => (items ? findingsFromItems(items) : null), [items])
-  return { chat, findings, running: chat?.status === 'running' }
+  // Choo Choo's own reviews become drafts as soon as they finish; /code-review's only when asked.
+  useEffect(() => {
+    if (chat && findings && !running && !prepared && kind !== 'claude') seedPrepared(chat.id, findings)
+  }, [chat?.id, findings, running, !!prepared, kind])
+  return { chat, kind, findings, prepared, running }
 }
 
-/** The most recent code and security reviews in a workspace, with their findings merged. */
+export type ReviewState = ReturnType<typeof useReviewChat>
+
+/** What the diff shows for one review: its unposted drafts once there are any, else its raw findings. */
+function shown(r: ReviewState): TaggedFinding[] | null {
+  if (r.chat && r.prepared) return r.prepared.filter((c) => !c.posted).map((c) => ({ ...c, source: r.kind, chatId: r.chat!.id }))
+  return r.findings?.map((f) => ({ ...f, source: r.kind })) ?? null
+}
+
+/** The most recent review (draft comments or /code-review) and security review in a workspace, merged. */
 export function useReview(wsId: string) {
-  const code = useReviewChat(wsId, 'code')
+  const code = useReviewChat(wsId, 'main')
   const security = useReviewChat(wsId, 'security')
   const findings = useMemo<TaggedFinding[] | null>(() => {
-    if (!code.findings && !security.findings) return null
-    return [...(code.findings ?? []).map((f) => ({ ...f, source: 'code' as const })), ...(security.findings ?? []).map((f) => ({ ...f, source: 'security' as const }))]
-  }, [code.findings, security.findings])
+    const a = shown(code)
+    const b = shown(security)
+    return a || b ? [...(a ?? []), ...(b ?? [])] : null
+  }, [code.findings, code.prepared, security.findings, security.prepared, code.kind])
   return { chat: code.chat ?? security.chat, code, security, findings, running: code.running || security.running }
+}
+
+/** One finding as a request to the agent: where, what is wrong, and the suggested change when there is one. */
+function fixItem(f: ReviewFinding): string {
+  const lines = [`${findingWhere(f)} (${f.severity}): ${f.message}`]
+  if (f.fix) lines.push(`Suggested fix: ${f.fix}`)
+  if (f.suggestion) lines.push(`Suggested replacement for ${f.line ? (f.startLine ? `lines ${f.startLine}-${f.line}` : `line ${f.line}`) : 'the lines'}:\n${suggestionBlock(f.suggestion, '')}`)
+  return lines.join('\n')
+}
+
+export const fixMessage = (f: ReviewFinding) => `Fix this review finding in ${fixItem(f)}`
+
+/** Every draft comment as one request to the agent, for a branch with no PR to post them to. */
+export function draftsMessage(list: ReviewFinding[]): string {
+  if (list.length === 1) return fixMessage(list[0])
+  return [`Fix these ${list.length} review findings. Use the suggested replacements where they fit.`, ...list.map((f, i) => `${i + 1}. ${fixItem(f)}`)].join('\n\n')
 }

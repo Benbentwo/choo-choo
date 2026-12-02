@@ -7,7 +7,7 @@ import type { UsageDashboard, UsageHistorySettings, WindowDetail } from './usage
 import type { ChatPause, ContinueSettings, QueueItem, ResetLog, UsageLimitState } from './continueWork'
 import type { Layout, SavedLayout } from './layout'
 import type { AddonActionContext, AddonCallResult, AddonContext, AddonDevResult, AddonGrant, AddonInfo, AddonReloaded, AddonSource, AvailableAddon, AddonAppEvent, AddonToolCall, PinStatus } from './addons'
-import type { PrDiffTarget, PrHeadSync, PrReviewInfo, ReviewDraft, ReviewEvent } from './prReview'
+import type { PrDiffTarget, PrHeadSync, PreparedComment, PrReviewInfo, ReviewDraft, ReviewEvent } from './prReview'
 import type { Interdiff, ReviewSettings } from './reviewUpdates'
 import type { RequestSeen, ReviewWatchState } from './reviewWatch'
 import type { LinkContext } from './linkHref'
@@ -308,8 +308,11 @@ export interface Chat {
   alwaysAllow?: string[]
   /** This chat is a code review whose findings show in the Review tab and inline in diffs. */
   review?: boolean
-  /** Which kind of review, when `review` is set. Missing means a code review. */
-  reviewKind?: 'code' | 'security'
+  /**
+   * Which kind of review, when `review` is set. Missing means a code review. `code` is Choo Choo's own
+   * review, which drafts PR comments; `claude` is Claude Code's built-in /code-review.
+   */
+  reviewKind?: 'code' | 'security' | 'claude'
   /** Per-chat advisor switch. Missing means on whenever the advisor is enabled in Settings. */
   advisor?: boolean
   /** The advisor raised a blocker the user hasn't acted on yet. */
@@ -1189,6 +1192,8 @@ export interface Api {
   setPrViewed(workspaceId: string, prId: string, path: string, viewed: boolean): Promise<void>
   /** Posts a review on the workspace's PR. */
   submitPrReview(workspaceId: string, drafts: ReviewDraft[], body: string, event: ReviewEvent): Promise<{ url: string }>
+  /** Posts the Review tab's prepared comments as one COMMENT review; ids say which went inline and which into the body. */
+  postPreparedComments(workspaceId: string, comments: PreparedComment[]): Promise<{ url: string; number: number; inline: string[]; inBody: string[] }>
   replyToPrThread(workspaceId: string, threadId: string, body: string): Promise<void>
   resolvePrThread(workspaceId: string, threadId: string): Promise<void>
   stackStatus(workspaceId: string): Promise<StackStatus | null>
@@ -1351,10 +1356,16 @@ export interface Api {
 
 export interface ReviewFinding {
   file: string
+  /** The last line the finding is about, in the new file. */
   line?: number
+  /** The first line, when the finding covers a range. */
+  startLine?: number
   severity: 'high' | 'medium' | 'low'
+  /** What is wrong; for Choo Choo's own review, written as the comment to the PR author. */
   message: string
   fix?: string
+  /** The exact code to replace lines startLine..line with, posted as a GitHub suggestion. */
+  suggestion?: string
 }
 
 export interface LimitWindow {

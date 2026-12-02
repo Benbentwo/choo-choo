@@ -6,7 +6,7 @@ import type { InboxPr, PrInbox } from '@shared/prInbox'
 import { NO_FILTERS, type PrFilters } from '@shared/prFilters'
 import type { Automation, AutomationRun } from '@shared/automations'
 import type { QueueItem, QueueTarget, ResetLog, UsageLimitState } from '@shared/continueWork'
-import { isTheirs, type CommentDest, type PrHeadSync, type PrReviewInfo } from '@shared/prReview'
+import { isTheirs, type CommentDest, type PrHeadSync, type PreparedComment, type PrReviewInfo } from '@shared/prReview'
 import type { Interdiff } from '@shared/reviewUpdates'
 import * as L from '@shared/layout'
 import { diffBase } from '@shared/stack'
@@ -99,6 +99,8 @@ interface UI {
   openDoc: Record<string, Doc | null>
   /** Comments on diff lines, per workspace: queued for the agent, or drafts in the person's GitHub review. */
   codeComments: Record<string, CodeComment[]>
+  /** The Review tab's prepared PR comments, per review chat. An empty list means all were deleted. */
+  preparedComments: Record<string, PreparedComment[]>
   /** The workspace's PR with its author, the signed-in gh user and open feedback; loaded by the PR button. */
   prReview: Record<string, { pr: PrInfo; info: PrReviewInfo } | null | undefined>
   /** Bumped when GitHub reports a change to a workspace's PR or checks; PR views reload on it. */
@@ -201,6 +203,7 @@ export const useStore = create<UI>((set, get) => ({
   activeChat: {},
   openDoc: {},
   codeComments: loadCodeComments(),
+  preparedComments: loadPrepared(),
   prReview: {},
   prVersion: {},
   prSync: {},
@@ -1014,6 +1017,26 @@ function loadCodeComments(): Record<string, CodeComment[]> {
     return JSON.parse(localStorage.getItem('codeComments') ?? '{}') as Record<string, CodeComment[]>
   } catch {
     return {}
+  }
+}
+
+function loadPrepared(): Record<string, PreparedComment[]> {
+  try {
+    return JSON.parse(localStorage.getItem('preparedComments') ?? '{}') as Record<string, PreparedComment[]>
+  } catch {
+    return {}
+  }
+}
+
+/** Edits a review chat's prepared comments and saves them, so they survive tab switches and restarts. */
+export function setPrepared(chatId: string, fn: (list: PreparedComment[]) => PreparedComment[]) {
+  const st = useStore.getState()
+  const all = { ...st.preparedComments, [chatId]: fn(st.preparedComments[chatId] ?? []) }
+  st.set({ preparedComments: all })
+  try {
+    localStorage.setItem('preparedComments', JSON.stringify(all))
+  } catch {
+    /* storage unavailable */
   }
 }
 

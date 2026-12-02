@@ -1,12 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { Artifact, CheckRun, ReviewFinding, Workspace } from '@shared/types'
-import { diffBase } from '@shared/stack'
-import { useStore, openDoc, newChatTab, reportError, reviewTarget } from '../store'
-import { useWorkspaceMode } from '../prReview'
+import { useStore, openDoc, reportError } from '../store'
 import { ReviewDrafts } from './ReviewDrafts'
 import { ReviewFollowUp } from './ReviewFollowUp'
 import { IconDown, IconRight } from '../icons'
-import { CLAUDE_CODE_REVIEW_PROMPT, REVIEW_PROMPT, SECURITY_REVIEW_PROMPT, useReview } from '../review'
+import { fixMessage } from '../review'
+import { AgentReview } from './AgentReview'
 
 const Empty = ({ children }: { children: React.ReactNode }) => <div className="p-6 text-center text-faint">{children}</div>
 
@@ -167,9 +166,8 @@ export async function sendFix(ws: Workspace, f: ReviewFinding) {
   const target = s.chats.filter((c) => c.workspaceId === ws.id && !c.review).sort((a, b) => a.createdAt - b.createdAt)[0]
   if (!target) return
   s.setActiveChat(ws.id, target.id)
-  const where = f.line ? `${f.file}:${f.line}` : f.file
   try {
-    await window.api.sendMessage(target.id, `Fix this review finding in ${where} (${f.severity}): ${f.message}${f.fix ? `\nSuggested fix: ${f.fix}` : ''}`)
+    await window.api.sendMessage(target.id, fixMessage(f))
   } catch (e) {
     reportError(e)
   }
@@ -181,98 +179,6 @@ export function ReviewTab({ ws }: { ws: Workspace }) {
       <ReviewFollowUp ws={ws} />
       <ReviewDrafts ws={ws} />
       <AgentReview ws={ws} />
-    </div>
-  )
-}
-
-function AgentReview({ ws }: { ws: Workspace }) {
-  const { mode } = useWorkspaceMode(ws)
-  const theirs = useStore((s) => !!reviewTarget(s.prReview[ws.id], mode))
-  const extras = useStore((s) => s.settings.extras)
-  const { chat, code, security, findings, running } = useReview(ws.id)
-  const base = diffBase(ws)
-  const start = async (kind: 'code' | 'security' | 'claude') => {
-    await newChatTab(ws.id)
-    const s = useStore.getState()
-    const chatId = s.activeChat[ws.id]
-    try {
-      const title = kind === 'security' ? 'Security review' : kind === 'claude' ? 'Claude Code review' : 'Review'
-      s.upsertChat(await window.api.updateChat(chatId, { title, review: true, reviewKind: kind === 'security' ? 'security' : 'code', ...(extras.agents.reviewer && kind === 'code' ? { model: 'opus' } : {}) }))
-      await window.api.sendMessage(chatId, kind === 'security' ? SECURITY_REVIEW_PROMPT(base) : kind === 'claude' ? CLAUDE_CODE_REVIEW_PROMPT : REVIEW_PROMPT(base, extras.agents.reviewer))
-    } catch (e) {
-      reportError(e)
-    }
-  }
-  const btn = 'rounded-md border border-line px-2 py-0.5 text-[12px] hover:bg-hover disabled:opacity-40'
-  const securityOn = extras.agents.securityReviewer
-  const status = (r: ReturnType<typeof useReview>['code'], label: string) =>
-    r.running ? `${label}: reviewing…` : r.findings ? `${label}: ${r.findings.length} finding${r.findings.length === 1 ? '' : 's'}` : r.chat ? `${label}: no findings parsed` : null
-  const header = (
-    <div className="flex items-center gap-2 px-4 py-2">
-      <span className="min-w-0 flex-1 truncate text-muted">{[status(code, 'Code'), securityOn || security.chat ? status(security, 'Security') : null].filter(Boolean).join(' · ')}</span>
-      {chat && (
-        <button className="text-[12px] text-muted hover:text-fg" onClick={() => useStore.getState().setActiveChat(ws.id, (code.chat ?? chat).id)}>
-          Open chat
-        </button>
-      )}
-      <button disabled={code.running} className={btn} onClick={() => void start('code')}>
-        {code.chat ? 'Review again' : 'Start review'}
-      </button>
-      {securityOn && (
-        <button disabled={security.running} className={btn} onClick={() => void start('security')}>
-          Security review
-        </button>
-      )}
-      <button disabled={code.running} className={btn} title="Run Claude Code's built-in /code-review" onClick={() => void start('claude')}>
-        /code-review
-      </button>
-    </div>
-  )
-  if (!chat)
-    return (
-      <div className="p-6 text-center">
-        <div className="mb-3 text-muted">Have an agent review every change on this branch. Findings show here and inline in the diff.</div>
-        <div className="flex justify-center gap-2">
-          <button className="rounded-md bg-fg px-3 py-1.5 font-medium text-bg hover:opacity-90" onClick={() => void start('code')}>
-            Start review
-          </button>
-          {securityOn && (
-            <button className="rounded-md border border-line px-3 py-1.5 hover:bg-hover" onClick={() => void start('security')}>
-              Security review
-            </button>
-          )}
-          <button className="rounded-md border border-line px-3 py-1.5 hover:bg-hover" title="Run Claude Code's built-in /code-review" onClick={() => void start('claude')}>
-            Claude Code /code-review
-          </button>
-        </div>
-      </div>
-    )
-  return (
-    <div>
-      {header}
-      {findings?.length === 0 && !running && <Empty>No issues found</Empty>}
-      {findings?.map((f, i) => (
-        <div key={i} className="group border-t border-line px-4 py-2">
-          <button className="flex w-full items-center gap-2 text-left" onClick={() => openDoc(ws.id, { kind: 'diff', path: f.file })}>
-            <span className={`text-[11px] font-medium uppercase ${SEVERITY_STYLE[f.severity]}`}>{f.severity}</span>
-            {f.source === 'security' && <span className="rounded bg-del/10 px-1 text-[10px] text-del">security</span>}
-            <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-muted">
-              {f.file}
-              {f.line ? `:${f.line}` : ''}
-            </span>
-          </button>
-          <div className="selectable mt-1">{f.message}</div>
-          {theirs ? (
-            <button className="mt-1 hidden text-[12px] text-muted group-hover:block hover:text-fg" onClick={() => openDoc(ws.id, { kind: 'diff', path: f.file })}>
-              Open in the diff to add it to your review
-            </button>
-          ) : (
-            <button className="mt-1 hidden text-[12px] text-muted group-hover:block hover:text-fg" onClick={() => void sendFix(ws, f)}>
-              Ask the agent to fix this
-            </button>
-          )}
-        </div>
-      ))}
     </div>
   )
 }
