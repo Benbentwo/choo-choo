@@ -5,7 +5,7 @@
 | Status | Shipped (PR #38) |
 | Owner | Claude |
 | Requested by | Ben, 2026-11-06 ("consider how this link might be helpful": Google's Elephant-Goldfish Model) |
-| Last updated | 2026-11-06 |
+| Last updated | 2026-11-25 |
 
 ## Problem
 
@@ -37,6 +37,7 @@ In plan mode, the agent that writes the plan has the whole chat in context. It s
 3. Three reviewers run in parallel: design, implementation readiness and codebase fit.
 4. A plan card can be reviewed once, and only one review runs per chat at a time.
 5. Stopping the chat stops a running review.
+6. The plan reviewed is the text the card shows. A card that came with no plan (the agent couldn't save its plan file) shows, and reviews, what the agent wrote in the chat. For the latest card it's the plan file as it is now, so edits made in the [plan document](plan-document.md) count.
 
 ## Design
 

@@ -1637,6 +1637,15 @@ function registerIpc() {
     if (key) env.ANTHROPIC_API_KEY = key
     return agent.reviewPlan(chat, ws, planItemId, env, emitChat)
   })
+  h('plan:read', (chatId: string) => {
+    const chat = findChat(chatId)
+    return agent.readPlan(store.chatItems(chat.id), chat.planEditedAt)
+  })
+  h('plan:write', (chatId: string, text: string) => {
+    const chat = findChat(chatId)
+    if (chat.status === 'running') throw new Error('Claude is working on the plan. Edit it once it stops.')
+    agent.writePlan(chat, text)
+  })
   h('chat:checkIn', (chatId: string, question?: string) => {
     const chat = findChat(chatId)
     const ws = findWs(chat.workspaceId)
