@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { describePermission, missingGrants, type AddonActionPlace, type AddonDevResult, type AddonInfo, type AddonManifest, type AddonSlot, type AddonSource, type AvailableAddon, type PinStatus, type PinnedAddon } from '@shared/addons'
 import { pinsToSetUp, reportError, useStore } from '../store'
+import { keyLabel } from '../keys'
 
 const field = 'rounded-md border border-line bg-bg px-2 py-1 outline-none'
 const DOCS = 'https://github.com/Benbentwo/choo-choo/blob/main/docs/addon-api.md'
@@ -11,7 +12,7 @@ const BUTTON_WHERE: Record<AddonActionPlace, string> = {
   'workspace-row': "on each workspace's row",
   'project-row': "on each project's row",
   'view-row': 'on its own row in the sidebar',
-  palette: 'in the ⌘K palette'
+  palette: keyLabel('in the ⌘K palette')
 }
 
 const STATE_NOTE: Partial<Record<AddonInfo['state'], string>> = {

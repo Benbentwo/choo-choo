@@ -3,6 +3,7 @@ import { open } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, join } from 'node:path'
 import type { AppState } from '@shared/types'
+import { isInside } from './paths'
 import { dedupeMsgs, type Attributor, type UsageGroup, type UsageMsg, type UsageReading } from '@shared/usageHistory'
 
 /**
@@ -318,7 +319,7 @@ export function attributor(state: Pick<AppState, 'repos' | 'workspaces' | 'chats
   ]
     .filter((x) => x.path)
     .sort((a, b) => b.path.length - a.path.length)
-  const under = (cwd: string, p: string) => cwd === p || cwd.startsWith(p.endsWith('/') ? p : `${p}/`)
+  const under = (cwd: string, p: string) => isInside(p, cwd)
   const groupOfWs = (wsId: string | undefined, repoId: string): UsageGroup => {
     const w = wsId ? wsById.get(wsId) : undefined
     const gid = w?.groupId ?? (w?.orchestratorId && groups.has(w.orchestratorId) ? w.orchestratorId : undefined)

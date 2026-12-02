@@ -35,7 +35,7 @@ function scan(dir: string, out: Map<string, SlashCommandInfo>) {
       const p = join(d, e)
       if (statSync(p).isDirectory()) walk(p)
       else if (e.endsWith('.md')) {
-        const name = relative(dir, p).replace(/\.md$/, '').split('/').join(':')
+        const name = relative(dir, p).replace(/\.md$/, '').split(/[\\/]/).join(':')
         if (!out.has(name)) out.set(name, { name, description: description(p) })
       }
     }

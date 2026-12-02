@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { IconRight } from '../icons'
+import { keyLabel } from '../keys'
 
 export type MenuItem =
   | { kind: 'sep' }
@@ -67,7 +68,7 @@ function MenuList({ items, onClose }: { items: MenuItem[]; onClose: () => void }
               {it.checked !== undefined && <span className="w-3 text-[11px]">{it.checked ? '✓' : ''}</span>}
               {it.icon && <span className="text-muted">{it.icon}</span>}
               <span className="flex-1 truncate">{it.label}</span>
-              {it.hint && <span className="text-[11px] text-faint">{it.hint}</span>}
+              {it.hint && <span className="text-[11px] text-faint">{keyLabel(it.hint)}</span>}
               {it.submenu && <IconRight className="text-faint" />}
             </button>
             {it.submenu && open === i && (

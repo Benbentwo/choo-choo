@@ -32,6 +32,16 @@ linux:
   mimeTypes: [x-scheme-handler/choo-choo]
   # The deb needs a maintainer, and package.json has no author email to fall back on.
   maintainer: Benbentwo <14911525+Benbentwo@users.noreply.github.com>
+win:
+  icon: resources/icon.png
+  # x64 only to start. The Claude binary is installed first (scripts/install-claude-binaries.cjs win).
+  target:
+    - target: nsis
+      arch: [x64]
+nsis:
+  oneClick: true
+  perMachine: false
+  artifactName: ChooChoo-Setup-${version}-x64.exe
 appImage:
   artifactName: ChooChoo-${version}-x86_64.AppImage
 deb:

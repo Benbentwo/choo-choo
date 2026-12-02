@@ -64,7 +64,8 @@ Start here when you join the project, human or agent. These docs hold what the c
 | [Live status and check-ins](prd/check-in.md) | Shipped (PR #128) |
 | [Live Markdown in the message box](prd/live-markdown.md) | Shipped (PR #132) |
 | [Attach files to a message](prd/file-attachments.md) | Shipped (PR #162) |
-| [Linux builds](prd/linux.md) | Shipped (PR #156); Linux title bar and shortcuts to do |
+| [Linux builds](prd/linux.md) | Shipped (PR #156) |
+| [Windows builds](prd/windows.md) | Unsigned preview (PR #171); signing, winget and Arm to do |
 
 New feature? Copy [prd/TEMPLATE.md](prd/TEMPLATE.md) to `prd/<feature>.md` and add a row above.
 
@@ -94,6 +95,7 @@ New feature? Copy [prd/TEMPLATE.md](prd/TEMPLATE.md) to `prd/<feature>.md` and a
 | [0023](decisions/0023-projects-on-by-default.md) | Projects are on by default; the switch lives in Settings › Projects and earlier opt-outs still count |
 | [0024](decisions/0024-issue-prs-are-sandboxed-and-reviewed.md) | PRs from `claude`-labeled issues come from a sandboxed, read-only Claude job and are never auto-merged |
 | [0025](decisions/0025-linux-appimage-deb-unsigned.md) | Linux ships AppImage + deb, unsigned |
+| [0026](decisions/0026-windows-nsis-unsigned.md) | Windows ships an NSIS installer, unsigned until Azure Artifact Signing |
 
 New decision? Copy [decisions/TEMPLATE.md](decisions/TEMPLATE.md) to the next number.
 

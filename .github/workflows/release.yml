@@ -1,7 +1,7 @@
 name: Release
 # Two ways to release:
 # - Actions > Release > Run workflow. Publishes Release Drafter's draft (optionally under a version you type),
-#   after building the app and attaching the .dmg, .zip, .AppImage and .deb files to it.
+#   after building the app and attaching the .dmg, .zip, .AppImage, .deb and Windows .exe files to it.
 # - Publish the draft yourself on the Releases page. This workflow then builds and attaches the files.
 # The app's version comes from the release tag, so package.json's version doesn't need bumping.
 on:
@@ -158,9 +158,44 @@ jobs:
             dist/*.AppImage
             dist/*.deb
 
-  # Publishes the draft once both platforms have uploaded, so a release never goes out half-built.
+  # Unsigned x64 NSIS installer (decision 0026), uploaded to the release the mac job picked.
+  windows:
+    needs: mac
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ needs.mac.outputs.tag }}
+      VERSION: ${{ needs.mac.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: node scripts/install-claude-binaries.cjs win
+      - name: Build
+        run: |
+          npx electron-vite build
+          npx electron-builder --win --publish never -c.extraMetadata.version="$VERSION"
+          ls dist
+          dist/win-unpacked/resources/app.asar.unpacked/node_modules/@anthropic-ai/claude-agent-sdk-win32-x64/claude.exe --version
+      # latest.yml is what the installed app's updater reads; the blockmap lets it download only what changed.
+      - name: Upload to the release
+        if: ${{ !inputs.test_only }}
+        run: gh release upload "$TAG" dist/*.exe dist/*.exe.blockmap dist/latest.yml --clobber
+      - uses: actions/upload-artifact@v4
+        with:
+          name: choo-choo-windows
+          path: dist/*.exe
+
+  # Publishes the draft once every platform has uploaded, so a release never goes out half-built.
   publish:
-    needs: [mac, linux]
+    needs: [mac, linux, windows]
     if: github.event_name == 'workflow_dispatch' && !inputs.test_only
     runs-on: ubuntu-latest
     env:

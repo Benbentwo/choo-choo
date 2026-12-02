@@ -1,11 +1,9 @@
-import { execFile } from 'node:child_process'
-import { promisify } from 'node:util'
+import { exec } from './exec'
 import * as store from './store'
 import type { InboxPr, PrInbox } from '@shared/prInbox'
 import { activeGlobs, comparePatches, normalizeReviewSettings, type FilePatch, type ReviewSettings } from '@shared/reviewUpdates'
 import { inHours, look, markSeen, newRequests, notification, prKey, prune, requestNotification, toUpdate, type PatchDelta, type PrDetail, type Reason } from '@shared/reviewWatch'
 
-const exec = promisify(execFile)
 
 /**
  * Review updates: looks at the PRs you review every few minutes (Settings › Reviews), works out

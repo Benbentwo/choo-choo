@@ -6,8 +6,9 @@
 import { spawn } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import type { McpAddSpec, McpServerView } from '@shared/types'
-import { claudeExecutable } from './claudeBinary'
+import { claudeExecutable, claudeSdkExecutable } from './claudeBinary'
 import { runClaude } from './claudeCli'
+import { findOnPath } from './shell'
 
 let sdk: Promise<typeof import('@anthropic-ai/claude-agent-sdk')> | null = null
 const loadSdk = () => (sdk ??= import('@anthropic-ai/claude-agent-sdk'))
@@ -93,7 +94,7 @@ async function withSession<T>(cwd: string, env: Record<string, string>, fn: (q: 
     options: {
       abortController: abort,
       cwd: cwd || tmpdir(),
-      pathToClaudeCodeExecutable: claudeExecutable(),
+      pathToClaudeCodeExecutable: claudeSdkExecutable(),
       persistSession: false,
       settingSources: ['user', 'project', 'local'],
       env: { ...process.env, ...env }
@@ -156,6 +157,25 @@ export function signInScript(cwd: string, bin: string): string {
 
 /** Opens Terminal with `claude /mcp`, where the person signs in to servers that need it. */
 export function openSignIn(cwd: string) {
+  const bin = claudeExecutable() ?? 'claude'
+  if (process.platform === 'win32') {
+    // Windows Terminal when installed, else a PowerShell window, both in the repo folder.
+    const wt = findOnPath('wt', { exts: ['.exe'] })
+    if (wt) spawn(wt, ['-d', cwd, bin, '/mcp'], { cwd, detached: true, stdio: 'ignore' }).unref()
+    else spawn('powershell.exe', ['-NoExit', '-Command', winSignInCommand(bin)], { cwd, detached: true, stdio: 'ignore' }).unref()
+    return
+  }
+  if (process.platform === 'linux') {
+    const term = findOnPath('x-terminal-emulator')
+    if (!term) throw new Error('Run `claude` in this repo (the Terminal tab works) and type /mcp to sign in.')
+    spawn(term, ['-e', bin, '/mcp'], { cwd, detached: true, stdio: 'ignore' }).unref()
+    return
+  }
   if (process.platform !== 'darwin') throw new Error('Run `claude` in this repo and type /mcp to sign in.')
-  spawn('osascript', ['-e', signInScript(cwd, claudeExecutable() ?? 'claude')], { detached: true, stdio: 'ignore' }).unref()
+  spawn('osascript', ['-e', signInScript(cwd, bin)], { detached: true, stdio: 'ignore' }).unref()
+}
+
+/** The PowerShell command that starts Claude Code's /mcp screen: `& '<claude>' /mcp`. */
+export function winSignInCommand(bin: string): string {
+  return `& '${bin.replace(/'/g, "''")}' /mcp`
 }

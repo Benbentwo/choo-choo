@@ -1,7 +1,5 @@
-import { execFile } from 'node:child_process'
-import { promisify } from 'node:util'
+import { exec } from './exec'
 
-const exec = promisify(execFile)
 
 /** Status, ETag and body of a `gh api -i` response. */
 export function parseGhApi(out: string): { status: number; etag?: string; body: string } {

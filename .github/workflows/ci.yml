@@ -56,3 +56,55 @@ jobs:
           code=$?
           cat smoke.log
           if [ "$code" != 124 ]; then echo "::error::The app exited early (code $code)."; exit 1; fi
+      # Drives the packaged app: workspace, setup script, terminal, an agent turn and a force stop.
+      - name: End-to-end run
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: 1
+          CHOO_SMOKE_OUT: smoke-out
+        run: |
+          npm i --prefix "$RUNNER_TEMP/pw" playwright@1
+          NODE_PATH="$RUNNER_TEMP/pw/node_modules" xvfb-run -a -s "-screen 0 1600x1000x24" node scripts/smoke/run.cjs dist/linux-unpacked/choo-choo
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: smoke-linux
+          path: smoke-out
+          if-no-files-found: ignore
+  # Windows: typecheck and tests (test/windows.test.ts only runs here), package (no installer), then
+  # drive the packaged app end to end, since nothing else can try Windows.
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - run: node scripts/install-claude-binaries.cjs win
+      - run: npx electron-builder --win dir --x64 --publish never
+      - name: Check the bundled Claude binary and terminal module
+        run: |
+          dir=dist/win-unpacked/resources/app.asar.unpacked/node_modules
+          ls "$dir/@anthropic-ai/"
+          "$dir/@anthropic-ai/claude-agent-sdk-win32-x64/claude.exe" --version
+          ls "$dir/node-pty/build/Release/"
+      - name: End-to-end run
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: 1
+          CHOO_SMOKE_OUT: smoke-out
+        run: |
+          npm i --prefix "$RUNNER_TEMP/pw" playwright@1
+          NODE_PATH="$RUNNER_TEMP/pw/node_modules" node scripts/smoke/run.cjs "dist/win-unpacked/Choo Choo.exe"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: smoke-windows
+          path: smoke-out
+          if-no-files-found: ignore

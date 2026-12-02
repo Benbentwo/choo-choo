@@ -3,6 +3,7 @@ import type { ScriptKind, Scripts, Workspace } from '@shared/types'
 import { useStore, reportError } from '../store'
 import { IconDown, IconPlay, IconPlus, IconRight, IconStop, IconX } from '../icons'
 import { TerminalView } from './TerminalView'
+import { keyLabel } from '../keys'
 
 // Terminal tabs per workspace survive switching workspaces (the ptys live in the main process).
 const termTabs: Record<string, { id: string; n: number }[]> = {}
@@ -132,8 +133,8 @@ export function BottomPanel({ ws }: { ws: Workspace }) {
           </button>
         </div>
         <div className="mr-1 flex shrink-0 items-center rounded-md border border-line">
-          <button className="flex items-center gap-1.5 px-2 py-0.5 hover:bg-hover" title={isRunning ? 'Stop (⌘R)' : 'Run (⌘R)'} onClick={() => void toggleRun()}>
-            {isRunning ? <IconStop width={11} height={11} /> : <IconPlay width={11} height={11} />} {isRunning ? 'Stop' : 'Run'} <span className="text-faint">⌘R</span>
+          <button className="flex items-center gap-1.5 px-2 py-0.5 hover:bg-hover" title={keyLabel(isRunning ? 'Stop (⌘R)' : 'Run (⌘R)')} onClick={() => void toggleRun()}>
+            {isRunning ? <IconStop width={11} height={11} /> : <IconPlay width={11} height={11} />} {isRunning ? 'Stop' : 'Run'} <span className="text-faint">{keyLabel('⌘R')}</span>
           </button>
           <button
             className="border-l border-line px-1 py-0.5 hover:bg-hover"
@@ -156,7 +157,7 @@ export function BottomPanel({ ws }: { ws: Workspace }) {
                 No {scriptTab} script yet. Add a <code className="text-fg">choo-choo.json</code> (or <code className="text-fg">conductor.json</code>) to the repo root:
               </div>
               <pre className="rounded-md border border-line bg-panel p-3 font-mono text-[11px] text-fg">{EXAMPLE}</pre>
-              <div className="mt-2 text-faint">Setup runs when a workspace is created. Run starts with ⌘R.</div>
+              <div className="mt-2 text-faint">{keyLabel('Setup runs when a workspace is created. Run starts with ⌘R.')}</div>
             </div>
           )}
         </div>
