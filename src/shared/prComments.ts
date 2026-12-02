@@ -17,7 +17,7 @@ export const PR_FEEDBACK_QUERY = `query($owner: String!, $name: String!, $number
           originalLine
           startLine
           diffSide
-          comments(first: 50) { nodes { id author { login } body createdAt url diffHunk } }
+          comments(first: 50) { nodes { id author { login } body createdAt url diffHunk state } }
         }
       }
       reviews(last: 50) { nodes { id author { login } state body submittedAt url commit { oid } } }
@@ -28,7 +28,7 @@ export const PR_FEEDBACK_QUERY = `query($owner: String!, $name: String!, $number
 
 type Author = { login: string } | null
 type Node<T> = { nodes: (T | null)[] | null } | null
-interface ThreadComment { id: string; author: Author; body: string; createdAt: string; url: string; diffHunk?: string }
+interface ThreadComment { id: string; author: Author; body: string; createdAt: string; url: string; diffHunk?: string; state?: string }
 interface Thread { id?: string; diffSide?: 'LEFT' | 'RIGHT' | null; isResolved: boolean; isOutdated: boolean; path: string; line: number | null; originalLine: number | null; startLine: number | null; comments: Node<ThreadComment> }
 interface Review { id: string; author: Author; state: string; body: string; submittedAt: string | null; url: string; commit?: { oid: string } | null }
 interface IssueComment { id: string; author: Author; body: string; createdAt: string; url: string }
@@ -44,6 +44,18 @@ const nodes = <T>(n: Node<T> | undefined): T[] => (n?.nodes ?? []).filter((x): x
  * conversation comments are left out, since those are usually the agent's own status notes.
  */
 export function parsePrFeedback(res: PrFeedbackResponse): PrComment[] {
+  return parseFeedback(res, false)
+}
+
+/**
+ * The viewer's unsubmitted line comments: threads that open with a comment in their pending review on
+ * github.com. Only the viewer sees these, so they are kept out of the feedback and can be edited or deleted.
+ */
+export function parsePendingThreads(res: PrFeedbackResponse): PrComment[] {
+  return parseFeedback(res, true)
+}
+
+function parseFeedback(res: PrFeedbackResponse, pendingOnly: boolean): PrComment[] {
   const pr = res.data?.repository?.pullRequest
   if (!pr) return []
   const prAuthor = pr.author?.login
@@ -52,7 +64,9 @@ export function parsePrFeedback(res: PrFeedbackResponse): PrComment[] {
     if (t.isResolved) continue
     const [first, ...replies] = nodes(t.comments)
     if (!first) continue
+    if ((first.state === 'PENDING') !== pendingOnly) continue
     out.push({
+      ...(pendingOnly ? { pending: true } : {}),
       id: first.id,
       kind: 'inline',
       threadId: t.id,
@@ -70,6 +84,7 @@ export function parsePrFeedback(res: PrFeedbackResponse): PrComment[] {
       replies: replies.map((r) => ({ author: r.author?.login ?? 'ghost', body: r.body.trim() }))
     })
   }
+  if (pendingOnly) return out
   for (const r of nodes(pr.reviews)) {
     const body = r.body.trim()
     if (!body && r.state !== 'CHANGES_REQUESTED') continue
@@ -99,7 +114,8 @@ export function parsePrReviewInfo(res: PrFeedbackResponse): PrReviewInfo {
     viewer,
     myReview: viewer ? latestReviewBy(reviews, viewer) : undefined,
     myReviewCommit: last?.commit,
-    feedback: parsePrFeedback(res)
+    feedback: parsePrFeedback(res),
+    pending: parsePendingThreads(res)
   }
 }
 

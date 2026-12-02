@@ -140,6 +140,8 @@ const api: Api = {
   submitPrReview: inv('pr:submitReview') as Api['submitPrReview'],
   replyToPrThread: inv('pr:replyThread') as Api['replyToPrThread'],
   resolvePrThread: inv('pr:resolveThread') as Api['resolvePrThread'],
+  editPrComment: inv('pr:editComment') as Api['editPrComment'],
+  deletePrComment: inv('pr:deleteComment') as Api['deletePrComment'],
   stackStatus: inv('stack:status') as Api['stackStatus'],
   stackAddLayer: inv('stack:addLayer') as Api['stackAddLayer'],
   stackSwitch: inv('stack:switch') as Api['stackSwitch'],

@@ -444,6 +444,8 @@ export interface PrComment {
   /** Review state, e.g. CHANGES_REQUESTED or COMMENTED. */
   state?: string
   replies?: { author: string; body: string }[]
+  /** Inline only: an unsubmitted comment in the viewer's pending review on github.com. */
+  pending?: boolean
 }
 
 export interface SlashCommandInfo {
@@ -1194,6 +1196,9 @@ export interface Api {
   submitPrReview(workspaceId: string, drafts: ReviewDraft[], body: string, event: ReviewEvent): Promise<{ url: string }>
   replyToPrThread(workspaceId: string, threadId: string, body: string): Promise<void>
   resolvePrThread(workspaceId: string, threadId: string): Promise<void>
+  /** Edits or deletes an unsubmitted comment in the viewer's pending GitHub review. */
+  editPrComment(workspaceId: string, commentId: string, body: string): Promise<void>
+  deletePrComment(workspaceId: string, commentId: string): Promise<void>
   stackStatus(workspaceId: string): Promise<StackStatus | null>
   /** Turns a workspace into a stack (if it isn't one) and adds a new branch on top of the top PR. */
   stackAddLayer(workspaceId: string): Promise<void>

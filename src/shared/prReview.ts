@@ -10,6 +10,8 @@ export interface PrReviewInfo {
   myReviewCommit?: string
   /** Open feedback, as handed to the agent by "Add all comments to chat". */
   feedback: PrComment[]
+  /** The viewer's unsubmitted line comments in a pending review started on github.com. */
+  pending?: PrComment[]
 }
 
 /** Where a line comment goes: queued for the agent, or a draft in the person's GitHub review. */

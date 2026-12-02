@@ -1484,6 +1484,16 @@ function registerIpc() {
     await gh.resolveThread(ws.path, threadId)
     send('pr:changed', ws.id)
   })
+  h('pr:editComment', async (id: string, commentId: string, body: string) => {
+    const ws = findWs(id)
+    await gh.editReviewComment(ws.path, commentId, body)
+    send('pr:changed', ws.id)
+  })
+  h('pr:deleteComment', async (id: string, commentId: string) => {
+    const ws = findWs(id)
+    await gh.deleteReviewComment(ws.path, commentId)
+    send('pr:changed', ws.id)
+  })
   h('stack:status', (id: string) => stack.status(findWs(id)))
   h('stack:addLayer', (id: string) => stack.addLayer(findWs(id)))
   h('stack:switch', (id: string, branch: string) => stack.switchLayer(findWs(id), branch))
