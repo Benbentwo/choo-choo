@@ -1,7 +1,12 @@
+import { useEffect, useRef, useState } from 'react'
 import type { ReviewFinding, Workspace } from '@shared/types'
+import { memoryForReview, type ReviewMemory } from '@shared/reviewLessons'
+import { normalizeReviewSettings } from '@shared/reviewUpdates'
 import { findingWhere, preparedText } from '@shared/prReview'
 import { diffBase } from '@shared/stack'
-import { useStore, openDoc, newChatTab, reportError, reviewTarget, setCodeComments, destOf } from '../store'
+import { useStore, openDoc, newChatTab, reportError, reviewTarget, setCodeComments, destOf, refreshState } from '../store'
+import { Menu, type MenuItem } from './Menu'
+import { ProjectIcon } from './ProjectIcon'
 import { usePrDiffTarget, usePrReview, useWorkspaceMode } from '../prReview'
 import { CLAUDE_CODE_REVIEW_PROMPT, REVIEW_KINDS, REVIEW_PROMPT, SECURITY_REVIEW_PROMPT, findingDraft, useDraftReviewComments, useReview, type ReviewSource, type ReviewState, type TaggedFinding } from '../review'
 import { SEVERITY_STYLE, sendFix } from './RightTabs'
@@ -12,7 +17,9 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 
 /** Starts an AI review of the branch in a new review chat. */
 async function startReview(ws: Workspace, kind: ReviewSource) {
-  const extras = useStore.getState().settings.extras
+  const { extras, reviews } = useStore.getState().settings
+  // Choo Choo's own reviews read the project's memory; Claude Code's /code-review runs as it is.
+  const memory = kind !== 'claude' && normalizeReviewSettings(reviews).useMemory ? memoryForReview(await window.api.reviewMemory(ws.id).catch(() => null)) : ''
   await newChatTab(ws.id)
   const s = useStore.getState()
   const chatId = s.activeChat[ws.id]
@@ -20,7 +27,7 @@ async function startReview(ws: Workspace, kind: ReviewSource) {
   try {
     const title = kind === 'security' ? 'Security review' : kind === 'claude' ? 'Claude Code review' : 'Review'
     s.upsertChat(await window.api.updateChat(chatId, { title, review: true, reviewKind: kind, ...(extras.agents.reviewer && kind === 'code' ? { model: 'opus' } : {}) }))
-    await window.api.sendMessage(chatId, kind === 'security' ? SECURITY_REVIEW_PROMPT(base) : kind === 'claude' ? CLAUDE_CODE_REVIEW_PROMPT : REVIEW_PROMPT(base, extras.agents.reviewer))
+    await window.api.sendMessage(chatId, kind === 'security' ? SECURITY_REVIEW_PROMPT(base, memory) : kind === 'claude' ? CLAUDE_CODE_REVIEW_PROMPT : REVIEW_PROMPT(base, extras.agents.reviewer, memory))
   } catch (e) {
     reportError(e)
   }
@@ -42,6 +49,7 @@ export function AgentReview({ ws }: { ws: Workspace }) {
     return (
       <div className="flex flex-col gap-2 px-3 pt-3">
         <div className="px-1 text-[12.5px] text-muted">{open ? 'Have AI draft comments for your review, then edit them and submit the review yourself.' : 'Have an agent review every change on this branch. Results show here and inline in the diff.'}</div>
+        <ReviewMemoryLine ws={ws} boxed />
         <KindCard kind="code" primary onStart={() => void startReview(ws, 'code')} />
         {securityOn && <KindCard kind="security" onStart={() => void startReview(ws, 'security')} />}
         <KindCard kind="claude" onStart={() => void startReview(ws, 'claude')} />
@@ -65,7 +73,71 @@ export function AgentReview({ ws }: { ws: Workspace }) {
           {REVIEW_KINDS.claude.short}
         </button>
       </div>
+      <ReviewMemoryLine ws={ws} />
       {slots.map((r) => r.chat && <ReviewStatus key={r.chat.id} ws={ws} r={r} open={open} />)}
+    </div>
+  )
+}
+
+/** The memory an AI review here reads, refreshed when the workspace moves between projects or memory changes. */
+function useReviewMemory(ws: Workspace): ReviewMemory | null | undefined {
+  const [m, setM] = useState<ReviewMemory | null | undefined>(undefined)
+  // Workspaces and groups are replaced on every state refresh, which is when memory may have changed too.
+  const tick = useStore((s) => s.workspaces)
+  useEffect(() => {
+    let live = true
+    window.api
+      .reviewMemory(ws.id)
+      .then((r) => live && setM(r))
+      .catch(() => live && setM(null))
+    return () => {
+      live = false
+    }
+  }, [ws.id, ws.orchestratorId, tick])
+  return m
+}
+
+/**
+ * Which memory AI reviews here follow, with a menu to open the review in a project (or take it out of
+ * one). See docs/prd/review-memory.md.
+ */
+export function ReviewMemoryLine({ ws, boxed }: { ws: Workspace; boxed?: boolean }) {
+  const m = useReviewMemory(ws)
+  const groups = useStore((s) => (s.settings.experimentalProjects ? s.groups : []))
+  const on = useStore((s) => normalizeReviewSettings(s.settings.reviews).useMemory)
+  const [menu, setMenu] = useState(false)
+  const btnRef = useRef<HTMLButtonElement>(null)
+  if (m === undefined || ws.orchestrator) return null
+  const group = m?.groupId ? groups.find((g) => g.id === m.groupId) : undefined
+  if (!group && !groups.length && !m?.text.trim()) return null
+  const move = async (groupId: string | null) => {
+    try {
+      await window.api.setWorkspaceProject(ws.id, groupId)
+      await refreshState()
+    } catch (e) {
+      reportError(e)
+    }
+  }
+  const items: MenuItem[] = [
+    { kind: 'label', label: 'Review in a project' },
+    ...groups.map((g): MenuItem => ({ label: g.name, icon: <ProjectIcon group={g} />, checked: g.id === m?.groupId, onClick: () => void move(g.id) })),
+    ...(m?.groupId ? [{ kind: 'sep' } as MenuItem, { label: 'Take it out of the project', hint: 'Use the repo memory', onClick: () => void move(null) }] : [])
+  ]
+  const what = !m ? 'none' : m.kind === 'project' ? `${m.name} project` : `${m.name} repo`
+  const detail = !on ? 'off in Settings › Reviews' : !m?.text.trim() ? 'empty' : m.lessons ? `${m.lessons} lesson${m.lessons === 1 ? '' : 's'}` : 'no lessons yet'
+  return (
+    <div className={`flex items-center gap-2 text-[12px] ${boxed ? 'rounded-lg border border-line px-3 py-2' : 'border-t border-line/60 px-3 py-1.5'}`} data-testid="review-memory">
+      {group ? <ProjectIcon group={group} size={13} /> : <span className="text-faint">◇</span>}
+      <span className={`min-w-0 flex-1 truncate ${on ? 'text-muted' : 'text-faint'}`} title={m ? `AI reviews here follow ${m.path}` : undefined}>
+        Memory: <span className="text-fg">{what}</span>
+        <span className="text-faint"> · {detail}</span>
+      </span>
+      {groups.length > 0 && (
+        <button ref={btnRef} className={link} onClick={() => setMenu(true)} data-testid="review-project">
+          {m?.groupId ? 'Change' : 'Open in project'}
+        </button>
+      )}
+      {menu && <Menu anchor={btnRef.current} items={items} onClose={() => setMenu(false)} />}
     </div>
   )
 }

@@ -44,6 +44,10 @@ export interface ReviewSettings {
   openSinceReview: boolean
   /** Keep the diff's "viewed" ticks in step with GitHub's. */
   syncViewed: boolean
+  /** AI reviews read the memory of the project the PR is open in (or the repo's). */
+  useMemory: boolean
+  /** Save what I change or delete in AI-drafted comments to that memory as review lessons. */
+  learnFromEdits: boolean
   /** How often to check GitHub, in minutes. 1, 2 and 5 are offered; any whole number from 1 to 120 can be typed. */
   pollMinutes: number
 }
@@ -72,6 +76,8 @@ export const DEFAULT_REVIEW_SETTINGS: ReviewSettings = {
   to: '18:00',
   openSinceReview: true,
   syncViewed: true,
+  useMemory: true,
+  learnFromEdits: true,
   pollMinutes: 2
 }
 

@@ -87,6 +87,9 @@ export const SETTINGS_INDEX: SettingEntry[] = [
   { section: 'reviews', label: 'Only between', hint: 'Quiet hours for review notifications.', keywords: 'quiet hours do not disturb schedule time' },
   { section: 'reviews', label: 'Open reviewed PRs on "Since your review"', keywords: 'interdiff since last review' },
   { section: 'reviews', label: 'Sync "Viewed" ticks with GitHub', hint: "Each file in the diff gets GitHub's own Viewed tick.", keywords: 'viewed files checkbox' },
+  { section: 'reviews', label: 'AI review comments', hint: 'Project memory and review lessons for AI reviews.', keywords: 'ai review memory project lessons' },
+  { section: 'reviews', label: 'Use project memory in AI reviews', hint: 'Draft review comments and Security review read it before they comment.', keywords: 'memory conventions project ai review' },
+  { section: 'reviews', label: 'Learn from my edits to AI drafts', hint: 'What you changed or deleted becomes review lessons in that memory.', keywords: 'lessons memory feedback learn ai drafts edits' },
   { section: 'reviews', label: 'Check GitHub every', keywords: 'poll interval refresh minutes' },
   { section: 'reviews', label: 'Notify me when someone asks for my review', hint: 'A notification when a PR newly asks for your review.', keywords: 'review request notification alert reviewer asked' },
 
