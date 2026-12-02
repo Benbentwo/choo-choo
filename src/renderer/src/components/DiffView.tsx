@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { PrComment, Workspace } from '@shared/types'
 import { useStore, setCodeComments, destOf, reportError, type CodeComment } from '../store'
-import { IconBot, IconGithub, IconX } from '../icons'
+import { IconBot, IconGithub, IconUp, IconX } from '../icons'
 import { keyLabel } from '../keys'
 import { findingDraft, useDraftReviewComments, useReview, type TaggedFinding } from '../review'
 import { DraftEditor, DraftText } from './DraftComment'
@@ -19,13 +19,9 @@ import { usePrDiffTarget, usePrReview, sendToAgent, useWorkspaceMode } from '../
 import { SEVERITY_STYLE, sendFix } from './RightTabs'
 import type { ReviewFinding } from '@shared/types'
 import { draftProblem, modeDest, threadPrompt, type CommentDest } from '@shared/prReview'
+import { diffGaps, EXPAND_STEP, headerGaps, hunkKey, type DiffLine } from '../diffContext'
 
-interface Line {
-  kind: 'add' | 'del' | 'ctx' | 'hunk' | 'meta'
-  text: string
-  oldNo?: number
-  newNo?: number
-}
+type Line = DiffLine
 
 export function parseDiff(diff: string): Line[] {
   const out: Line[] = []
@@ -54,6 +50,8 @@ export function parseDiff(diff: string): Line[] {
   while (out.length && out[out.length - 1].kind === 'ctx' && out[out.length - 1].text === '') out.pop()
   return out
 }
+
+const NO_ROWS: Line[] = []
 
 export const DEST_LABEL: Record<CommentDest, string> = { github: 'GitHub review', agent: 'Agent' }
 const DEST_STYLE: Record<CommentDest, string> = { github: 'bg-sky-400/15 text-sky-400', agent: 'bg-violet-400/15 text-violet-400' }
@@ -159,10 +157,21 @@ export function DiffView({ ws, file, line }: { ws: Workspace; file: string; line
   // "Since your review" compares two PR commits, which this can't draw, so it shows the code diff.
   const markdown = isMarkdownFile(file)
   const preview = markdown && view === 'preview' && !sinceOn
+  // The code diff can show the unchanged lines around its hunks (the arrows on hunk headers), read from
+  // the same diff with the whole file as context, fetched on the first click. Not "Since your review":
+  // that compares two PR commits.
+  const expandable = !preview && !sinceOn && (!isImageFile(file) || isSvgFile(file))
+  const [ctxWanted, setCtxWanted] = useState(false)
+  // Hidden lines shown so far: above each hunk (keyed by its old start) and after the last one.
+  const [shown, setShown] = useState<{ up: Record<number, number>; down: number }>({ up: {}, down: 0 })
+  useEffect(() => {
+    setShown({ up: {}, down: 0 })
+    setCtxWanted(false)
+  }, [ws.id, file, sinceKey])
   const [full, setFull] = useState<string | null>(null)
   useEffect(() => setFull(null), [ws.id, file])
   useEffect(() => {
-    if (!preview) return
+    if (!preview && !(expandable && ctxWanted)) return
     let live = true
     void window.api.getFileDiff(ws.id, file, true).then(
       (d) => live && setFull(d),
@@ -171,8 +180,13 @@ export function DiffView({ ws, file, line }: { ws: Workspace; file: string; line
     return () => {
       live = false
     }
-  }, [ws.id, file, stats, preview])
+  }, [ws.id, file, stats, preview, expandable, ctxWanted])
   const fullRows = useMemo(() => (full === null ? [] : parseDiff(full)), [full])
+  const gaps = useMemo(() => (expandable && full ? diffGaps(lines, fullRows) : null), [expandable, full, lines, fullRows])
+  // Until the whole file is in, the hunk headers say how much is hidden above each hunk.
+  const hdrGaps = useMemo(() => headerGaps(lines), [lines])
+  const fullSyn = useDiffHighlight(file, gaps ? fullRows : NO_ROWS)
+  const findWatch = useMemo(() => [diff, full, shown], [diff, full, shown])
   const blocks = useMemo(() => previewBlocks(fullRows), [fullRows])
   // PNGs and SVGs show as pictures, before and after. An SVG's source is one click away (Code).
   const svg = isSvgFile(file)
@@ -371,6 +385,21 @@ export function DiffView({ ws, file, line }: { ws: Workspace; file: string; line
       <td colSpan={4}>{child}</td>
     </tr>
   )
+  /** An unchanged line from outside the diff's hunks, shown by an expand arrow. */
+  const contextRow = (k: number) => {
+    const l = fullRows[k]
+    const toks = fullSyn?.get(k)
+    return (
+      <tr key={`x${k}`} data-new-line={l.newNo}>
+        <td className="w-12 pr-2 text-right text-faint select-none">{l.oldNo}</td>
+        <td className="w-12 pr-2 text-right text-faint select-none">{l.newNo}</td>
+        <td className="w-4 select-none" />
+        <td data-find className="pr-4 whitespace-pre">
+          {toks ? mergeRuns(l.text, toks, undefined).map((r, j) => (r.cls ? <span key={j} className={r.cls}>{r.text}</span> : r.text)) : l.text}
+        </td>
+      </tr>
+    )
+  }
   const shownPending = dest === 'github' ? ghPending : pending
   const composer = (
     <div className="sticky left-0 my-1 mr-4 ml-[6.5rem] w-[calc(100cqw-7.5rem)] max-w-3xl rounded-md border border-accent bg-panel font-sans">
@@ -457,7 +486,7 @@ export function DiffView({ ws, file, line }: { ws: Workspace; file: string; line
             titles={{ preview: 'The image before and after. Click one to open it full size.', code: 'The SVG source, line by line' }}
           />
         )}
-        {!image && <FindBar box={box} watch={preview ? full : diff} />}
+        {!image && <FindBar box={box} watch={preview ? full : findWatch} />}
       </div>
       <SinceReviewToggle ws={ws} className="sticky left-0 w-[100cqw] border-b border-line bg-panel px-4 py-2" />
       {image && <ImageDiff ws={ws} file={file} stats={stats} />}
@@ -500,8 +529,16 @@ export function DiffView({ ws, file, line }: { ws: Workspace; file: string; line
       )}
       {!image && !preview && <table className="w-full border-collapse">
         <tbody>
-          {lines.flatMap((l, i) => [
-            <tr
+          {lines.flatMap((l, i) => {
+            const hunk = l.kind === 'hunk'
+            const key = hunk ? hunkKey(l.text) : 0
+            const gap = hunk && gaps ? (gaps.above.get(i) ?? []) : []
+            const size = !hunk ? 0 : gaps ? gap.length : (hdrGaps.get(i) ?? 0)
+            const revealed = gaps ? Math.min(shown.up[key] ?? 0, size) : 0
+            const hidden = size - revealed
+            return [
+            // A hunk header with nothing left hidden above it is dropped, so the code reads on.
+            ...(hunk && size > 0 && hidden === 0 ? [] : [<tr
               key={i}
               data-new-line={l.kind !== 'del' ? (l.newNo ?? undefined) : undefined}
               onMouseEnter={() => extend(i)}
@@ -511,9 +548,18 @@ export function DiffView({ ws, file, line }: { ws: Workspace; file: string; line
                   : l.kind === 'add' ? 'bg-add/10' : l.kind === 'del' ? 'bg-del/10' : l.kind === 'hunk' ? 'bg-raised text-faint' : ''
               }
             >
-              <td className={`w-12 pr-2 text-right text-faint select-none ${numbered(i) ? 'cursor-pointer hover:text-fg' : ''}`} onMouseDown={(e) => pick(i, e)} title={numbered(i) ? 'Comment on this line. Drag or shift-click for several.' : undefined}>
-                {l.oldNo ?? ''}
-              </td>
+              {hidden > 0 ? (
+                <td className="w-12 pr-2 text-right select-none">
+                  <ExpandButton dir="up" hidden={hidden} onClick={() => {
+                      setCtxWanted(true)
+                      setShown((s) => ({ ...s, up: { ...s.up, [key]: revealed + EXPAND_STEP } }))
+                    }} />
+                </td>
+              ) : (
+                <td className={`w-12 pr-2 text-right text-faint select-none ${numbered(i) ? 'cursor-pointer hover:text-fg' : ''}`} onMouseDown={(e) => pick(i, e)} title={numbered(i) ? 'Comment on this line. Drag or shift-click for several.' : undefined}>
+                  {l.oldNo ?? ''}
+                </td>
+              )}
               <td className={`w-12 pr-2 text-right text-faint select-none ${numbered(i) ? 'cursor-pointer hover:text-fg' : ''}`} onMouseDown={(e) => pick(i, e)} title={numbered(i) ? 'Comment on this line. Drag or shift-click for several.' : undefined}>
                 {l.newNo ?? ''}
               </td>
@@ -533,12 +579,31 @@ export function DiffView({ ws, file, line }: { ws: Workspace; file: string; line
                     )
                   : l.text}
               </td>
-            </tr>,
+            </tr>]),
+            ...gap.slice(hidden).map((k) => contextRow(k)),
             ...(l.newNo != null && l.kind !== 'del' ? mine.filter((f) => f.line === l.newNo).map((f, j) => row(`c${i}-${j}`, <Comment f={f} />)) : []),
             ...(review ? threadAt(l).map((t) => row(`t${t.id}`, <Thread ws={ws} c={t} pr={review.pr} theirs={theirs} />)) : []),
             ...queuedAt(l).map((c) => row(`q${c.id}`, queuedBox(c))),
             ...(sel && i === hi && !dragging ? [row('new-comment', composer)] : [])
-          ])}
+            ]
+          })}
+          {gaps && gaps.below.slice(0, shown.down).map((k) => contextRow(k))}
+          {/* Before the whole file is in, it isn't known whether anything follows the last hunk. */}
+          {expandable && lines.some((l) => l.kind === 'hunk') && (gaps ? gaps.below.length > shown.down : !(ctxWanted && full !== null)) && (
+            <tr className="bg-raised text-faint">
+              <td className="w-12 pr-2 text-right select-none">
+                <ExpandButton
+                  dir="down"
+                  hidden={gaps ? gaps.below.length - shown.down : undefined}
+                  onClick={() => {
+                    setCtxWanted(true)
+                    setShown((s) => ({ ...s, down: (gaps ? s.down : 0) + EXPAND_STEP }))
+                  }}
+                />
+              </td>
+              <td colSpan={3} />
+            </tr>
+          )}
         </tbody>
       </table>}
     </div>
@@ -626,5 +691,17 @@ function Thread({ ws, c, pr, theirs }: { ws: Workspace; c: PrComment; pr: { numb
         </div>
       )}
     </div>
+  )
+}
+
+/** The arrow on a hunk header (or under the last hunk) that shows hidden unchanged lines, as on GitHub. */
+function ExpandButton({ dir, hidden, onClick }: { dir: 'up' | 'down'; hidden?: number; onClick: () => void }) {
+  const where = dir === 'up' ? 'above' : 'below'
+  const label =
+    hidden == null ? `Show more lines ${where}` : hidden <= EXPAND_STEP ? `Show the ${hidden} hidden line${hidden === 1 ? '' : 's'}` : `Show ${EXPAND_STEP} more lines ${where}`
+  return (
+    <button title={label} aria-label={label} className="inline-flex h-[20px] w-8 items-center justify-center rounded text-muted hover:bg-hover hover:text-fg" onClick={onClick}>
+      <IconUp width={12} height={12} className={dir === 'down' ? 'rotate-180' : undefined} />
+    </button>
   )
 }
