@@ -602,7 +602,7 @@ function Thread({ ws, c, pr, theirs }: { ws: Workspace; c: PrComment; pr: { numb
     <div className="sticky left-0 my-1 mr-4 ml-[6.5rem] w-[calc(100cqw-7.5rem)] max-w-3xl rounded-md border border-line bg-panel px-3 py-2 font-sans">
       <div className="mb-1 flex items-center gap-2">
         <span className="text-[12px] font-medium">{c.author}</span>
-        <DestTag dest="github" label={c.pending ? 'Pending in your GitHub review' : 'GitHub thread'} />
+        <DestTag dest="github" label={c.pending ? 'Unsubmitted on github.com' : 'GitHub thread'} />
         {c.outdated && <span className="text-[11px] text-faint">outdated</span>}
         <span className="flex-1" />
         <button className="text-[12px] text-faint hover:text-fg" onClick={() => void window.api.openExternal(c.url)}>
