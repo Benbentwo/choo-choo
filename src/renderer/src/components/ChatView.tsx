@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { PausedBanner } from './ContinueWork'
 import { ResolvedBanner } from './Projects'
 import ReactMarkdown from 'react-markdown'
@@ -19,6 +19,7 @@ import { parseAutoUpdate, stripRouted, type AutoUpdateEntry } from '@shared/proj
 import { stripRunMarker } from '@shared/automations'
 import { approveMessage, planTextOf, planVersions } from '@shared/plans'
 import { groupWork, type ChatEntry } from '../chatGroups'
+import { buttonAction, chatOutline, type OutlineEntry } from '../chatOutline'
 import { CHECK_IN_QUESTION, formatElapsed, liveStatus } from '@shared/liveStatus'
 
 export function ChatView({ chat }: { chat: Chat }) {
@@ -42,6 +43,10 @@ export function ChatView({ chat }: { chat: Chat }) {
   const ref = useRef<HTMLDivElement>(null)
   const stick = useRef(true)
   useEffect(() => primeLinkContext(chat.workspaceId), [chat.workspaceId])
+  // One ChatView is reused across chats, so a new chat starts at its latest message.
+  useEffect(() => {
+    stick.current = true
+  }, [chat.id])
 
   useEffect(() => {
     const el = ref.current
@@ -68,51 +73,157 @@ export function ChatView({ chat }: { chat: Chat }) {
     )
   }
 
+  // Messages before a /clear are only in the outline while they're shown.
+  const outline = useMemo(() => chatOutline(clearAt >= 0 && showEarlier ? items : current), [items, current, clearAt, showEarlier])
+
   return (
-    <div
-      ref={ref}
-      data-workspace-id={chat.workspaceId}
-      className="selectable flex-1 overflow-y-auto"
-      onScroll={(e) => {
-        const el = e.currentTarget
-        stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80
-      }}
-    >
-      <div className="mx-auto max-w-3xl px-8 py-6">
-        {items.length === 0 && (
-          <div className="pt-24 text-center text-faint">
-            <div className="mb-1 text-[15px] text-muted">What should we build?</div>
-            <div>The agent works in this workspace's own worktree and branch.</div>
+    <div className="@container flex min-h-0 flex-1">
+      {outline.length > 1 && <ChatOutline key={chat.id} entries={outline} scroller={ref} onPick={() => (stick.current = false)} />}
+      <div className="relative flex min-w-0 flex-1">
+        <div
+          ref={ref}
+          data-workspace-id={chat.workspaceId}
+          className="selectable min-w-0 flex-1 overflow-y-auto"
+          onScroll={(e) => {
+            const el = e.currentTarget
+            stick.current = isAtBottom(el)
+          }}
+        >
+          <div className="mx-auto max-w-3xl px-8 py-6">
+            {items.length === 0 && (
+              <div className="pt-24 text-center text-faint">
+                <div className="mb-1 text-[15px] text-muted">What should we build?</div>
+                <div>The agent works in this workspace's own worktree and branch.</div>
+              </div>
+            )}
+            {clearAt >= 0 && (
+              <>
+                {showEarlier && renderItems(items.slice(0, clearAt))}
+                <div className="my-4 flex items-center gap-3 text-[11px] text-faint">
+                  <div className="h-px flex-1 bg-line" />
+                  <span>Context cleared</span>
+                  {clearAt > 0 && (
+                    <button className="hover:text-fg hover:underline" onClick={() => setShowEarlier(!showEarlier)}>
+                      {showEarlier ? 'Hide earlier messages' : `Show ${clearAt} earlier message${clearAt === 1 ? '' : 's'}`}
+                    </button>
+                  )}
+                  <div className="h-px flex-1 bg-line" />
+                </div>
+              </>
+            )}
+            {renderItems(current)}
+            <PausedBanner chat={chat} />
+            <ResolvedBanner chat={chat} />
+            <PermissionCards chat={chat} />
+            {chat.status === 'running' && chat.stopping ? (
+              <div className="mt-3 flex items-center gap-2 text-faint" data-testid="stopping">
+                <span className="h-3 w-3 animate-spin rounded-full border-2 border-faint border-t-fg" /> Stopping…
+              </div>
+            ) : (
+              chat.status === 'running' && !pendingCount && <LiveLine chat={chat} items={all ?? []} spinner={!endsInLiveWork} />
+            )}
           </div>
-        )}
-        {clearAt >= 0 && (
-          <>
-            {showEarlier && renderItems(items.slice(0, clearAt))}
-            <div className="my-4 flex items-center gap-3 text-[11px] text-faint">
-              <div className="h-px flex-1 bg-line" />
-              <span>Context cleared</span>
-              {clearAt > 0 && (
-                <button className="hover:text-fg hover:underline" onClick={() => setShowEarlier(!showEarlier)}>
-                  {showEarlier ? 'Hide earlier messages' : `Show ${clearAt} earlier message${clearAt === 1 ? '' : 's'}`}
-                </button>
-              )}
-              <div className="h-px flex-1 bg-line" />
-            </div>
-          </>
-        )}
-        {renderItems(current)}
-        <PausedBanner chat={chat} />
-        <ResolvedBanner chat={chat} />
-        <PermissionCards chat={chat} />
-        {chat.status === 'running' && chat.stopping ? (
-          <div className="mt-3 flex items-center gap-2 text-faint" data-testid="stopping">
-            <span className="h-3 w-3 animate-spin rounded-full border-2 border-faint border-t-fg" /> Stopping…
-          </div>
-        ) : (
-          chat.status === 'running' && !pendingCount && <LiveLine chat={chat} items={all ?? []} spinner={!endsInLiveWork} />
-        )}
+        </div>
+        <JumpToLatest key={chat.id} scroller={ref} onJump={() => (stick.current = true)} />
       </div>
     </div>
+  )
+}
+
+const isAtBottom = (el: HTMLElement) => el.scrollHeight - el.scrollTop - el.clientHeight < 80
+
+/** Calls `fn` on the scroller's scroll events, at most once a frame. Keeps scroll state out of ChatView so scrolling doesn't re-render the transcript. */
+function useScrollFrame(scroller: RefObject<HTMLDivElement | null>, fn: (el: HTMLDivElement) => void, deps: unknown[]) {
+  useEffect(() => {
+    const el = scroller.current
+    if (!el) return
+    let frame = 0
+    const onScroll = () => {
+      if (frame) return
+      frame = requestAnimationFrame(() => {
+        frame = 0
+        fn(el)
+      })
+    }
+    fn(el)
+    el.addEventListener('scroll', onScroll, { passive: true })
+    return () => {
+      el.removeEventListener('scroll', onScroll)
+      cancelAnimationFrame(frame)
+    }
+  }, deps)
+}
+
+/** A round down arrow over the bottom of the chat while it's scrolled up; goes back to the latest message. */
+function JumpToLatest({ scroller, onJump }: { scroller: RefObject<HTMLDivElement | null>; onJump: () => void }) {
+  const [shown, setShown] = useState(false)
+  useScrollFrame(scroller, (el) => setShown(!isAtBottom(el)), [])
+  if (!shown) return null
+  return (
+    <button
+      className="absolute bottom-3 left-1/2 flex h-8 w-8 -translate-x-1/2 items-center justify-center rounded-full border border-line bg-panel text-muted shadow-md hover:bg-hover hover:text-fg"
+      title="Jump to the latest message"
+      aria-label="Jump to the latest message"
+      data-testid="jump-to-latest"
+      onClick={() => {
+        const el = scroller.current
+        if (!el) return
+        onJump()
+        el.scrollTop = el.scrollHeight
+        setShown(false)
+      }}
+    >
+      <IconDown />
+    </button>
+  )
+}
+
+/**
+ * A table of contents beside the chat: one line per message the person sent. Clicking a line
+ * scrolls to that message. Hidden when the pane is too narrow to fit it beside the messages.
+ */
+function ChatOutline({ entries, scroller, onPick }: { entries: OutlineEntry[]; scroller: RefObject<HTMLDivElement | null>; onPick: () => void }) {
+  const nav = useRef<HTMLElement>(null)
+  const [active, setActive] = useState<string | null>(null)
+  const anchor = (id: string) => scroller.current?.querySelector<HTMLElement>(`[data-item-id="${CSS.escape(id)}"]`)
+  // The last message scrolled up to the top of the view is the one being read; at the bottom, the latest.
+  useScrollFrame(
+    scroller,
+    (el) => {
+      if (nav.current?.offsetParent === null) return
+      if (isAtBottom(el)) return setActive(null)
+      const top = el.getBoundingClientRect().top + 24
+      let found: string | null = null
+      for (const e of entries) {
+        const a = anchor(e.id)
+        if (!a) continue
+        if (a.getBoundingClientRect().top > top) break
+        found = e.id
+      }
+      setActive(found ?? entries[0]?.id ?? null)
+    },
+    [entries]
+  )
+  const current = active ?? entries.at(-1)?.id
+  return (
+    <nav ref={nav} className="hidden w-52 shrink-0 flex-col overflow-y-auto border-r border-line py-4 @5xl:flex" aria-label="Chat outline" data-testid="chat-outline">
+      <div className="px-4 pb-2 text-[11px] font-medium text-faint">In this chat</div>
+      {entries.map((e) => (
+        <button
+          key={e.id}
+          className={`truncate border-l-2 px-4 py-1 text-left text-[12px] ${e.id === current ? 'border-accent text-fg' : 'border-transparent text-muted hover:text-fg'}`}
+          title={e.label}
+          onClick={() => {
+            const a = anchor(e.id)
+            if (!a) return
+            onPick()
+            a.scrollIntoView({ block: 'start', behavior: 'smooth' })
+          }}
+        >
+          {e.label}
+        </button>
+      ))}
+    </nav>
   )
 }
 
@@ -186,7 +297,7 @@ function Item({ item, chat, children }: { item: ChatItem; chat: Chat; children?:
   switch (item.kind) {
     case 'user':
       return (
-        <div className="group my-4 flex items-start justify-end gap-2">
+        <div className="group my-4 flex scroll-mt-4 items-start justify-end gap-2" data-item-id={item.id}>
           {item.checkpoint && chat.status !== 'running' && (
             <button
               className="invisible mt-2 shrink-0 rounded px-1.5 py-0.5 text-[11px] text-faint group-hover:visible hover:bg-hover hover:text-fg"
@@ -424,27 +535,6 @@ export function toolSummary(name: string, input: unknown): string {
     default:
       return ''
   }
-}
-
-/**
- * Prompts sent by a button, shown as that button's name instead of the full text. Each pattern
- * matches the first line of the prompt builder named beside it; keep them in step.
- */
-const BUTTON_PROMPTS: [RegExp, (m: RegExpExecArray) => string][] = [
-  [/^Create a (draft )?pull request for the work on this branch \(/, (m) => (m[1] ? 'Create draft PR' : 'Create PR')], // prPrompt
-  [/^Review the changes on this branch compared to `/, () => 'Review code'], // REVIEW_PROMPT
-  [/^Do a security review of the changes on this branch compared to `/, () => 'Security review'], // SECURITY_REVIEW_PROMPT
-  [/^These checks are failing on PR #(\d+):/, (m) => `Fix checks on #${m[1]}`], // fixChecksPrompt
-  [/^PR #(\d+) has merge conflicts with /, (m) => `Resolve conflicts on #${m[1]}`], // resolveConflictsPrompt
-  [/^Address the review feedback on PR #(\d+) \(/, (m) => `Address review comments on #${m[1]}`] // prCommentsPrompt
-]
-
-function buttonAction(text: string): string | null {
-  for (const [re, label] of BUTTON_PROMPTS) {
-    const m = re.exec(text)
-    if (m) return label(m)
-  }
-  return null
 }
 
 /** A message a button sent: a compact row like a tool call that expands to the prompt it sent. */
