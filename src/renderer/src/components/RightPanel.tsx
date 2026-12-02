@@ -10,7 +10,8 @@ import { CHAT_MIN, RIGHT, rightMax, rightWidth, sidebarWidth } from '@shared/pan
 import { PanelEdge } from './PanelEdge'
 import { PaneClose, closeRightPane } from './PaneToggle'
 import { useFollowPrHead, useWorkspaceMode, type WsMode } from '../prReview'
-import { IconCollapse, IconComment, IconDown, IconEye, IconExpand, IconPR, IconSearch } from '../icons'
+import { IconCollapse, IconComment, IconDown, IconEye, IconExpand, IconPR, IconRight, IconSearch } from '../icons'
+import { changeTree, type ChangeNode } from '../changeTree'
 import { keyLabel } from '../keys'
 import { BottomPanel } from './BottomPanel'
 import { ArtifactsTab, ChecksTab, FilesTab, ReviewTab } from './RightTabs'
@@ -202,6 +203,8 @@ const STATUS_COLOR: Record<FileChange['status'], string> = {
   D: 'text-del'
 }
 
+type ChangesView = 'tree' | 'flat'
+
 function ChangesList({ ws, changes: all }: { ws: Workspace; changes: FileChange[] }) {
   const s = useStore()
   const since = useSinceReview(ws)
@@ -210,6 +213,61 @@ function ChangesList({ ws, changes: all }: { ws: Workspace; changes: FileChange[
   const toggle = <SinceReviewToggle ws={ws} className="border-b border-line px-4 py-2" />
   const add = changes.reduce((n, c) => n + c.additions, 0)
   const del = changes.reduce((n, c) => n + c.deletions, 0)
+  const [view, setView] = useChangesView()
+  // Folders the person closed; every folder starts open.
+  const [closed, setClosed] = useState<Set<string>>(new Set())
+  const row = (c: FileChange, label: string, indent: number) => {
+    const slash = label.lastIndexOf('/')
+    const open = s.openDoc[ws.id]?.kind === 'diff' && s.openDoc[ws.id]?.path === c.path
+    return (
+      <button
+        key={c.path}
+        onClick={() => openDoc(ws.id, { kind: 'diff', path: c.path })}
+        className={`flex w-full items-center gap-2 py-1.5 pr-4 text-left ${open ? 'bg-raised' : 'hover:bg-hover'}`}
+        style={{ paddingLeft: indent }}
+        title={c.path}
+      >
+        <span className="min-w-0 flex-1 truncate">
+          {slash >= 0 && <span className="text-faint">{label.slice(0, slash + 1)}</span>}
+          <span className={`${c.status === 'D' ? 'line-through' : ''} ${viewed?.isViewed(c.path) ? 'text-faint' : ''}`}>{label.slice(slash + 1)}</span>
+        </span>
+        {viewed?.isViewed(c.path) && (
+          <span className="text-[11px] text-add" title="Viewed on GitHub">
+            ✓
+          </span>
+        )}
+        <span className={`font-mono text-[11px] ${STATUS_COLOR[c.status]}`}>{c.status}</span>
+        <span className="w-16 text-right font-mono text-[11px]">
+          {c.additions > 0 && <span className="text-add">+{fmt(c.additions)}</span>}
+          {c.deletions > 0 && <span className="ml-1 text-del">-{fmt(c.deletions)}</span>}
+        </span>
+      </button>
+    )
+  }
+  const renderTree = (nodes: ChangeNode<FileChange>[], depth: number): React.ReactNode =>
+    nodes.map((n) => {
+      if (n.item) return row(n.item, n.name, 30 + depth * 14)
+      const isOpen = !closed.has(n.path)
+      return (
+        <div key={n.path}>
+          <button
+            onClick={() => {
+              const next = new Set(closed)
+              if (isOpen) next.add(n.path)
+              else next.delete(n.path)
+              setClosed(next)
+            }}
+            className="flex w-full items-center gap-1 py-1.5 pr-4 text-left text-muted hover:bg-hover"
+            style={{ paddingLeft: 12 + depth * 14 }}
+            title={n.path}
+          >
+            {isOpen ? <IconDown className="shrink-0 text-faint" /> : <IconRight className="shrink-0 text-faint" />}
+            <span className="truncate">{n.name}</span>
+          </button>
+          {isOpen && n.children && renderTree(n.children, depth + 1)}
+        </div>
+      )
+    })
   if (changes.length === 0)
     return (
       <div>
@@ -225,39 +283,32 @@ function ChangesList({ ws, changes: all }: { ws: Workspace; changes: FileChange[
           {changes.length} file{changes.length === 1 ? '' : 's'} changed
           {viewed && viewed.count > 0 && <span className="ml-2 text-faint">{viewed.count} viewed</span>}
         </span>
+        <span className="mr-3 flex rounded-md border border-line p-0.5 text-[11px]" role="group" aria-label="File list view">
+          {(['tree', 'flat'] as const).map((v) => (
+            <button
+              key={v}
+              data-testid={`changes-view-${v}`}
+              aria-pressed={view === v}
+              onClick={() => setView(v)}
+              className={`rounded px-1.5 py-px ${view === v ? 'bg-raised text-fg' : 'text-faint hover:text-fg'}`}
+            >
+              {v === 'tree' ? 'Tree' : 'Flat'}
+            </button>
+          ))}
+        </span>
         <span className="font-mono text-[11px]">
           <span className="text-add">+{fmt(add)}</span> <span className="text-del">-{fmt(del)}</span>
         </span>
       </div>
-      {changes.map((c) => {
-        const slash = c.path.lastIndexOf('/')
-        const open = s.openDoc[ws.id]?.kind === 'diff' && s.openDoc[ws.id]?.path === c.path
-        return (
-          <button
-            key={c.path}
-            onClick={() => openDoc(ws.id, { kind: 'diff', path: c.path })}
-            className={`flex w-full items-center gap-2 px-4 py-1.5 text-left ${open ? 'bg-raised' : 'hover:bg-hover'}`}
-            title={c.path}
-          >
-            <span className="min-w-0 flex-1 truncate">
-              {slash >= 0 && <span className="text-faint">{c.path.slice(0, slash + 1)}</span>}
-              <span className={`${c.status === 'D' ? 'line-through' : ''} ${viewed?.isViewed(c.path) ? 'text-faint' : ''}`}>{c.path.slice(slash + 1)}</span>
-            </span>
-            {viewed?.isViewed(c.path) && (
-              <span className="text-[11px] text-add" title="Viewed on GitHub">
-                ✓
-              </span>
-            )}
-            <span className={`font-mono text-[11px] ${STATUS_COLOR[c.status]}`}>{c.status}</span>
-            <span className="w-16 text-right font-mono text-[11px]">
-              {c.additions > 0 && <span className="text-add">+{fmt(c.additions)}</span>}
-              {c.deletions > 0 && <span className="ml-1 text-del">-{fmt(c.deletions)}</span>}
-            </span>
-          </button>
-        )
-      })}
+      {view === 'flat' ? changes.map((c) => row(c, c.path, 16)) : renderTree(changeTree(changes), 0)}
     </div>
   )
+}
+
+/** Tree groups the changed files into folders, as on GitHub; Flat lists every path. Remembered across workspaces. */
+function useChangesView() {
+  const [view, setView] = useState<ChangesView>(() => (localStorage.getItem('changesView') === 'tree' ? 'tree' : 'flat'))
+  return [view, (v: ChangesView) => { localStorage.setItem('changesView', v); setView(v) }] as const
 }
 
 export function prPrompt(ws: Workspace, baseBranch: string, draft: boolean, reviewFirst = false) {
