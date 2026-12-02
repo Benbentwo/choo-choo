@@ -36,6 +36,12 @@ Choo Choo is an open-source, community-driven option for people who want to keep
 **Work in parallel**
 - **Agents in isolated worktrees.** Press + to start a workspace: a fresh git worktree and branch where a Claude Code agent works without touching your other checkouts.
 - **Chat built for coding agents.** Opus, Sonnet and Haiku with effort levels, plan mode, @file mentions, /slash commands and skills, image and file attachments, and "revert to here" checkpoints.
+- **Plans you can edit.** In plan mode, **Plan doc** opens the plan beside the chat and fills it in as Claude writes it. Edit it yourself, see your edits and each revision under **Changes**, and **Approve and build** tells Claude to read your edits first.
+
+<p align="center">
+  <img src="docs/media/gifs/plan-document.gif" alt="Plan mode is turned on and Plan doc opens beside the chat. Claude writes the plan and the document fills in next to the plan card. A line is added in Edit and saved, Changes shows it in green, and Approve and build has Claude read the edited plan before it starts." width="900">
+</p>
+
 - **Stop that always stops.** Stop (or Esc) shows Stopping… right away and ends the turn within seconds. If Claude doesn't respond, Force stop ends it and everything it started, and queued messages go back to the message box.
 - **Attach any file.** Drop, paste or pick any file into the message box. Pictures go to Claude as images; other files show as chips and go as paths the agent reads in place.
 - **Markdown as you type.** The message box formats `code`, **bold**, lists, links and code blocks in place, Slack-style, and sends plain Markdown.

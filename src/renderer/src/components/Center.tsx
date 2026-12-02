@@ -32,6 +32,7 @@ import { Menu } from './Menu'
 import { ChatView } from './ChatView'
 import { Composer } from './Composer'
 import { DiffView } from './DiffView'
+import { PlanView } from './PlanView'
 import { FileView } from './FileView'
 import { ReflectView, SessionFeedback } from './Reflect'
 import { PhonePanel } from './PhonePanel'
@@ -475,12 +476,12 @@ function GroupView({ ws, leaf, group, focused, accent }: { ws: Workspace; leaf: 
           return (
             <div
               key={`${d.kind}:${d.path}`}
-              title={d.path}
+              title={d.kind === 'plan' ? 'Plan' : d.path}
               data-doc-tab={d.path}
               draggable
               onDragStart={(e) => {
                 e.dataTransfer.effectAllowed = 'move'
-                e.dataTransfer.setData('text/plain', d.path)
+                if (d.kind !== 'plan') e.dataTransfer.setData('text/plain', d.path)
                 s.set({ drag: { kind: 'doc', leafId: leaf.id, groupId: group.id, doc: d } satisfies DragItem })
               }}
               onDragEnd={endDrag}
@@ -491,8 +492,14 @@ function GroupView({ ws, leaf, group, focused, accent }: { ws: Workspace; leaf: 
               className={`group flex h-10 max-w-[260px] shrink-0 items-center gap-2 border-b-2 px-3 ${on ? `${underline} text-fg` : 'border-transparent text-muted hover:text-fg'}`}
             >
               <button className="flex min-w-0 items-center gap-2" onClick={() => setGroupDoc(leaf.id, group.id, d)}>
-                <span className="truncate font-mono text-[12px]">{d.path.split('/').pop()}</span>
-                <span className="text-[11px] text-faint">{d.kind === 'file' ? 'file' : 'diff'}</span>
+                {d.kind === 'plan' ? (
+                  <span className="truncate text-[12px]">Plan</span>
+                ) : (
+                  <>
+                    <span className="truncate font-mono text-[12px]">{d.path.split('/').pop()}</span>
+                    <span className="text-[11px] text-faint">{d.kind === 'file' ? 'file' : 'diff'}</span>
+                  </>
+                )}
               </button>
               {on && (chats.length > 0 || group.terms.length > 0) && (
                 <button title="Open beside the chat" className="text-faint hover:text-fg" onClick={() => splitDocOut(leaf.id, group.id, 'right')}>
@@ -525,6 +532,8 @@ function GroupView({ ws, leaf, group, focused, accent }: { ws: Workspace; leaf: 
         <DiffView ws={ws} file={doc.path} line={doc.line} />
       ) : doc?.kind === 'file' ? (
         <FileView ws={ws} file={doc.path} line={doc.line} />
+      ) : doc?.kind === 'plan' ? (
+        <PlanView chatId={doc.path} />
       ) : doc?.kind === 'reflect' && reflect ? (
         <ReflectView ws={ws} feedback={reflect.feedback} archiveAfter={reflect.archiveAfter} />
       ) : activeTerm ? (
@@ -594,8 +603,8 @@ function DocTabMenu({ leafId, group, groups, doc, at, onClose }: { leafId: strin
               { label: 'Split down', icon: <IconSplitDown />, onClick: () => moveDocTab(leafId, group.id, doc, group.id, 'bottom') }
             ]),
         ...(elsewhere.length === 1 ? [{ label: 'Move to the other pane', onClick: () => moveDocTab(leafId, group.id, doc, elsewhere[0].id) }] : []),
-        { kind: 'sep' },
-        { label: 'Copy path', onClick: () => void navigator.clipboard.writeText(doc.path) }
+        // A plan tab's path is the chat id, not a file path.
+        ...(doc.kind === 'plan' ? [] : [{ kind: 'sep' as const }, { label: 'Copy path', onClick: () => void navigator.clipboard.writeText(doc.path) }])
       ]}
     />
   )
