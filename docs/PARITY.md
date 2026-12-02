@@ -86,6 +86,7 @@ Worktrees live at `~/choo-choo/workspaces/<repo>/<city-name>`, like Conductor's 
 - ✅ A workspace adopts the existing PR of whatever branch is checked out in it, including one the agent switched to itself (orchestrator-started workspaces) and fork PRs
 - ✅ Review: agent code review in a new tab
 - ✅ Create PR (agent commits, pushes, opens PR), draft option; PR status, open, squash merge, update a branch that is behind its base
+- ✅ Expand context in the diff: an up arrow on each hunk header and a down arrow under the last hunk show the unchanged lines around a change, 20 at a time, as on GitHub ([PRD](prd/diff-context.md))
 - ✅ Word-level highlights in the diff: within an edited line, the words that changed are shaded more strongly, as on GitHub
 - ✅ Syntax colors in diffs, kept on the green and red rows together with the word-level highlights (choo-choo addition, [PRD](prd/markdown-diff.md))
 - ✅ Markdown preview diffs: Markdown files' diffs open as the rendered document with added, removed and changed blocks marked, and you can comment on a rendered block to the agent or your GitHub review; Markdown file tabs read rendered too, with a Preview | Code switch; ```mermaid blocks draw as diagrams (choo-choo addition, [PRD](prd/markdown-diff.md))

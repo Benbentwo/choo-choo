@@ -38,6 +38,7 @@ Start here when you join the project, human or agent. These docs hold what the c
 | [Line comments to the agent or a GitHub review](prd/review-comments.md) | Shipped (PR #84) |
 | [Markdown preview diffs and syntax-colored diffs](prd/markdown-diff.md) | Shipped (PR #137, Mermaid #145) |
 | [Image diffs (PNG and SVG)](prd/image-diff.md) | Shipped (PR #141) |
+| [Show more of the file around a diff](prd/diff-context.md) | In progress |
 | [Remote sessions (phone, cloud and Claude desktop)](prd/remote-sessions.md) | Shipped |
 | [Update checks](prd/update-checks.md) | Shipped |
 | [Claude Code session controls](prd/claude-code-controls.md) | Shipped (PR #49) |
