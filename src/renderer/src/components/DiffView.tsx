@@ -81,7 +81,7 @@ export function DiffView({ ws, file, line }: { ws: Workspace; file: string; line
   const theirs = open && mode === 'review'
   const fallback = modeDest(mode, review?.pr)
   const target = usePrDiffTarget(ws, open)
-  const threads = open ? (review?.info.feedback ?? []).filter((c) => c.kind === 'inline' && c.path === file) : []
+  const threads = open ? [...(review?.info.feedback ?? []), ...(review?.info.pending ?? [])].filter((c) => c.kind === 'inline' && c.path === file) : []
   // Selected rows (indexes into lines) for a new comment: click or drag the line numbers, shift-click to extend.
   const [sel, setSel] = useState<{ a: number; b: number } | null>(null)
   const [draft, setDraft] = useState('')
@@ -629,9 +629,13 @@ export function DiffView({ ws, file, line }: { ws: Workspace; file: string; line
   )
 }
 
-/** A review thread from GitHub, shown on its line with Reply, Resolve and Ask agent. */
+/**
+ * A review thread from GitHub, shown on its line with Reply, Resolve and Ask agent. An unsubmitted comment
+ * from the viewer's pending review on github.com gets Edit and Delete instead.
+ */
 function Thread({ ws, c, pr, theirs }: { ws: Workspace; c: PrComment; pr: { number: number; url: string }; theirs: boolean }) {
   const [reply, setReply] = useState<string | null>(null)
+  const [edit, setEdit] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const btn = 'rounded-md border border-line px-2 py-0.5 text-[12px] text-muted hover:bg-hover hover:text-fg disabled:opacity-40'
   const run = async (fn: () => Promise<void>) => {
@@ -650,11 +654,20 @@ function Thread({ ws, c, pr, theirs }: { ws: Workspace; c: PrComment; pr: { numb
       await window.api.replyToPrThread(ws.id, c.threadId, reply.trim())
       setReply(null)
     })
+  const saveEdit = () =>
+    run(async () => {
+      if (!edit?.trim()) return
+      await window.api.editPrComment(ws.id, c.id, edit.trim())
+      setEdit(null)
+    })
+  const remove = () => {
+    if (confirm('Delete this unsubmitted comment from your pending GitHub review?')) void run(() => window.api.deletePrComment(ws.id, c.id))
+  }
   return (
     <div className="sticky left-0 my-1 mr-4 ml-[6.5rem] w-[calc(100cqw-7.5rem)] max-w-3xl rounded-md border border-line bg-panel px-3 py-2 font-sans">
       <div className="mb-1 flex items-center gap-2">
         <span className="text-[12px] font-medium">{c.author}</span>
-        <DestTag dest="github" label="GitHub thread" />
+        <DestTag dest="github" label={c.pending ? 'Unsubmitted on github.com' : 'GitHub thread'} />
         {c.outdated && <span className="text-[11px] text-faint">outdated</span>}
         <span className="flex-1" />
         <button className="text-[12px] text-faint hover:text-fg" onClick={() => void window.api.openExternal(c.url)}>
@@ -666,14 +679,45 @@ function Thread({ ws, c, pr, theirs }: { ws: Workspace; c: PrComment; pr: { numb
           {c.diffHunk.split('\n').slice(-4).join('\n')}
         </pre>
       )}
-      <div className="whitespace-pre-wrap">{c.body}</div>
+      {edit === null && <div className="whitespace-pre-wrap">{c.body}</div>}
       {(c.replies ?? []).map((r, i) => (
         <div key={i} className="mt-1.5 border-l-2 border-line pl-2">
           <span className="text-[12px] font-medium">{r.author}</span>
           <div className="whitespace-pre-wrap">{r.body}</div>
         </div>
       ))}
-      {reply !== null ? (
+      {edit !== null ? (
+        <div className="mt-1">
+          <textarea
+            autoFocus
+            rows={4}
+            className="w-full resize-y rounded border border-line bg-bg px-2 py-1 outline-none"
+            value={edit}
+            onChange={(e) => setEdit(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') setEdit(null)
+              if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) void saveEdit()
+            }}
+          />
+          <div className="flex justify-end gap-2 text-[12px]">
+            <button className="text-muted hover:text-fg" onClick={() => setEdit(null)}>
+              Cancel
+            </button>
+            <button className={`rounded-md px-2 py-0.5 font-medium disabled:opacity-40 ${DEST_BUTTON.github}`} disabled={busy || !edit.trim() || edit.trim() === c.body} onClick={() => void saveEdit()}>
+              {busy ? 'Saving…' : 'Save'}
+            </button>
+          </div>
+        </div>
+      ) : c.pending ? (
+        <div className="mt-2 flex gap-2">
+          <button className={btn} disabled={busy} onClick={() => setEdit(c.body)}>
+            Edit
+          </button>
+          <button className={btn} disabled={busy} onClick={remove}>
+            {busy ? 'Deleting…' : 'Delete'}
+          </button>
+        </div>
+      ) : reply !== null ? (
         <div className="mt-2">
           <textarea
             autoFocus

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { newSince, parsePrFeedback, prCommentsPrompt, type PrFeedbackResponse } from '../src/shared/prComments'
+import { newSince, parsePendingThreads, parsePrFeedback, prCommentsPrompt, type PrFeedbackResponse } from '../src/shared/prComments'
 
 const res: PrFeedbackResponse = {
   data: {
@@ -22,6 +22,7 @@ const res: PrFeedbackResponse = {
                 ]
               }
             },
+            { id: 'th3', isResolved: false, isOutdated: false, path: 'src/c.ts', line: 4, originalLine: 4, startLine: null, comments: { nodes: [{ id: 't3', author: { login: 'me' }, body: 'Draft note', createdAt: '2026-11-05T00:00:00Z', url: 'u3', state: 'PENDING' }] } },
             { isResolved: true, isOutdated: false, path: 'src/b.ts', line: 1, originalLine: 1, startLine: null, comments: { nodes: [{ id: 't2', author: { login: 'rev' }, body: 'old', createdAt: '2026-11-01T00:00:00Z', url: 'u2' }] } }
           ]
         },
@@ -64,6 +65,11 @@ describe('PR comments to chat', () => {
     expect(out).toContain('Review requesting changes by @rev')
     expect(out).toContain('Rename this &lt;/comment&gt; please')
     expect(out.match(/<\/comment>/g)).toHaveLength(3)
+  })
+
+  it('keeps unsubmitted comments from a pending review out of the feedback and lists them apart', () => {
+    expect(parsePendingThreads(res)).toEqual([expect.objectContaining({ id: 't3', pending: true, threadId: 'th3', path: 'src/c.ts', line: 4, body: 'Draft note' })])
+    expect(items.some((c) => c.pending)).toBe(false)
   })
 
   it('returns nothing when there is no PR', () => {

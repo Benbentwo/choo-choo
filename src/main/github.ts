@@ -125,6 +125,14 @@ export async function resolveThread(cwd: string, threadId: string) {
   await graphql(cwd, 'mutation($id: ID!) { resolveReviewThread(input: {threadId: $id}) { thread { id } } }', { id: threadId })
 }
 
+export async function editReviewComment(cwd: string, commentId: string, body: string) {
+  await graphql(cwd, 'mutation($id: ID!, $body: String!) { updatePullRequestReviewComment(input: {pullRequestReviewCommentId: $id, body: $body}) { pullRequestReviewComment { id } } }', { id: commentId, body })
+}
+
+export async function deleteReviewComment(cwd: string, commentId: string) {
+  await graphql(cwd, 'mutation($id: ID!) { deletePullRequestReviewComment(input: {id: $id}) { pullRequestReview { id } } }', { id: commentId })
+}
+
 export async function checks(cwd: string, branch: string): Promise<CheckRun[]> {
   try {
     const { stdout } = await exec('gh', ['pr', 'checks', branch, '--json', 'name,state,bucket,link,workflow,description'], { cwd })
