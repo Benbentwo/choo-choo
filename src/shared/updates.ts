@@ -80,3 +80,22 @@ export function newestVersion(versions: (string | undefined)[]): string | undefi
 }
 
 export const isNewer = (latest: string | undefined, current: string | undefined) => !!latest && !!current && compareVersions(latest, current) > 0
+
+/** The file electron-updater reads from a release on this platform. A release without it can't update the app in place. */
+export function updateFile(platform: string): string {
+  return platform === 'darwin' ? 'latest-mac.yml' : platform === 'linux' ? 'latest-linux.yml' : 'latest.yml'
+}
+
+/**
+ * One short line for a failed update. electron-updater's errors carry the whole HTTP response and a stack
+ * trace ("Cannot find latest-mac.yml in the latest release artifacts (…): HttpError: 404 … Headers: {…} at …").
+ */
+export function shortUpdateError(text: string | undefined): string | undefined {
+  if (!text) return text
+  const missing = text.match(/Cannot find (\S+\.yml)/)
+  if (missing) return `The release is missing ${missing[1]}, so it can’t download here.`
+  const status = text.match(/HttpError: (\d{3})/)?.[1]
+  let line = text.split('\n')[0].split(/\s(?:HttpError:|Headers:|at )/)[0].trim().replace(/[:\s]+$/, '')
+  if (line.length > 160) line = `${line.slice(0, 157)}…`
+  return status && !line.includes(status) ? `${line} (GitHub answered ${status})` : line
+}
