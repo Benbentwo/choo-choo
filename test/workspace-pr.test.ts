@@ -12,7 +12,8 @@ const run = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd,
 
 // A workspace whose agent checks out an existing PR itself (what an orchestrator-started agent does)
 // should show that PR, not "Create PR". Real git, and a stand-in gh (test/fixtures/fake-gh.cjs).
-describe('workspace follows the branch its agent checked out', () => {
+// The stand-in gh is a script; Windows only starts gh.exe, so this runs on macOS and Linux.
+describe.skipIf(process.platform === 'win32')('workspace follows the branch its agent checked out', () => {
   let root: string
   let wt: string
   const ws = (): Workspace => ({ id: 'w', repoId: 'r', name: 'oslo', branch: 'me/oslo', baseRef: 'main', path: wt, title: 'oslo', createdAt: 0 })

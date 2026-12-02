@@ -5,7 +5,8 @@
  * No Electron imports, so this is testable.
  */
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
-import { extname, join, sep } from 'node:path'
+import { extname, join } from 'node:path'
+import { isInside } from './paths'
 import { z } from 'zod'
 import { ADDON_KEYWORD, ADDON_MANIFEST, addonKey, addonState, parseManifest, parsePins, sourceKey, type AddonGrant, type AddonInfo, type AddonManifest, type AddonPins, type AddonState, type AvailableAddon, type PinStatus } from '@shared/addons'
 import { lastJson, runClaude } from './claudeCli'
@@ -184,7 +185,7 @@ export function availableFrom(sources: SourceEntry[], installedIds: Set<string>)
 }
 
 function inside(root: string, file: string): boolean {
-  return file === root || file.startsWith(root.endsWith(sep) ? root : root + sep)
+  return isInside(root, file)
 }
 
 /**
@@ -199,7 +200,7 @@ export function resolveFile(dir: string, urlPath: string): string | null {
   } catch {
     return null
   }
-  if (!rel || rel.includes('\0') || rel.split('/').some((seg) => seg === '..' || seg.startsWith('.'))) return null
+  if (!rel || rel.includes('\0') || rel.split(/[\\/]/).some((seg) => seg === '..' || seg.startsWith('.'))) return null
   try {
     const root = realpathSync(dir)
     const file = realpathSync(join(root, rel))

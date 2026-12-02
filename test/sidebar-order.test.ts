@@ -4,7 +4,7 @@ import { namingContext, suggestTitleFromChats } from '../src/main/naming'
 
 // The model's reply, or the error running it throws, for each test.
 const sdk = vi.hoisted(() => ({ reply: '', error: null as Error | null }))
-vi.mock('../src/main/claudeBinary', () => ({ claudeExecutable: () => '/nonexistent/claude' }))
+vi.mock('../src/main/claudeBinary', () => ({ claudeExecutable: () => '/nonexistent/claude', claudeSdkExecutable: () => '/nonexistent/claude' }))
 vi.mock('@anthropic-ai/claude-agent-sdk', () => ({
   query: () =>
     (async function* () {

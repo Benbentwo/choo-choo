@@ -8,6 +8,7 @@ import { previewBlocks } from '../mdPreview'
 import { COMPONENTS, MarkdownDiff } from './MarkdownDiff'
 import { MarkdownInput } from './MarkdownInput'
 import { FindBar } from './FindBar'
+import { keyLabel } from '../keys'
 
 type Mode = 'plan' | 'edit' | 'changes'
 
@@ -128,7 +129,7 @@ export function PlanView({ chatId }: { chatId: string }) {
           </div>
           <div className="sticky bottom-0 flex items-center gap-2 border-t border-line bg-panel px-8 py-2">
             <button className="rounded-md bg-fg px-3 py-1 font-medium text-bg hover:opacity-90 disabled:opacity-40" disabled={!dirty || saving} onClick={() => void save()}>
-              {saving ? 'Saving…' : 'Save (⌘S)'}
+              {saving ? 'Saving…' : keyLabel('Save (⌘S)')}
             </button>
             <button
               className="rounded-md px-3 py-1 text-muted hover:bg-hover hover:text-fg"

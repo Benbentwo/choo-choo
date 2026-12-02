@@ -24,7 +24,7 @@ const str = (v: unknown) => (typeof v === 'string' ? v : '')
 const input = (t: Tool) => (t.input ?? {}) as Record<string, unknown>
 const firstLine = (s: string) => s.split('\n').find((l) => l.trim())?.trim() ?? ''
 const clip = (s: string, n = 60) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s)
-const base = (p: string) => p.split('/').filter(Boolean).pop() ?? p
+const base = (p: string) => p.split(/[\\/]/).filter(Boolean).pop() ?? p
 
 // A shell loop that sleeps, or a command that blocks until something else finishes.
 const WAIT_RE = /\b(until|while)\b[\s\S]*\bsleep\b|\bsleep\s+\d|\bgh\s+run\s+watch\b|\bgh\s+pr\s+checks\b[\s\S]*--watch|\s--watch\b|\bwait\b\s*$|\bkubectl\s+(rollout\s+status|wait)\b|\btail\s+-f\b/

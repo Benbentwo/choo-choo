@@ -1,7 +1,7 @@
 import { query } from '@anthropic-ai/claude-agent-sdk'
 import { tmpdir } from 'node:os'
 import type { ModelDetails, ModelId } from '@shared/types'
-import { claudeExecutable } from './claudeBinary'
+import { claudeSdkExecutable } from './claudeBinary'
 
 const ALIASES: ModelId[] = ['opus', 'fable', 'sonnet', 'haiku']
 let cached: Promise<Partial<Record<ModelId, ModelDetails>>> | null = null
@@ -43,7 +43,7 @@ async function probe<T>(settingSources: string[], ask: (q: any) => Promise<T>): 
     options: {
       abortController: abort,
       cwd: tmpdir(),
-      pathToClaudeCodeExecutable: claudeExecutable(),
+      pathToClaudeCodeExecutable: claudeSdkExecutable(),
       persistSession: false,
       settingSources,
       settings: { disableAllHooks: true },

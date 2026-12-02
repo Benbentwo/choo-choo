@@ -16,6 +16,7 @@ import { useAppearance } from './appearance'
 import { useShareRefresh } from './components/ShareModals'
 import { IconCollapse } from './icons'
 import { appendDraft } from './components/Composer'
+import { keyLabel } from './keys'
 
 export function App() {
   const s = useStore()
@@ -223,7 +224,7 @@ function ChatStrip() {
   return (
     <button
       data-testid="chat-strip"
-      title="Back to the chat (⌘⇧E or Esc)"
+      title={keyLabel('Back to the chat (⌘⇧E or Esc)')}
       onClick={() => toggleRightExpanded(false)}
       className={`flex w-[34px] shrink-0 flex-col items-center gap-3 border-r border-line bg-bg pb-3 text-muted hover:bg-hover hover:text-fg ${s.sidebarOpen ? 'pt-3' : 'pt-12'}`}
     >

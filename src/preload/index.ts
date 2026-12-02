@@ -97,6 +97,7 @@ const api: Api = {
   onAddonTool: (cb) => on<[AddonToolCall]>('addons:tool', cb),
   addonToolResult: inv('addons:toolResult') as Api['addonToolResult'],
   revealPath: inv('shell:reveal') as Api['revealPath'],
+  missingTools: inv('system:missingTools') as Api['missingTools'],
   continueOnPhone: inv('chat:phone') as Api['continueOnPhone'],
   bringBackFromPhone: inv('chat:phoneBack') as Api['bringBackFromPhone'],
   openInDesktop: inv('chat:desktop') as Api['openInDesktop'],

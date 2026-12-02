@@ -1,4 +1,6 @@
+import { lightsGap } from '../platform'
 import { useEffect, useRef, useState } from 'react'
+import { TitleBarSpacer } from './TitleBarSpacer'
 import type { Effort, IntegrationId, ModelId, SourceOption, WorkspaceSource } from '@shared/types'
 import { useStore, createWorkspace, reportError, modelLabel, type DraftContext } from '../store'
 import { IconBranch, IconDown, IconFolder, IconGithub, IconImage, IconPlus, IconSidebar, IconX } from '../icons'
@@ -117,8 +119,9 @@ export function NewWorkspace({ repoId }: { repoId: string }) {
   return (
     <div className="flex flex-1 flex-col">
       <div className="drag flex h-11 items-center px-3">
+        <TitleBarSpacer />
         {!s.sidebarOpen && (
-          <button title="Show sidebar" className="no-drag ml-[72px] rounded p-1 text-muted hover:bg-hover" onClick={() => s.set({ sidebarOpen: true })}>
+          <button title="Show sidebar" className={`no-drag ${lightsGap()} rounded p-1 text-muted hover:bg-hover`} onClick={() => s.set({ sidebarOpen: true })}>
             <IconSidebar width={16} height={16} />
           </button>
         )}

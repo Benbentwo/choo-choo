@@ -273,10 +273,17 @@ export const useStore = create<UI>((set, get) => ({
   setActiveChat: (wsId, chatId) => {
     const l = get().layout
     const leaf = l && L.leafOfWorkspace(l, wsId)
-    if (!l || !leaf || leaf.view.kind !== 'workspace') return set((s) => ({ activeChat: { ...s.activeChat, [wsId]: chatId }, openDoc: { ...s.openDoc, [wsId]: null } }))
-    let view = L.syncWorkspace(leaf.view, chatsOf(get(), wsId))
-    const g = L.groupOf(view.inner, chatId) ?? (L.findNode(view.inner, view.focusGroup) as L.Group)
-    view = { ...view, inner: L.mapNode(view.inner, g.id, (n) => ({ ...L.showDoc(n as L.Group, null), active: chatId })), focusGroup: g.id }
+    if (!l || !leaf || leaf.view.kind !== 'workspace') {
+      // Off screen: also point its remembered split at this chat, or showing the workspace next
+      // (viewFor) would bring back the chat that was open when it left the screen.
+      const cached = innerCache[wsId]
+      if (cached) {
+        const view = L.focusChat(L.syncWorkspace({ kind: 'workspace', wsId, ...cached }, chatsOf(get(), wsId)), chatId)
+        innerCache[wsId] = { inner: view.inner, focusGroup: view.focusGroup, docGroup: view.docGroup }
+      }
+      return set((s) => ({ activeChat: { ...s.activeChat, [wsId]: chatId }, openDoc: { ...s.openDoc, [wsId]: null } }))
+    }
+    const view = L.focusChat(L.syncWorkspace(leaf.view, chatsOf(get(), wsId)), chatId)
     applyLayout(L.updateLeaf(l, leaf.id, (x) => ({ ...x, view })), { show: false })
   },
   upsertChat: (c) => {

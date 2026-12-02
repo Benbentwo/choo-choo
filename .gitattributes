@@ -1,1 +1,8 @@
 *.pdf binary
+# LF everywhere, also in a Windows checkout: tests and scripts read these files as text.
+* text=auto eol=lf
+*.png binary
+*.gif binary
+*.icns binary
+*.ico binary
+*.woff2 binary

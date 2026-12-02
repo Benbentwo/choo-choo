@@ -58,6 +58,8 @@ export function resolveHref(href: string, ctx: LinkContext = {}): string | null 
     }
   } else if (SCHEME.test(path) && !/^[a-z]:[\\/]/i.test(path)) return null
   path = path.replace(/\\/g, '/')
+  // file:///C:/… decodes to /C:/…
+  if (/^\/[a-z]:\//i.test(path)) path = path.slice(1)
   try {
     path = decodeURIComponent(path)
   } catch {
@@ -66,9 +68,12 @@ export function resolveHref(href: string, ctx: LinkContext = {}): string | null 
   if (!ctx.slug) return null
   const { path: file, anchor } = splitLine(path)
   let rel = file
-  if (rel.startsWith('/')) {
+  // An absolute path: `/…`, or `C:/…` on Windows, where drive and folder names ignore case.
+  const drive = /^[a-z]:\//i.test(rel)
+  if (rel.startsWith('/') || drive) {
     const root = ctx.root?.replace(/\\/g, '/').replace(/\/+$/, '')
-    if (!root || !(rel === root || rel.startsWith(root + '/'))) return null
+    const same = (a: string, b: string) => (drive ? a.toLowerCase() === b.toLowerCase() : a === b)
+    if (!root || !(same(rel, root) || same(rel.slice(0, root.length + 1), root + '/'))) return null
     rel = rel.slice(root.length)
   }
   const dir = rel.endsWith('/')

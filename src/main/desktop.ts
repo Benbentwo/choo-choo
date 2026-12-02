@@ -3,7 +3,7 @@ import type { Chat, ChatItem, Workspace } from '@shared/types'
 import * as store from './store'
 import * as pty from './pty'
 import * as agent from './agent'
-import { claudeCommand, importTurns, shellQuote } from './remote'
+import { claudeCommand, claudeLine, importTurns } from './remote'
 
 /**
  * "Open in Claude desktop": the same handoff as Claude Code's `/desktop` command. Choo Choo runs the
@@ -73,7 +73,7 @@ export function openInDesktop(chat: Chat, ws: Workspace, env: Record<string, str
   } catch (e) {
     return Promise.reject(e)
   }
-  const command = [claudeCommand(), ...args].map(shellQuote).join(' ')
+  const command = claudeLine([claudeCommand(), ...args])
   const id = desktopTerminalId(chat)
   return new Promise((resolve, reject) => {
     let seen = ''

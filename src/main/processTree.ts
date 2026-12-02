@@ -35,9 +35,45 @@ export function descendantsOf(list: Proc[], root: number): Proc[] {
   return out
 }
 
-/** Lists the processes on this machine. Empty on Windows or if `ps` fails. */
+/**
+ * Parses the JSON from PowerShell's
+ * `Get-CimInstance Win32_Process | Select ProcessId,ParentProcessId,CommandLine | ConvertTo-Json`.
+ * A single process comes out as an object rather than an array. Bad input gives an empty list.
+ */
+export function parseWinProcesses(out: string): Proc[] {
+  let data: unknown
+  try {
+    data = JSON.parse(out.trim() || '[]')
+  } catch {
+    return []
+  }
+  const rows = Array.isArray(data) ? data : data && typeof data === 'object' ? [data] : []
+  const list: Proc[] = []
+  for (const r of rows as Record<string, unknown>[]) {
+    if (!r || typeof r !== 'object') continue
+    const pid = Number(r.ProcessId)
+    const ppid = Number(r.ParentProcessId)
+    if (!Number.isInteger(pid) || !Number.isInteger(ppid)) continue
+    list.push({ pid, ppid, command: typeof r.CommandLine === 'string' ? r.CommandLine : '' })
+  }
+  return list
+}
+
+const WIN_PS_SCRIPT =
+  'Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,CommandLine | ConvertTo-Json -Compress'
+
+/** Lists the processes on this machine. Empty if `ps` (or PowerShell on Windows) fails. */
 export function listProcesses(): Promise<Proc[]> {
-  if (process.platform === 'win32') return Promise.resolve([])
+  if (process.platform === 'win32') {
+    return new Promise((resolve) => {
+      execFile(
+        'powershell.exe',
+        ['-NoProfile', '-NonInteractive', '-Command', WIN_PS_SCRIPT],
+        { maxBuffer: 32 * 1024 * 1024, timeout: 10000, windowsHide: true },
+        (err, stdout) => resolve(err ? [] : parseWinProcesses(stdout))
+      )
+    })
+  }
   return new Promise((resolve) => {
     execFile('ps', ['-A', '-o', 'pid=,ppid=,command='], { maxBuffer: 16 * 1024 * 1024, timeout: 5000 }, (err, stdout) => resolve(err ? [] : parsePs(stdout)))
   })
@@ -64,10 +100,21 @@ function signal(pid: number, sig: NodeJS.Signals) {
  */
 export async function killTree(root: number | undefined, sig: NodeJS.Signals = 'SIGKILL'): Promise<number> {
   if (!root) return 0
+  if (process.platform === 'win32') return taskkillTree(root)
   const below = await snapshotTree(root)
   let n = signal(root, sig) ? 1 : 0
   for (const p of below) if (signal(p.pid, sig)) n++
   return n
+}
+
+/** Windows has no signals: `taskkill /T /F` ends the process and everything it started. */
+async function taskkillTree(root: number): Promise<number> {
+  const below = await snapshotTree(root)
+  return new Promise((resolve) => {
+    execFile('taskkill', ['/T', '/F', '/PID', String(root)], { timeout: 10000, windowsHide: true }, (err) =>
+      resolve(err ? 0 : below.length + 1)
+    )
+  })
 }
 
 /**

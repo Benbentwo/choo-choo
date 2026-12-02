@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-vi.mock('../src/main/claudeBinary', () => ({ claudeExecutable: () => '/usr/local/bin/claude' }))
+vi.mock('../src/main/claudeBinary', () => ({ claudeExecutable: () => '/usr/local/bin/claude', claudeSdkExecutable: () => '/usr/local/bin/claude' }))
 import { mcpAddArgs, mcpRemoveArgs, signInScript, splitCommand, toView } from '../src/main/mcp'
 
 describe('claude mcp add arguments', () => {

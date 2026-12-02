@@ -4,7 +4,7 @@ For people working on Choo Choo itself. To use the app, see the [README](../READ
 
 ## Build and run
 
-Requires macOS, Node 22+ and git.
+Requires macOS, Linux or Windows, Node 22+ and git.
 
 ```sh
 npm install      # also downloads Electron and rebuilds node-pty for it
@@ -13,6 +13,18 @@ npm run typecheck
 npm test         # unit tests
 npm run dist:mac # build arm64 and Intel .dmg and .zip files into dist/
 ```
+
+`npm run dist:linux` and `npm run dist:win` build the Linux and Windows packages; build each on its own platform.
+
+### Windows
+
+Install [Git for Windows](https://git-scm.com/download/win) (`winget install Git.Git`), the GitHub CLI (`winget install GitHub.cli`) and the Visual Studio C++ build tools, which `npm install` needs to build `node-pty`. `npm run dist:win` writes `dist/ChooChoo-Setup-<version>-x64.exe`.
+
+What differs on Windows lives in a few small modules, each with tests: `src/main/shell.ts` (which shell runs what, `.cmd` shims, Git Bash), `src/main/paths.ts`, `src/main/processTree.ts` (`taskkill`), `src/main/exec.ts` (no console windows) and `src/renderer/src/keys.ts` (Ctrl labels). Keep new platform branches behind `process.platform === 'win32'` and put the logic where a test can pass the platform in. `test/windows.test.ts` holds the checks that need a real Windows machine; they run in the `windows` CI job and are skipped elsewhere.
+
+### End-to-end check
+
+`node scripts/smoke/run.cjs [path to a packaged app]` drives the app with Playwright and the stand-in Claude from `scripts/demo/bin`: a workspace, its setup script, the terminal tab, an agent turn and a force stop. CI runs it on the packaged Linux and Windows builds. With no path it runs the source build (`npm run build` first); `CHOO_SMOKE_NO_PTY=1` skips the terminal checks in a container where `node-pty` isn't built.
 
 See [CONTRIBUTING.md](../CONTRIBUTING.md) to send a change, and [releasing.md](releasing.md) for releases, betas, signing and the Homebrew cask.
 

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import { findMatches } from '../findText'
 import { IconDown, IconSearch, IconUp, IconX } from '../icons'
+import { keyLabel } from '../keys'
 
 /** Past this many matches the count reads "5000+": nobody steps through more, and each one is a Range. */
 const MAX = 5000
@@ -112,7 +113,7 @@ export function FindBar({ box, watch }: { box: RefObject<HTMLElement | null>; wa
     return (
       <button
         className={btn}
-        title="Find in this file (⌘F)"
+        title={keyLabel('Find in this file (⌘F)')}
         onClick={() => {
           if (box.current) lastPane = box.current
           setOpen(true)
@@ -144,7 +145,7 @@ export function FindBar({ box, watch }: { box: RefObject<HTMLElement | null>; wa
         className="w-48 rounded-md border border-line bg-bg px-2 py-0.5 text-[12px] text-fg outline-none focus:border-faint"
       />
       <span className="w-16 text-center text-[11px] text-faint tabular-nums">{!q ? '' : !ranges.length ? 'No results' : `${at + 1} of ${ranges.length >= MAX ? `${MAX}+` : ranges.length}`}</span>
-      <button className={btn} disabled={!ranges.length} title="Previous (⇧Enter)" onClick={() => step(-1)}>
+      <button className={btn} disabled={!ranges.length} title={keyLabel('Previous (⇧Enter)')} onClick={() => step(-1)}>
         <IconUp />
       </button>
       <button className={btn} disabled={!ranges.length} title="Next (Enter)" onClick={() => step(1)}>
