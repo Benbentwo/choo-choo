@@ -138,7 +138,6 @@ const api: Api = {
   getPrViewed: inv('pr:viewed') as Api['getPrViewed'],
   setPrViewed: inv('pr:setViewed') as Api['setPrViewed'],
   submitPrReview: inv('pr:submitReview') as Api['submitPrReview'],
-  postPreparedComments: inv('pr:postPrepared') as Api['postPreparedComments'],
   replyToPrThread: inv('pr:replyThread') as Api['replyToPrThread'],
   resolvePrThread: inv('pr:resolveThread') as Api['resolvePrThread'],
   stackStatus: inv('stack:status') as Api['stackStatus'],

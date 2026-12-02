@@ -7,7 +7,7 @@ import type { UsageDashboard, UsageHistorySettings, WindowDetail } from './usage
 import type { ChatPause, ContinueSettings, QueueItem, ResetLog, UsageLimitState } from './continueWork'
 import type { Layout, SavedLayout } from './layout'
 import type { AddonActionContext, AddonCallResult, AddonContext, AddonDevResult, AddonGrant, AddonInfo, AddonReloaded, AddonSource, AvailableAddon, AddonAppEvent, AddonToolCall, PinStatus } from './addons'
-import type { PrDiffTarget, PrHeadSync, PreparedComment, PrReviewInfo, ReviewDraft, ReviewEvent } from './prReview'
+import type { PrDiffTarget, PrHeadSync, PrReviewInfo, ReviewDraft, ReviewEvent } from './prReview'
 import type { Interdiff, ReviewSettings } from './reviewUpdates'
 import type { RequestSeen, ReviewWatchState } from './reviewWatch'
 import type { LinkContext } from './linkHref'
@@ -1192,8 +1192,6 @@ export interface Api {
   setPrViewed(workspaceId: string, prId: string, path: string, viewed: boolean): Promise<void>
   /** Posts a review on the workspace's PR. */
   submitPrReview(workspaceId: string, drafts: ReviewDraft[], body: string, event: ReviewEvent): Promise<{ url: string }>
-  /** Posts the Review tab's prepared comments as one COMMENT review; ids say which went inline and which into the body. */
-  postPreparedComments(workspaceId: string, comments: PreparedComment[]): Promise<{ url: string; number: number; inline: string[]; inBody: string[] }>
   replyToPrThread(workspaceId: string, threadId: string, body: string): Promise<void>
   resolvePrThread(workspaceId: string, threadId: string): Promise<void>
   stackStatus(workspaceId: string): Promise<StackStatus | null>

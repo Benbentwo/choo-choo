@@ -1,44 +1,35 @@
 import { describe, it, expect } from 'vitest'
-import { preparedReviewPayload, preparedText, suggestionBlock, type PrDiffTarget, type PreparedComment } from '../src/shared/prReview'
+import { goesInSummary, preparedText, reviewPayload, splitSuggestion, suggestionBlock, summaryWith, type PrDiffTarget, type ReviewDraft } from '../src/shared/prReview'
 
 const target: PrDiffTarget = { lines: { 'a.ts': { new: [3, 4, 5, 6, 10], old: [] }, 'dirty.ts': { new: [1], old: [] } }, headMatches: true, dirty: ['dirty.ts'], head: 'abc' }
-const c = (id: string, over: Partial<PreparedComment>): PreparedComment => ({ id, file: 'a.ts', line: 3, severity: 'medium', message: 'Fix it', ...over })
+const d = (over: Partial<ReviewDraft>): ReviewDraft => ({ file: 'a.ts', start: 3, end: 3, side: 'new', text: 'Fix it', ...over })
 
-describe('preparedReviewPayload', () => {
-  it('posts one COMMENT review with suggestions and ranges on the right side', () => {
-    const r = preparedReviewPayload([c('1', { startLine: 3, line: 5, suggestion: 'a()\nb()' }), c('2', { line: 10 })], target, 'abc')
-    expect(r.inline).toEqual(['1', '2'])
-    expect(r.inBody).toEqual([])
-    expect(r.payload).toEqual({
+describe('AI drafts in the GitHub review', () => {
+  it('posts suggestions and ranges inline as one review', () => {
+    const p = reviewPayload([d({ start: 3, end: 5, text: preparedText({ message: 'Fix it', suggestion: 'a()\nb()' }) })], 'Looks good', 'APPROVE', 'abc')
+    expect(p).toEqual({
       commit_id: 'abc',
-      event: 'COMMENT',
-      body: '',
-      comments: [
-        { path: 'a.ts', body: 'Fix it\n\n```suggestion\na()\nb()\n```', line: 5, side: 'RIGHT', start_line: 3, start_side: 'RIGHT' },
-        { path: 'a.ts', body: 'Fix it', line: 10, side: 'RIGHT' }
-      ]
+      event: 'APPROVE',
+      body: 'Looks good',
+      comments: [{ path: 'a.ts', body: 'Fix it\n\n```suggestion\na()\nb()\n```', line: 5, side: 'RIGHT', start_line: 3, start_side: 'RIGHT' }]
     })
   })
-  it('moves comments GitHub would refuse into the review body instead of failing the post', () => {
-    const r = preparedReviewPayload(
-      [c('in', {}), c('gap', { startLine: 6, line: 10 }), c('other', { file: 'b.ts' }), c('dirty', { file: 'dirty.ts', line: 1 }), c('noline', { line: undefined, suggestion: 'x' })],
-      target
-    )
-    expect(r.inline).toEqual(['in'])
-    expect(r.inBody).toEqual(['gap', 'other', 'dirty', 'noline'])
-    expect(r.payload.comments).toHaveLength(1)
-    expect(r.payload.body).toContain("4 comments couldn't be placed on their lines in this PR's diff")
-    expect(r.payload.body).toContain('**`a.ts:6-10`**')
-    expect(r.payload.body).toContain('**`b.ts:3`**')
-    // A suggestion can't apply outside a line comment, so it is a plain code block there.
-    expect(r.payload.body).toContain('Suggested change:\n```\nx\n```')
-    expect(r.payload.body).not.toContain('```suggestion')
-    expect(r.payload).not.toHaveProperty('commit_id')
+  it('sends only comments GitHub would refuse on their lines to the summary', () => {
+    expect(goesInSummary(d({}), target)).toBe(false)
+    expect(goesInSummary(d({ start: 6, end: 10 }), target)).toBe(true)
+    expect(goesInSummary(d({ file: 'b.ts' }), target)).toBe(true)
+    expect(goesInSummary(d({ start: 0, end: 0 }), target)).toBe(true)
+    // These block the submit instead: the line numbers can't be trusted.
+    expect(goesInSummary(d({ file: 'dirty.ts', start: 2, end: 2 }), target)).toBe(false)
+    expect(goesInSummary(d({ start: 7, end: 7, stale: true }), target)).toBe(false)
+    expect(goesInSummary(d({ start: 7, end: 7 }), { ...target, headMatches: false })).toBe(false)
+    expect(goesInSummary(d({}), null)).toBe(false)
   })
-  it('puts everything in the body when the worktree is not on the PR head', () => {
-    const r = preparedReviewPayload([c('1', {})], { ...target, headMatches: false })
-    expect(r.inline).toEqual([])
-    expect(r.payload.body).toContain("One comment couldn't be placed on its lines")
+  it('adds the outside comments under the summary, suggestions as plain code', () => {
+    const body = summaryWith('My summary', [d({ start: 6, end: 10, text: preparedText({ message: 'Range', suggestion: 'x' }) }), d({ file: 'b.ts', start: 0, end: 0, text: 'Whole file' })])
+    expect(body).toBe("My summary\n\n2 comments couldn't be placed on their lines in this PR's diff:\n\n**`a.ts:6-10`**\n\nRange\n\nSuggested change:\n```\nx\n```\n\n**`b.ts`**\n\nWhole file")
+    expect(summaryWith(' only ', [])).toBe('only')
+    expect(summaryWith('', [d({ start: 7, end: 7 })])).toMatch(/^One comment couldn't be placed/)
   })
 })
 
@@ -49,5 +40,11 @@ describe('suggestion blocks', () => {
   })
   it('leaves comments without a suggestion as their text', () => {
     expect(preparedText({ message: ' Just text \n' })).toBe('Just text')
+  })
+  it('splits a draft back into its message and suggestion', () => {
+    expect(splitSuggestion(preparedText({ message: 'Fix it', suggestion: 'a()\nb()' }))).toEqual({ message: 'Fix it', suggestion: 'a()\nb()' })
+    expect(splitSuggestion(preparedText({ message: 'Ticks', suggestion: '```js\nx\n```' }))).toEqual({ message: 'Ticks', suggestion: '```js\nx\n```' })
+    expect(splitSuggestion('No suggestion here')).toEqual({ message: 'No suggestion here' })
+    expect(splitSuggestion('Code but not a suggestion\n\n```ts\nx\n```')).toEqual({ message: 'Code but not a suggestion\n\n```ts\nx\n```' })
   })
 })

@@ -120,7 +120,8 @@ export function draftProblem(d: ReviewDraft, target: PrDiffTarget | null | undef
   const f = target.lines[d.file]
   if (!f) return 'This file isn\'t part of the PR.'
   const set = d.side === 'old' ? f.old : f.new
-  if (!set.includes(d.start) || !set.includes(d.end)) return 'GitHub only takes comments on lines in the PR\'s diff.'
+  // GitHub needs every line of a range in one hunk of the diff; requiring each line is close enough.
+  for (let n = d.start; n <= d.end; n++) if (!set.includes(n)) return 'GitHub only takes comments on lines in the PR\'s diff.'
   return null
 }
 
@@ -256,16 +257,6 @@ export function addressedPrompt(threads: PrComment[], pr: { number: number; url:
   ].join('\n\n')
 }
 
-/**
- * A comment the Review tab's agent drafted for the PR: the person edits or deletes it, then posts the
- * whole set as one GitHub review. `message` is the comment body.
- */
-export type PreparedComment = ReviewFinding & {
-  id: string
-  /** Posted to the PR; kept so the list shows what went out. */
-  posted?: boolean
-}
-
 /** A fence that a block of code can't close early: one backtick longer than the longest run inside. */
 function fenceFor(code: string): string {
   const longest = Math.max(0, ...[...code.matchAll(/`+/g)].map((m) => m[0].length))
@@ -280,12 +271,19 @@ export function suggestionBlock(code: string, lang = 'suggestion'): string {
 }
 
 /**
- * The text of a prepared comment as posted: its body, then its suggested change. Outside a line comment
- * GitHub can't apply a suggestion, so `inline: false` shows it as a plain code block.
+ * A draft comment's text: its message, then its suggested change as a ```suggestion block, which is how
+ * GitHub stores one. Drafts keep this one string, so editing, moving and posting need nothing extra.
  */
-export function preparedText(c: Pick<ReviewFinding, 'message' | 'suggestion'>, inline = true): string {
+export function preparedText(c: Pick<ReviewFinding, 'message' | 'suggestion'>): string {
   if (!c.suggestion) return c.message.trim()
-  return `${c.message.trim()}\n\n${inline ? suggestionBlock(c.suggestion) : `Suggested change:\n${suggestionBlock(c.suggestion, '')}`}`
+  return `${c.message.trim()}\n\n${suggestionBlock(c.suggestion)}`
+}
+
+/** A draft's text split into its message and the suggested change at its end, if it has one. */
+export function splitSuggestion(text: string): { message: string; suggestion?: string } {
+  const m = text.match(/^([\s\S]*?)\n*(`{3,})suggestion[ \t]*\n([\s\S]*?)\n?\2[ \t]*\s*$/)
+  if (!m) return { message: text }
+  return { message: m[1].trim(), suggestion: m[3] }
 }
 
 /** `file:12` or `file:10-14`. */
@@ -294,46 +292,27 @@ export function findingWhere(c: Pick<ReviewFinding, 'file' | 'line' | 'startLine
   return `${c.file}:${c.startLine && c.startLine < c.line ? `${c.startLine}-` : ''}${c.line}`
 }
 
-/** Why a prepared comment can't be a line comment on the PR, or null when it can. */
-export function preparedProblem(c: PreparedComment, target: PrDiffTarget): string | null {
-  if (!c.line) return 'no line'
-  if (!target.headMatches) return 'worktree not on the PR\'s latest commit'
-  if (target.dirty.includes(c.file)) return 'uncommitted changes in the file'
-  const set = target.lines[c.file]?.new
-  if (!set) return 'file not in the PR'
-  const start = c.startLine && c.startLine < c.line ? c.startLine : c.line
-  // GitHub needs every line of a range in the same diff hunk; requiring each one is close enough.
-  for (let n = start; n <= c.line; n++) if (!set.includes(n)) return 'lines not in the PR\'s diff'
-  return null
+/**
+ * Draft problems that don't stop a submit: GitHub won't take the comment on its lines, so it goes in the
+ * review's summary instead. Everything else `draftProblem` reports (stale code, a worktree behind the
+ * PR, uncommitted edits) blocks the submit until it's fixed.
+ */
+export function goesInSummary(d: ReviewDraft, target: PrDiffTarget | null | undefined): boolean {
+  if (!target || !target.headMatches || d.stale || target.dirty.includes(d.file)) return false
+  return draftProblem(d, target) !== null
 }
 
 /**
- * The body for POST /repos/{owner}/{repo}/pulls/{n}/reviews from prepared comments, as one review with
- * event COMMENT. Comments GitHub would refuse as line comments (lines outside the PR's diff, a worktree
- * that isn't on the PR's head, uncommitted files) go into the review body instead, so one bad line
- * doesn't fail the whole post.
+ * The review's summary with the drafts that can't sit on their lines added at the end, each under its
+ * `file:lines`. A suggestion there is a plain code block, since GitHub can only apply one on its lines.
  */
-export function preparedReviewPayload(comments: PreparedComment[], target: PrDiffTarget, commitId?: string) {
-  const inline: PreparedComment[] = []
-  const inBody: PreparedComment[] = []
-  for (const c of comments) (preparedProblem(c, target) ? inBody : inline).push(c)
-  const body = inBody.length
-    ? [
-        inBody.length === 1 ? 'One comment couldn\'t be placed on its lines in this PR\'s diff, so it is here instead:' : `${inBody.length} comments couldn't be placed on their lines in this PR's diff, so they are here instead:`,
-        ...inBody.map((c) => `**\`${findingWhere(c)}\`**\n\n${preparedText(c, false)}`)
-      ].join('\n\n')
-    : ''
-  return {
-    payload: {
-      ...(commitId ? { commit_id: commitId } : {}),
-      event: 'COMMENT' as const,
-      body,
-      comments: inline.map((c) => {
-        const start = c.startLine && c.startLine < c.line! ? c.startLine : undefined
-        return { path: c.file, body: preparedText(c), line: c.line!, side: 'RIGHT' as const, ...(start ? { start_line: start, start_side: 'RIGHT' as const } : {}) }
-      })
-    },
-    inline: inline.map((c) => c.id),
-    inBody: inBody.map((c) => c.id)
-  }
+export function summaryWith(body: string, outside: ReviewDraft[]): string {
+  if (!outside.length) return body.trim()
+  const head = outside.length === 1 ? 'One comment couldn\'t be placed on its lines in this PR\'s diff:' : `${outside.length} comments couldn't be placed on their lines in this PR's diff:`
+  const items = outside.map((d) => {
+    const { message, suggestion } = splitSuggestion(d.text)
+    const where = d.start > 0 ? `${d.file}:${d.start === d.end ? d.start : `${d.start}-${d.end}`}` : d.file
+    return `**\`${where}\`**\n\n${message}${suggestion !== undefined ? `\n\nSuggested change:\n${suggestionBlock(suggestion, '')}` : ''}`
+  })
+  return [body.trim(), head, ...items].filter(Boolean).join('\n\n')
 }

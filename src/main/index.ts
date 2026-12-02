@@ -11,7 +11,7 @@ import { diffBase } from '@shared/stack'
 import { MAX_IMAGE_BYTES, imageMime, isImageFile, type ImageDiff, type ImageSide } from '@shared/images'
 import { orderByIds } from '@shared/sidebarOrder'
 import { editMenuItems } from '@shared/editMenu'
-import { preparedReviewPayload, type PrDiffTarget, type PreparedComment, type ReviewDraft, type ReviewEvent } from '@shared/prReview'
+import type { PrDiffTarget, ReviewDraft, ReviewEvent } from '@shared/prReview'
 import { normalizeExtras, normalizeTelemetry, telemetryEnv } from '@shared/types'
 import { RESUME_PROMPT, chatsToResume, interruptNote } from '@shared/restart'
 import { contextNow, sessionUsage } from './usage'
@@ -1427,16 +1427,6 @@ function registerIpc() {
     const ws = findWs(id)
     const pr = await gh.prForBranch(ws.path, prRef(ws))
     return pr ? diffTarget(ws, pr) : null
-  })
-  // The Review tab's prepared comments, posted as one review; lines outside the diff go in its body.
-  h('pr:postPrepared', async (id: string, comments: PreparedComment[]) => {
-    const ws = findWs(id)
-    const pr = await gh.prForBranch(ws.path, prRef(ws))
-    if (!pr || pr.state !== 'OPEN') throw new Error('This workspace has no open PR to post to.')
-    const { payload, inline, inBody } = preparedReviewPayload(comments, await diffTarget(ws, pr), pr.headRefOid)
-    const r = await gh.postReview(ws.path, pr.number, payload)
-    send('pr:changed', ws.id)
-    return { url: r.url || pr.url, number: pr.number, inline, inBody }
   })
   // The PR's author pushed: check, fast-forward, or (after a force-push) switch the worktree to the PR's head.
   h('pr:follow', async (id: string, how: 'check' | 'ff' | 'reset') => {

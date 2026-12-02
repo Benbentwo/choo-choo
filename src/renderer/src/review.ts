@@ -1,8 +1,9 @@
 import { useEffect, useMemo } from 'react'
-import type { Chat, ChatItem, ReviewFinding } from '@shared/types'
-import { findingWhere, suggestionBlock, type PreparedComment } from '@shared/prReview'
+import type { Chat, ChatItem, ReviewFinding, Workspace } from '@shared/types'
+import { findingWhere, preparedText, suggestionBlock } from '@shared/prReview'
 import { REVIEW_CRITERIA, SECURITY_RULES } from '@shared/agentRules'
-import { setPrepared, useStore } from './store'
+import { setCodeComments, useStore, type CodeComment } from './store'
+import { usePrDiffTarget, usePrReview } from './prReview'
 
 const SEVERITIES = new Set(['high', 'medium', 'low'])
 
@@ -132,9 +133,9 @@ export type ReviewSource = 'code' | 'security' | 'claude'
 
 /** How each kind of review is named and described in the Review tab. */
 export const REVIEW_KINDS: Record<ReviewSource, { name: string; short: string; about: string }> = {
-  code: { name: 'Draft review comments', short: 'Draft comments', about: 'Choo Choo drafts line comments with suggested changes. Edit or delete them, then post them to the PR yourself.' },
-  security: { name: 'Security review', short: 'Security review', about: 'Drafts comments for security problems the same way, for you to edit and post.' },
-  claude: { name: 'Claude Code /code-review', short: '/code-review', about: 'Claude Code\'s built-in bug hunt. Findings only; nothing is drafted or posted.' }
+  code: { name: 'Draft review comments', short: 'Draft comments', about: 'AI drafts line comments, with suggested changes, into your GitHub review. Edit or delete them, then submit the review yourself.' },
+  security: { name: 'Security review', short: 'Security review', about: 'Drafts comments for security problems into your review the same way.' },
+  claude: { name: 'Claude Code /code-review', short: '/code-review', about: 'Claude Code\'s built-in bug hunt. Lists findings; add the ones you want to your review.' }
 }
 
 /**
@@ -144,8 +145,8 @@ export const REVIEW_KINDS: Record<ReviewSource, { name: string; short: string; a
 export const kindOf = (c: Pick<Chat, 'reviewKind' | 'title'>): ReviewSource =>
   c.reviewKind === 'claude' || (c.reviewKind !== 'security' && c.title === 'Claude Code review') ? 'claude' : (c.reviewKind ?? 'code')
 
-/** A finding as shown in the diff, tagged with the review it came from and, for a draft, its id. */
-export type TaggedFinding = ReviewFinding & { source: ReviewSource; id?: string; chatId?: string }
+/** A finding as shown in the diff, tagged with the review it came from. */
+export type TaggedFinding = ReviewFinding & { source: ReviewSource }
 
 function latest(chats: Chat[], wsId: string, slot: 'main' | 'security') {
   return chats
@@ -153,47 +154,93 @@ function latest(chats: Chat[], wsId: string, slot: 'main' | 'security') {
     .sort((a, b) => b.createdAt - a.createdAt)[0]
 }
 
-/** Turns a review's findings into editable drafts, once per review chat. Deleting them all doesn't bring them back. */
-export function seedPrepared(chatId: string, findings: ReviewFinding[]) {
-  if (useStore.getState().preparedComments[chatId]) return
-  setPrepared(chatId, () => findings.map((f) => ({ ...f, id: crypto.randomUUID() })))
+/** A finding as a draft in the person's GitHub review, with its suggested change in the text. */
+export function findingDraft(f: ReviewFinding, extra: Partial<CodeComment> = {}): CodeComment {
+  const end = f.line ?? 0
+  const start = f.startLine && f.startLine < end ? f.startLine : end
+  const text = f.suggestion ? preparedText(f) : f.fix ? `${f.message}\n\n${f.fix}` : f.message
+  return { id: crypto.randomUUID(), file: f.file, start, end, side: 'new', code: '', text, dest: 'github', fromFinding: true, severity: f.severity, ...extra }
+}
+
+/**
+ * The workspace's comments after an AI review (`kind` code or security) in `chatId` finished: one GitHub
+ * review draft per finding. Drafts from an earlier run of the same kind that the person hasn't edited
+ * are replaced; edited ones, hand-written ones and the other kind's stay.
+ */
+export function withReviewDrafts(list: CodeComment[], chatId: string, kind: 'code' | 'security', findings: ReviewFinding[], commit?: string): CodeComment[] {
+  const keep = list.filter((c) => !c.reviewChat || c.edited || c.reviewSource !== kind || c.reviewChat === chatId)
+  if (keep.some((c) => c.reviewChat === chatId)) return keep
+  return [...keep, ...findings.map((f) => findingDraft(f, { reviewChat: chatId, reviewSource: kind, ...(commit ? { commit } : {}) }))]
+}
+
+/** Review chats started before drafting existed stay as findings, so an upgrade doesn't fill reviews with old comments. */
+function draftsSince(): number {
+  const v = Number(localStorage.getItem('reviewDraftsSince'))
+  if (v > 0) return v
+  const now = Date.now()
+  localStorage.setItem('reviewDraftsSince', String(now))
+  return now
+}
+
+/** Review chats whose findings were already turned into drafts. Deleting every draft doesn't bring them back. */
+function markDrafted(chatId: string) {
+  const s = useStore.getState()
+  if (s.draftedReviews.includes(chatId)) return
+  const next = [...s.draftedReviews, chatId].slice(-200)
+  s.set({ draftedReviews: next })
+  try {
+    localStorage.setItem('draftedReviews', JSON.stringify(next))
+  } catch {
+    /* storage unavailable */
+  }
 }
 
 function useReviewChat(wsId: string, slot: 'main' | 'security') {
   const chat = useStore((s) => latest(s.chats, wsId, slot))
   const kind: ReviewSource = chat ? kindOf(chat) : slot === 'security' ? 'security' : 'code'
   const items = useStore((s) => (chat ? s.items[chat.id] : undefined))
-  const prepared = useStore((s) => (chat ? s.preparedComments[chat.id] : undefined))
+  const drafted = useStore((s) => !!chat && s.draftedReviews.includes(chat.id))
   const running = chat?.status === 'running'
   useEffect(() => {
     if (chat && !items) void window.api.getChatItems(chat.id).then((it) => useStore.getState().setItems(chat.id, it))
   }, [chat?.id, !!items])
   const findings = useMemo(() => (items ? findingsFromItems(items) : null), [items])
-  // Choo Choo's own reviews become drafts as soon as they finish; /code-review's only when asked.
-  useEffect(() => {
-    if (chat && findings && !running && !prepared && kind !== 'claude') seedPrepared(chat.id, findings)
-  }, [chat?.id, findings, running, !!prepared, kind])
-  return { chat, kind, findings, prepared, running }
+  return { chat, kind, findings, drafted, running }
 }
 
 export type ReviewState = ReturnType<typeof useReviewChat>
 
-/** What the diff shows for one review: its unposted drafts once there are any, else its raw findings. */
-function shown(r: ReviewState): TaggedFinding[] | null {
-  if (r.chat && r.prepared) return r.prepared.filter((c) => !c.posted).map((c) => ({ ...c, source: r.kind, chatId: r.chat!.id }))
-  return r.findings?.map((f) => ({ ...f, source: r.kind })) ?? null
-}
-
-/** The most recent review (draft comments or /code-review) and security review in a workspace, merged. */
+/** The most recent review (draft comments or /code-review) and security review in a workspace. */
 export function useReview(wsId: string) {
   const code = useReviewChat(wsId, 'main')
   const security = useReviewChat(wsId, 'security')
+  // Findings that became drafts show as drafts; the rest (/code-review, or no PR to draft for) as findings.
   const findings = useMemo<TaggedFinding[] | null>(() => {
-    const a = shown(code)
-    const b = shown(security)
+    const of = (r: ReviewState) => (r.drafted ? [] : (r.findings?.map((f) => ({ ...f, source: r.kind })) ?? null))
+    const a = of(code)
+    const b = of(security)
     return a || b ? [...(a ?? []), ...(b ?? [])] : null
-  }, [code.findings, code.prepared, security.findings, security.prepared, code.kind])
+  }, [code.findings, code.drafted, security.findings, security.drafted, code.kind])
   return { chat: code.chat ?? security.chat, code, security, findings, running: code.running || security.running }
+}
+
+/**
+ * Turns a finished Draft review comments or Security review into drafts in the person's GitHub review,
+ * once per review chat, as soon as the workspace has an open PR and its diff lines are known.
+ */
+export function useDraftReviewComments(ws: Workspace) {
+  const { code, security } = useReview(ws.id)
+  const review = usePrReview(ws)
+  const open = review?.pr.state === 'OPEN'
+  const pending = [code, security].filter((r) => r.chat && r.findings && !r.running && !r.drafted && r.kind !== 'claude' && r.chat.createdAt >= draftsSince())
+  const target = usePrDiffTarget(ws, open && pending.length > 0)
+  useEffect(() => {
+    if (!open || !target) return
+    for (const r of pending) {
+      setCodeComments(ws.id, (list) => withReviewDrafts(list, r.chat!.id, r.kind === 'security' ? 'security' : 'code', r.findings!, target.head))
+      markDrafted(r.chat!.id)
+    }
+  }, [open, target, pending.map((r) => r.chat!.id).join()])
 }
 
 /** One finding as a request to the agent: where, what is wrong, and the suggested change when there is one. */
@@ -206,18 +253,3 @@ function fixItem(f: ReviewFinding): string {
 
 export const fixMessage = (f: ReviewFinding) => `Fix this review finding in ${fixItem(f)}`
 
-/** Every draft comment as one request to the agent, for a branch with no PR to post them to. */
-export function draftsMessage(list: ReviewFinding[]): string {
-  if (list.length === 1) return fixMessage(list[0])
-  return [`Fix these ${list.length} review findings. Use the suggested replacements where they fit.`, ...list.map((f, i) => `${i + 1}. ${fixItem(f)}`)].join('\n\n')
-}
-
-/**
- * The question to ask before a new review of `kind` replaces the one in its slot (draft comments and
- * /code-review share one, security has its own), or null when no unposted drafts would be hidden.
- */
-export function hiddenDraftsQuestion(kind: ReviewSource, main: PreparedComment[] | undefined, security: PreparedComment[] | undefined): string | null {
-  const n = ((kind === 'security' ? security : main) ?? []).filter((c) => !c.posted).length
-  if (!n) return null
-  return `${n} unposted draft${n === 1 ? '' : 's'} from the last review will be hidden. Start a new review?`
-}

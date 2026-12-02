@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { parseFindings, findingsFromItems, splitFindingsBlock, kindOf, draftsMessage, hiddenDraftsQuestion, REVIEW_PROMPT, SECURITY_REVIEW_PROMPT } from '../src/renderer/src/review'
+import { parseFindings, findingsFromItems, splitFindingsBlock, kindOf, withReviewDrafts, findingDraft, REVIEW_PROMPT, SECURITY_REVIEW_PROMPT } from '../src/renderer/src/review'
 
 describe('review findings', () => {
   it('parses the last json block and normalizes fields', () => {
@@ -77,24 +77,27 @@ describe('draft review comments', () => {
     expect(kindOf({ title: 'Review' })).toBe('code')
     expect(kindOf({ reviewKind: 'security', title: 'Security review' })).toBe('security')
   })
-  it('sends drafts to the agent with their suggested code', () => {
-    const msg = draftsMessage([
-      { file: 'a.ts', line: 5, startLine: 3, severity: 'low', message: 'Use a loop', suggestion: 'loop()' },
-      { file: 'b.ts', line: 7, severity: 'high', message: 'Null deref' }
-    ])
-    expect(msg).toContain('1. a.ts:3-5 (low): Use a loop')
-    expect(msg).toContain('Suggested replacement for lines 3-5:\n```\nloop()\n```')
-    expect(msg).toContain('2. b.ts:7 (high): Null deref')
+  it('drafts findings into the GitHub review, with suggestions as ```suggestion blocks', () => {
+    const d = findingDraft({ file: 'a.ts', startLine: 3, line: 5, severity: 'low', message: 'Use a loop', suggestion: 'loop()' }, { reviewChat: 'r1', reviewSource: 'code' })
+    expect(d).toMatchObject({ file: 'a.ts', start: 3, end: 5, side: 'new', dest: 'github', fromFinding: true, severity: 'low', reviewChat: 'r1', text: 'Use a loop\n\n```suggestion\nloop()\n```' })
+    expect(findingDraft({ file: 'b.ts', severity: 'high', message: 'Whole file' })).toMatchObject({ start: 0, end: 0 })
   })
 })
 
-describe('hiddenDraftsQuestion', () => {
-  const d = (id: string, posted?: boolean) => ({ id, file: 'a.ts', line: 1, severity: 'low' as const, message: 'm', posted })
-  it('asks only when the replaced review still has unposted drafts', () => {
-    expect(hiddenDraftsQuestion('code', [d('1'), d('2'), d('3', true)], undefined)).toBe('2 unposted drafts from the last review will be hidden. Start a new review?')
-    expect(hiddenDraftsQuestion('claude', [d('1')], undefined)).toBe('1 unposted draft from the last review will be hidden. Start a new review?')
-    expect(hiddenDraftsQuestion('code', [d('1', true)], undefined)).toBeNull()
-    expect(hiddenDraftsQuestion('code', undefined, [d('1')])).toBeNull()
-    expect(hiddenDraftsQuestion('security', [d('1')], [d('2')])).toMatch(/^1 unposted draft /)
+describe('withReviewDrafts', () => {
+  const f = (message: string) => ({ file: 'a.ts', line: 1, severity: 'low' as const, message })
+  const mine = { id: 'm', file: 'a.ts', start: 1, end: 1, side: 'new' as const, code: '', text: 'by hand', dest: 'github' as const }
+  it('replaces unedited drafts from an earlier run of the same kind and keeps the rest', () => {
+    let list = withReviewDrafts([mine], 'r1', 'code', [f('one'), f('two')], 'abc')
+    expect(list.map((c) => c.text)).toEqual(['by hand', 'one', 'two'])
+    expect(list[1]).toMatchObject({ commit: 'abc', reviewChat: 'r1', reviewSource: 'code' })
+    list = list.map((c) => (c.text === 'two' ? { ...c, text: 'two, edited', edited: true } : c))
+    list = withReviewDrafts(list, 's1', 'security', [f('sec')])
+    list = withReviewDrafts(list, 'r2', 'code', [f('three')])
+    expect(list.map((c) => c.text)).toEqual(['by hand', 'two, edited', 'sec', 'three'])
+  })
+  it('drafts a review chat only once', () => {
+    const once = withReviewDrafts([], 'r1', 'code', [f('one')])
+    expect(withReviewDrafts(once, 'r1', 'code', [f('one')])).toEqual(once)
   })
 })

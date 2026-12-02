@@ -5,7 +5,7 @@ import { ReviewDrafts } from './ReviewDrafts'
 import { ReviewFollowUp } from './ReviewFollowUp'
 import { IconDown, IconRight } from '../icons'
 import { fixMessage } from '../review'
-import { AgentReview } from './AgentReview'
+import { AgentFindings, AgentReview } from './AgentReview'
 
 const Empty = ({ children }: { children: React.ReactNode }) => <div className="p-6 text-center text-faint">{children}</div>
 
@@ -177,8 +177,9 @@ export function ReviewTab({ ws }: { ws: Workspace }) {
   return (
     <div>
       <ReviewFollowUp ws={ws} />
-      <ReviewDrafts ws={ws} />
       <AgentReview ws={ws} />
+      <ReviewDrafts ws={ws} />
+      <AgentFindings ws={ws} />
     </div>
   )
 }
