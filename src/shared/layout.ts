@@ -13,8 +13,8 @@ export type Dir = 'row' | 'col'
 export type Side = 'left' | 'right' | 'top' | 'bottom'
 
 export interface Doc {
-  /** reflect: the workspace's Reflect tab. */
-  kind: 'diff' | 'file' | 'reflect'
+  /** reflect: the workspace's Reflect tab. plan: a chat's plan document, with the chat id as `path`. */
+  kind: 'diff' | 'file' | 'reflect' | 'plan'
   path: string
   /** Line to scroll to in a file. */
   line?: number
@@ -401,6 +401,15 @@ export function syncWorkspace(view: Extract<PaneView, { kind: 'workspace' }>, ch
   const after = leavesOf(inner!)
   const focusGroup = after.some((g) => g.id === view.focusGroup) ? view.focusGroup : after[0].id
   return { ...view, inner: inner!, focusGroup }
+}
+
+/**
+ * Shows a chat in a workspace pane: its group (or the focused one, if no group has it yet) gets
+ * focus, closes any open doc and selects the chat.
+ */
+export function focusChat(view: Extract<PaneView, { kind: 'workspace' }>, chatId: string): Extract<PaneView, { kind: 'workspace' }> {
+  const g = groupOf(view.inner, chatId) ?? ((findNode(view.inner, view.focusGroup) as Group | null) ?? leavesOf(view.inner)[0])
+  return { ...view, inner: mapNode(view.inner, g.id, (n) => ({ ...showDoc(n as Group, null), active: chatId })), focusGroup: g.id }
 }
 
 /** Moves a chat or terminal tab into another group of the same workspace, or splits it out beside one. */

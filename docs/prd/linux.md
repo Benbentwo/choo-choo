@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Shipped: builds and releases; Linux title bar and Ctrl shortcuts still to do |
+| Status | Shipped |
 | Decision | [0025](../decisions/0025-linux-appimage-deb-unsigned.md) |
 
 ## Problem
@@ -27,14 +27,15 @@ Choo Choo ships only for macOS. Linux is the smallest step to a second platform:
 - Preload exposes `window.api.platform`. Import from Conductor (Home and Settings › General) shows only on macOS.
 - The mono font stacks fall back to `DejaVu Sans Mono` and `Ubuntu Mono`.
 - Updates: the AppImage updates itself (`latest-linux.yml`, `beta-linux.yml`); a deb or unpacked build shows the release-page link (`updateMethod()` in `src/main/updater.ts`).
-- The sidebar header drops the 84px macOS window-button gap on Linux, which keeps its native title bar.
+- The sidebar header drops the 84px macOS window-button gap on Linux.
 - Workflows: `ci.yml` packages a Linux build, checks the bundled `claude --version` and smoke-launches it under `xvfb-run`. `release.yml` and `beta.yml` build the AppImage and deb after the Mac job and upload them to the same draft; a final `publish` job publishes only once both platforms are in. `preview.yml` keeps an unsigned `choo-choo-linux` artifact.
 
-## Future work (not done yet)
+## Done with the Windows port (PR #171)
 
 - Title bar: `titleBarStyle: 'hidden'` with `titleBarOverlay` from the theme, instead of the native frame.
-- Keyboard: a shared `mod(e)` and `keyLabel()` so Linux shows `Ctrl+…`.
-- MCP sign-in without AppleScript.
+- Keyboard: a shared `mod(e)` and `keyLabel()`, so Linux shows `Ctrl+…`.
+- MCP sign-in opens `x-terminal-emulator`; without one it says to run `claude` and type `/mcp`.
+- CI drives the packaged build end to end (`scripts/smoke/run.cjs`).
 
 ## Out of scope
 

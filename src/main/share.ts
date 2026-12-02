@@ -149,7 +149,7 @@ export function handoffContext(items: ChatItem[], sharedBy: string): string {
 
 function gitIn(cwd: string, args: string[], input: string): Promise<string> {
   return new Promise((resolve, reject) => {
-    const p = spawn('git', args, { cwd })
+    const p = spawn('git', args, { cwd, windowsHide: true })
     let out = ''
     let err = ''
     p.stdout.on('data', (d) => (out += d))

@@ -24,6 +24,7 @@ import { UpdatesSettings } from './Updates'
 import { UsageGraphs } from './UsageGraphs'
 import { ProjectIcon, ProjectIconPicker } from './ProjectIcon'
 import { isMac } from '../platform'
+import { keyLabel, mod } from '../keys'
 
 function Shell({ children, onClose, width = 'w-[560px]' }: { children: React.ReactNode; onClose: () => void; width?: string }) {
   useEffect(() => {
@@ -371,7 +372,7 @@ function SettingsModal({ onClose }: { onClose: () => void }) {
               onKeyDown={onSearchKey}
               className="w-full rounded-md border border-line bg-bg py-1 pr-9 pl-7 text-[13px] outline-none placeholder:text-faint focus:border-accent [&::-webkit-search-cancel-button]:hidden"
             />
-            <span className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 text-[11px] text-faint">⌘F</span>
+            <span className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 text-[11px] text-faint">{keyLabel('⌘F')}</span>
           </div>
           {SETTINGS_SECTIONS.map((t) => {
             const n = counts[t.id] ?? 0
@@ -443,7 +444,7 @@ function SettingsModal({ onClose }: { onClose: () => void }) {
             {settings.experimentalProjects !== false && (
               <Row
                 label="Resolve finished threads"
-                hint="When every workspace a thread started is merged, closed or archived, and you've read its last reply, the thread resolves on its own: it leaves the sidebar and the Threads panel but is kept under Resolved and in ⌘K. Threads that never started work stay until you resolve them."
+                hint={keyLabel("When every workspace a thread started is merged, closed or archived, and you've read its last reply, the thread resolves on its own: it leaves the sidebar and the Threads panel but is kept under Resolved and in ⌘K. Threads that never started work stay until you resolve them.")}
               >
                 <input type="checkbox" checked={settings.autoResolveThreads !== false} onChange={(e) => void save({ autoResolveThreads: e.target.checked })} />
               </Row>
@@ -563,7 +564,7 @@ function SettingsModal({ onClose }: { onClose: () => void }) {
             <Row label="GitHub link previews" hint="GitHub links in chat show as short pills like repo#12 with a state dot. Hover any GitHub link for a card with its title, state, checks and reviews. Uses your gh sign-in.">
               <input type="checkbox" checked={settings.githubLinkPreviews !== false} onChange={(e) => void save({ githubLinkPreviews: e.target.checked })} />
             </Row>
-            <Row label="Comment bubble" hint="Show the 💬 Comment button at the bottom right. Click it, or press ⌘⇧K, then click anything in the app to ask for a change: it opens a workspace on choo-choo or a GitHub issue.">
+            <Row label="Comment bubble" hint={keyLabel('Show the 💬 Comment button at the bottom right. Click it, or press ⌘⇧K, then click anything in the app to ask for a change: it opens a workspace on choo-choo or a GitHub issue.')}>
               <input type="checkbox" checked={settings.commentBubble !== false} onChange={(e) => void save({ commentBubble: e.target.checked })} />
             </Row>
             <Row label="Workspaces folder" hint="Where new workspaces are created. Empty uses ~/choo-choo/workspaces.">
@@ -965,7 +966,7 @@ function CreateModal({ onClose }: { onClose: () => void }) {
       <div
         className="p-5"
         onKeyDown={(e) => {
-          if (e.key === 'Enter' && (e.metaKey || e.target === e.currentTarget.querySelector('input'))) {
+          if (e.key === 'Enter' && (mod(e) || e.target === e.currentTarget.querySelector('input'))) {
             e.preventDefault()
             void clone()
           }
@@ -1029,7 +1030,7 @@ function CreateModal({ onClose }: { onClose: () => void }) {
             <IconFolder width={13} height={13} /> Open a local folder instead
           </button>
           <button disabled={!target || busy} onClick={() => void clone()} className="flex items-center gap-2 rounded-md bg-fg px-4 py-2 font-medium text-bg disabled:opacity-40">
-            {busy ? `Cloning ${target}…` : 'Clone repo'} <span className="text-[11px] opacity-60">⌘↵</span>
+            {busy ? `Cloning ${target}…` : 'Clone repo'} <span className="text-[11px] opacity-60">{keyLabel('⌘↵')}</span>
           </button>
         </div>
       </div>

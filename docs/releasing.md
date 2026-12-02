@@ -18,7 +18,18 @@ Unsigned test copies of every push to `main` are also on the [Preview build](../
 
 Linux builds are unsigned x64 `ChooChoo-<version>-x86_64.AppImage` and `choo-choo_<version>_amd64.deb` files, plus `latest-linux.yml`. Build locally with `npm run dist:linux`. The Release and Beta workflows build them on Ubuntu after the Mac job, upload them to the same draft, and publish only when both platforms are in; a Linux failure leaves a stable release as a draft and deletes a beta draft. Homebrew stays Mac only. See [the Linux PRD](prd/linux.md).
 
-## Homebrew cask
+## Windows
+
+Windows builds are an unsigned x64 `ChooChoo-Setup-<version>-x64.exe` (NSIS, per-user, one click), its `.blockmap`, and `latest.yml` (`beta.yml` on betas). Build locally on Windows with `npm run dist:win`. The Release and Beta workflows build it on `windows-latest` after the Mac job and upload it to the same draft; `publish` waits for all three platforms, and a Windows failure leaves a stable release as a draft and deletes a beta draft. The Preview build keeps a `choo-choo-windows` artifact. See [the Windows PRD](prd/windows.md) and [decision 0026](decisions/0026-windows-nsis-unsigned.md).
+
+Unsigned installers make SmartScreen warn (More info › Run anyway). To sign with Azure Artifact Signing:
+
+1. In Azure, create an Artifact Signing account, finish the identity check, and add a certificate profile.
+2. Register an app in Microsoft Entra ID, give it the "Artifact Signing Certificate Profile Signer" role on the account, and create a client secret.
+3. Add the repo secrets `AZURE_TENANT_ID`, `AZURE_CLIENT_ID` and `AZURE_CLIENT_SECRET`.
+4. Add `win.azureSignOptions` to `electron-builder.yml` (`publisherName`, `endpoint`, `codeSigningAccountName`, `certificateProfileName`), pass the three secrets as environment variables to the `windows` jobs in `release.yml` and `beta.yml`, and check a build with Release > **Test build only**.
+
+
 
 The cask lives in [Benbentwo/homebrew-tap](https://github.com/Benbentwo/homebrew-tap). Each stable release updates it through the [Homebrew cask workflow](../.github/workflows/homebrew.yml), which writes the cask with `scripts/homebrew-cask.sh`. Run that workflow by hand to point the cask at an existing release. Betas never go in the cask; beta testers install the stable cask and switch channel in Settings.
 

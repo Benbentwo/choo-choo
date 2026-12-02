@@ -1,5 +1,5 @@
-import { execFile, spawn } from 'node:child_process'
-import { promisify } from 'node:util'
+import { spawn } from 'node:child_process'
+import { exec } from './exec'
 import type { CheckRun, GithubRepo, PrComment, PrInfo, SourceOption } from '@shared/types'
 import { parsePrReviewInfo, PR_FEEDBACK_QUERY } from '@shared/prComments'
 import { comparePath } from '@shared/prStatus'
@@ -7,7 +7,6 @@ import { patchLines, reviewPayload, type PrDiffLines, type PrReviewInfo, type Re
 import { parsePrInbox, prInboxQuery, type InboxPr, type PrRole } from '@shared/prInbox'
 import type { RepoItem } from '@shared/automations'
 
-const exec = promisify(execFile)
 
 /** The pull request of a branch, or the one with that number: `gh pr view` takes either. */
 export async function prForBranch(cwd: string, branch: string): Promise<PrInfo | null> {
@@ -83,7 +82,7 @@ export async function prDiffLines(cwd: string, number: number): Promise<PrDiffLi
 /** Runs gh with `input` on stdin and returns stdout. */
 function ghWithInput(cwd: string, args: string[], input: string): Promise<string> {
   return new Promise((resolve, reject) => {
-    const p = spawn('gh', args, { cwd })
+    const p = spawn('gh', args, { cwd, windowsHide: true })
     let out = ''
     let err = ''
     p.stdout.on('data', (d) => (out += d))

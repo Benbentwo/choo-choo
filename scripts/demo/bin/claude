@@ -31,6 +31,11 @@ const modelArg = (args.find((a) => a.startsWith('--model=')) ?? '').slice(8) || 
 const model = { opus: 'claude-opus-5-5', sonnet: 'claude-sonnet-5-5', haiku: 'claude-haiku-5-5', fable: 'claude-fable-5-2' }[modelArg] || modelArg
 const out = (m) => process.stdout.write(JSON.stringify(m) + '\n')
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms / speed))
+// `$CLAUDE_CONFIG_DIR` and `$HOME` in a step's input and file paths, for files outside the worktree (plan files).
+const expand = (v) =>
+  typeof v === 'string'
+    ? v.replace(/\$(CLAUDE_CONFIG_DIR|HOME)\b/g, (_, k) => process.env[k] ?? '')
+    : Array.isArray(v) ? v.map(expand) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, expand(x)])) : v
 
 // Real shell commands a step started (`"bash"`), killed on interrupt the way Claude Code kills a running tool.
 const children = new Set()
@@ -117,17 +122,20 @@ async function playTurn(prompt) {
       if (step.tool) {
         const id = `toolu_${randomUUID().replace(/-/g, '').slice(0, 20)}`
         const name = step.mcp ? `mcp__${step.mcp}__${step.tool}` : step.tool
-        out({ type: 'assistant', session_id: sessionId, parent_tool_use_id: null, uuid: randomUUID(), message: { id: randomUUID(), role: 'assistant', model, content: [{ type: 'tool_use', id, name, input: step.input ?? {} }] } })
+        out({ type: 'assistant', session_id: sessionId, parent_tool_use_id: null, uuid: randomUUID(), message: { id: randomUUID(), role: 'assistant', model, content: [{ type: 'tool_use', id, name, input: expand(step.input ?? {}) }] } })
         if (step.bash) {
           // Really run it, so stopping has a real process to end.
-          const child = spawn('sh', ['-c', step.bash], { stdio: 'ignore' })
+          // Windows has no `sh` to count on: a node process that just stays alive stands in for the command.
+          const child = process.platform === 'win32' ? spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' }) : spawn('sh', ['-c', step.bash], { stdio: 'ignore' })
+          // The smoke test (scripts/smoke) reads these to check that a force stop ended the whole tree.
+          if (process.env.CHOO_DEMO_PIDFILE) require('node:fs').appendFileSync(process.env.CHOO_DEMO_PIDFILE, `${process.pid} ${child.pid}\n`)
           children.add(child)
           await new Promise((r) => child.on('exit', r))
           children.delete(child)
         } else await sleep(step.wait ?? 600)
         if (interrupted) break
         if (step.writeFile) {
-          const f = resolve(process.cwd(), step.writeFile.path)
+          const f = resolve(process.cwd(), expand(step.writeFile.path))
           mkdirSync(dirname(f), { recursive: true })
           // copyFrom: a binary file (an image) from scripts/demo/assets.
           writeFileSync(f, step.writeFile.copyFrom ? readFileSync(resolve(__dirname, '..', 'assets', step.writeFile.copyFrom)) : step.writeFile.content)

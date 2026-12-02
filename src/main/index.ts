@@ -19,6 +19,8 @@ import * as store from './store'
 import * as git from './git'
 import * as agent from './agent'
 import * as pty from './pty'
+import { agentShellEnv, missingWindowsTools, scriptEnv, scriptShell } from './shell'
+import { expandHome, isInside } from './paths'
 import { namesInUse, pickCityName } from './names'
 import { readScripts } from './scripts'
 import { listCommands } from './commands'
@@ -36,7 +38,7 @@ import { buildDashboard, usageCsv, usageHistorySettings, windowDetail } from '@s
 import { listOutputStyles } from './claudeOptions'
 import * as mcp from './mcp'
 import * as plugins from './plugins'
-import { resolveTheme } from '@shared/themes'
+import { resolveTheme, titleBarOverlay } from '@shared/themes'
 import { autoSync, registerShareIpc } from './shareIpc'
 import * as orchestrator from './orchestrator'
 import * as automations from './automations'
@@ -115,7 +117,7 @@ function scriptsFor(ws: Workspace) {
 
 const workspacesRoot = () => {
   const r = store.get().settings.workspacesRoot?.trim()
-  return r ? resolve(r.replace(/^~(?=$|\/)/, homedir())) : WORKSPACES_ROOT
+  return r ? resolve(expandHome(r, homedir())) : WORKSPACES_ROOT
 }
 
 function runScript(ws: Workspace, kind: 'setup' | 'run'): boolean {
@@ -588,7 +590,7 @@ async function wsForPr(id: string) {
 /** Clones a git URL or GitHub owner/repo into the repos folder (or `dir`) and adds it to Choo Choo. */
 async function cloneAndAdd(url: string, dir?: string): Promise<Repo> {
   url = url.trim()
-  const root = dir?.trim() ? resolve(dir.trim().replace(/^~(?=$|\/)/, homedir())) : REPOS_ROOT
+  const root = dir?.trim() ? resolve(expandHome(dir.trim(), homedir())) : REPOS_ROOT
   // owner/repo shorthand (or a github.com URL) clones through gh, so private repos use the gh login.
   const gh_ = url.match(/^(?:https:\/\/github\.com\/)?([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/)?.[1]
   if (!gh_ && !/^(https:\/\/|git@|ssh:\/\/)/.test(url)) throw new Error('Enter owner/repo, or an https or ssh git URL')
@@ -1100,8 +1102,9 @@ async function archiveWorkspace(id: string) {
   const archiveCmd = scriptsFor(ws).archive
   if (archiveCmd) {
     const { execFile } = await import('node:child_process')
+    const sh = scriptShell(archiveCmd)
     await new Promise<void>((resolve) =>
-      execFile(process.env.SHELL || '/bin/zsh', ['-lc', archiveCmd], { cwd: ws.path, env: { ...process.env, ...workspaceEnv(ws) }, timeout: 120_000 }, () => resolve())
+      execFile(sh.file, sh.args, { cwd: ws.path, env: { ...process.env, ...scriptEnv(), ...workspaceEnv(ws) }, timeout: 120_000, windowsHide: true }, () => resolve())
     )
   }
   if (repo) await archive.stashWorktree(ws)
@@ -1163,7 +1166,8 @@ async function removeProject(id: string, opts: { deleteFiles: boolean }) {
 function agentEnv(ws: Workspace, chat?: Chat): Record<string, string> {
   const s = store.get()
   const settings = s.settings
-  const env = { ...workspaceEnv(ws), ...telemetryEnv(settings.telemetry, telemetryTags(ws, chat, s)) }
+  // agentShellEnv: on Windows, where Claude Code finds Git Bash when it isn't on PATH. Empty elsewhere.
+  const env = { ...agentShellEnv(), ...workspaceEnv(ws), ...telemetryEnv(settings.telemetry, telemetryTags(ws, chat, s)) }
   const key = settings.anthropicApiKey.trim()
   if (key) env.ANTHROPIC_API_KEY = key
   return env
@@ -1633,6 +1637,15 @@ function registerIpc() {
     if (key) env.ANTHROPIC_API_KEY = key
     return agent.reviewPlan(chat, ws, planItemId, env, emitChat)
   })
+  h('plan:read', (chatId: string) => {
+    const chat = findChat(chatId)
+    return agent.readPlan(store.chatItems(chat.id), chat.planEditedAt)
+  })
+  h('plan:write', (chatId: string, text: string) => {
+    const chat = findChat(chatId)
+    if (chat.status === 'running') throw new Error('Claude is working on the plan. Edit it once it stops.')
+    agent.writePlan(chat, text)
+  })
   h('chat:checkIn', (chatId: string, question?: string) => {
     const chat = findChat(chatId)
     const ws = findWs(chat.workspaceId)
@@ -1689,16 +1702,14 @@ function registerIpc() {
   h('plugins:setEnabled', (repoId: string, id: string, enabled: boolean, scope: string) => plugins.setEnabled(pr(repoId).cwd, pr(repoId).env, String(id), !!enabled, String(scope)))
   h('plugins:details', (repoId: string, id: string) => plugins.details(pr(repoId).cwd, pr(repoId).env, String(id)))
   h('plugins:localSkills', (repoId: string) => plugins.localSkills(pr(repoId).cwd))
+  // Windows: Git (with Git Bash) and the GitHub CLI that agents and scripts need, if missing.
+  h('system:missingTools', () => missingWindowsTools())
   h('shell:reveal', (p: string) => {
     // Only Claude Code's own folder, a repo or a workspace, so a renderer can't point Finder anywhere.
     if (typeof p !== 'string' || !isAbsolute(p) || !existsSync(p)) return
     const st = store.get()
     const roots = [join(homedir(), '.claude'), ...st.repos.map((r) => r.path), ...st.workspaces.map((w) => w.path)]
-    const inside = (root: string) => {
-      const rel = relative(root, resolve(p))
-      return !rel.startsWith('..') && !isAbsolute(rel)
-    }
-    if (roots.some(inside)) shell.showItemInFolder(p)
+    if (roots.some((root) => isInside(root, p))) shell.showItemInFolder(p)
   })
   h('chat:phone', (id: string) => {
     const chat = findChat(id)
@@ -1908,6 +1919,17 @@ function buildMenu() {
 function applyNativeTheme(settings: Settings) {
   nativeTheme.themeSource = settings.theme === 'system' ? 'system' : resolveTheme(settings.theme, true).dark ? 'dark' : 'light'
   win?.setBackgroundColor(windowBackground(settings))
+  updateTitleBarOverlay(settings)
+}
+
+/** Off macOS the window buttons are drawn by Electron over the title bar, in the theme's colors. */
+function updateTitleBarOverlay(settings: Settings) {
+  if (!win || win.isDestroyed() || process.platform === 'darwin') return
+  try {
+    win.setTitleBarOverlay(titleBarOverlay(resolveTheme(settings.theme, nativeTheme.shouldUseDarkColors)))
+  } catch {
+    // Window without an overlay.
+  }
 }
 
 function windowBackground(settings: Settings) {
@@ -1941,8 +1963,12 @@ function createWindow() {
     minHeight: 600,
     show: false,
     backgroundColor: windowBackground(store.get().settings),
-    titleBarStyle: 'hiddenInset',
-    trafficLightPosition: { x: 14, y: 14 },
+    ...(process.platform === 'darwin'
+      ? { titleBarStyle: 'hiddenInset' as const, trafficLightPosition: { x: 14, y: 14 } }
+      : {
+          titleBarStyle: 'hidden' as const,
+          titleBarOverlay: titleBarOverlay(resolveTheme(store.get().settings.theme, nativeTheme.shouldUseDarkColors))
+        }),
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       sandbox: false,
@@ -1950,6 +1976,9 @@ function createWindow() {
     }
   })
   win.once('ready-to-show', () => win?.show())
+  // "System" follows the OS light/dark switch, so the window buttons follow it too. Off macOS the app
+  // quits with its window, so this registers once.
+  if (process.platform !== 'darwin') nativeTheme.on('updated', () => updateTitleBarOverlay(store.get().settings))
   // window-all-closed never fires while add-ons' unseen background window is open, so quit from here.
   win.on('closed', () => {
     if (process.platform !== 'darwin') app.quit()
@@ -2001,9 +2030,9 @@ app.on('open-url', (e, url) => {
   e.preventDefault()
   openLink(url)
 })
-// Linux delivers links on the command line: the first launch gets it in argv, and a second launch
-// hands its argv to the running app and quits. Packaged builds only, so dev runs are unchanged.
-if (process.platform === 'linux' && app.isPackaged) {
+// Linux and Windows deliver links on the command line: the first launch gets it in argv, and a second
+// launch hands its argv to the running app and quits. Packaged builds only, so dev runs are unchanged.
+if ((process.platform === 'linux' || process.platform === 'win32') && app.isPackaged) {
   const linkIn = (argv: string[]) => argv.find((a) => a.startsWith('choo-choo://'))
   if (!app.requestSingleInstanceLock()) app.exit(0)
   app.on('second-instance', (_e, argv) => {
@@ -2026,6 +2055,8 @@ addonHost.registerScheme()
 
 // Name the app explicitly so the menu bar and About panel say Choo Choo, not Electron, in dev too.
 app.setName('Choo Choo')
+// Windows shows notifications only for an app with a user model id (the appId in electron-builder.yml).
+if (process.platform === 'win32') app.setAppUserModelId('dev.benbentwo.choochoo')
 app.setAboutPanelOptions({ applicationName: 'Choo Choo', applicationVersion: app.getVersion() })
 
 app.whenReady().then(async () => {

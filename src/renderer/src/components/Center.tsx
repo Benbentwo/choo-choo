@@ -1,4 +1,7 @@
+import { lightsGap } from '../platform'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { TitleBarSpacer } from './TitleBarSpacer'
+import { keyLabel } from '../keys'
 import { createPortal } from 'react-dom'
 import type { Workspace } from '@shared/types'
 import { ProjectIcon } from './ProjectIcon'
@@ -32,6 +35,7 @@ import { Menu } from './Menu'
 import { ChatView } from './ChatView'
 import { Composer } from './Composer'
 import { DiffView } from './DiffView'
+import { PlanView } from './PlanView'
 import { FileView } from './FileView'
 import { ReflectView, SessionFeedback } from './Reflect'
 import { PhonePanel } from './PhonePanel'
@@ -188,10 +192,11 @@ function ClassicHeader({ ws, menu, threads }: { ws: Workspace; menu: (close: () 
   const { project, sub } = useTitles(ws)
   return (
     <header className="drag flex h-11 shrink-0 items-center gap-2 border-b border-line px-3">
+      <TitleBarSpacer />
       {/* Everything left of the pane toggles gives way first, so the toggles never slide under the right panel. */}
       <div className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden whitespace-nowrap">
         {!s.sidebarOpen && (
-          <button title="Show sidebar" className="no-drag ml-[72px] shrink-0 rounded p-1 text-muted hover:bg-hover" onClick={() => s.set({ sidebarOpen: true })}>
+          <button title="Show sidebar" className={`no-drag ${lightsGap()} shrink-0 rounded p-1 text-muted hover:bg-hover`} onClick={() => s.set({ sidebarOpen: true })}>
             <IconSidebar width={16} height={16} />
           </button>
         )}
@@ -251,7 +256,7 @@ function WorkspacePaneHeader({ ws, leaf, focused, menu, threads }: { ws: Workspa
         </span>
       )}
       <DotsMenu menu={menu} align="right" />
-      <button className="shrink-0 rounded p-1 text-faint hover:bg-hover hover:text-fg" title="Close pane (⌘⌥W). The workspace keeps running." onClick={() => closePane(leaf.id)}>
+      <button className="shrink-0 rounded p-1 text-faint hover:bg-hover hover:text-fg" title={keyLabel('Close pane (⌘⌥W). The workspace keeps running.')} onClick={() => closePane(leaf.id)}>
         <IconX />
       </button>
     </header>
@@ -470,17 +475,21 @@ function GroupView({ ws, leaf, group, focused, accent }: { ws: Workspace; leaf: 
             </button>
           </div>
         )}
+        {/* Accent rule between the chat and terminal tabs and the open file/diff tabs. */}
+        {L.docTabs(group).length > 0 && (chats.length > 0 || group.terms.length > 0 || showReflectTab) && (
+          <div data-tab-separator aria-hidden className="mx-1 h-4 w-px shrink-0 self-center bg-accent" />
+        )}
         {L.docTabs(group).map((d) => {
           const on = !!doc && L.sameDoc(doc, d)
           return (
             <div
               key={`${d.kind}:${d.path}`}
-              title={d.path}
+              title={d.kind === 'plan' ? 'Plan' : d.path}
               data-doc-tab={d.path}
               draggable
               onDragStart={(e) => {
                 e.dataTransfer.effectAllowed = 'move'
-                e.dataTransfer.setData('text/plain', d.path)
+                if (d.kind !== 'plan') e.dataTransfer.setData('text/plain', d.path)
                 s.set({ drag: { kind: 'doc', leafId: leaf.id, groupId: group.id, doc: d } satisfies DragItem })
               }}
               onDragEnd={endDrag}
@@ -491,8 +500,14 @@ function GroupView({ ws, leaf, group, focused, accent }: { ws: Workspace; leaf: 
               className={`group flex h-10 max-w-[260px] shrink-0 items-center gap-2 border-b-2 px-3 ${on ? `${underline} text-fg` : 'border-transparent text-muted hover:text-fg'}`}
             >
               <button className="flex min-w-0 items-center gap-2" onClick={() => setGroupDoc(leaf.id, group.id, d)}>
-                <span className="truncate font-mono text-[12px]">{d.path.split('/').pop()}</span>
-                <span className="text-[11px] text-faint">{d.kind === 'file' ? 'file' : 'diff'}</span>
+                {d.kind === 'plan' ? (
+                  <span className="truncate text-[12px]">Plan</span>
+                ) : (
+                  <>
+                    <span className="truncate font-mono text-[12px]">{d.path.split('/').pop()}</span>
+                    <span className="text-[11px] text-faint">{d.kind === 'file' ? 'file' : 'diff'}</span>
+                  </>
+                )}
               </button>
               {on && (chats.length > 0 || group.terms.length > 0) && (
                 <button title="Open beside the chat" className="text-faint hover:text-fg" onClick={() => splitDocOut(leaf.id, group.id, 'right')}>
@@ -512,7 +527,7 @@ function GroupView({ ws, leaf, group, focused, accent }: { ws: Workspace; leaf: 
               focusGroup(leaf.id, group.id)
               void newChatTab(ws.id)
             }}
-            title={project ? 'New thread' : 'New chat (⌘T)'}
+            title={project ? 'New thread' : keyLabel('New chat (⌘T)')}
           >
             <IconPlus />
           </button>
@@ -525,6 +540,8 @@ function GroupView({ ws, leaf, group, focused, accent }: { ws: Workspace; leaf: 
         <DiffView ws={ws} file={doc.path} line={doc.line} />
       ) : doc?.kind === 'file' ? (
         <FileView ws={ws} file={doc.path} line={doc.line} />
+      ) : doc?.kind === 'plan' ? (
+        <PlanView chatId={doc.path} />
       ) : doc?.kind === 'reflect' && reflect ? (
         <ReflectView ws={ws} feedback={reflect.feedback} archiveAfter={reflect.archiveAfter} />
       ) : activeTerm ? (
@@ -594,8 +611,8 @@ function DocTabMenu({ leafId, group, groups, doc, at, onClose }: { leafId: strin
               { label: 'Split down', icon: <IconSplitDown />, onClick: () => moveDocTab(leafId, group.id, doc, group.id, 'bottom') }
             ]),
         ...(elsewhere.length === 1 ? [{ label: 'Move to the other pane', onClick: () => moveDocTab(leafId, group.id, doc, elsewhere[0].id) }] : []),
-        { kind: 'sep' },
-        { label: 'Copy path', onClick: () => void navigator.clipboard.writeText(doc.path) }
+        // A plan tab's path is the chat id, not a file path.
+        ...(doc.kind === 'plan' ? [] : [{ kind: 'sep' as const }, { label: 'Copy path', onClick: () => void navigator.clipboard.writeText(doc.path) }])
       ]}
     />
   )
@@ -622,7 +639,7 @@ export function MenuItem(p: { label: string; title?: string; danger?: boolean; h
     <button onClick={p.onClick} title={p.title} className={`flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-hover ${p.danger ? 'text-del' : ''}`}>
       {p.icon && <span className="text-muted">{p.icon}</span>}
       <span className="flex-1">{p.label}</span>
-      {p.hint && <span className="text-[11px] text-faint">{p.hint}</span>}
+      {p.hint && <span className="text-[11px] text-faint">{keyLabel(p.hint)}</span>}
     </button>
   )
 }

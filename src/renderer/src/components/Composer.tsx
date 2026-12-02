@@ -4,6 +4,7 @@ import { inOpenFence } from '../markdown'
 import type { Chat, Effort, ExtraAgentId, ModelId, OutputStyleInfo, Permission, SlashCommandInfo, Workspace } from '@shared/types'
 import { useStore, reportError, modelLabel, setCodeComments, codeCommentsMessage, destOf, reviewTarget, openDoc } from '../store'
 import { IconDown, IconFile, IconImage, IconPlus, IconStop, IconUp, IconX } from '../icons'
+import { keyLabel } from '../keys'
 import { applyCompletion, findTrigger, rank, type Trigger } from '../autocomplete'
 import { FORCE_STOP_AFTER_MS } from '@shared/stop'
 import { CUSTOM_OUTPUT_STYLE, DEFAULT_OUTPUT_STYLE, outputStyleLabel } from '@shared/outputStyle'
@@ -465,7 +466,7 @@ export function Composer({ chat, ws }: { chat: Chat; ws: Workspace }) {
           }}
           placeholder={limited && chat.model !== 'codex' ? "You're out of usage for this window. A message goes to Up next and is sent when it resets." : mode === 'review' ? "Ask about this PR, or click a line in a diff to comment" : running ? 'Steer Claude, or /btw to ask what it’s doing without interrupting' : 'Ask to make changes, @mention files, run /commands'}
         />
-        {inCode && <div className="px-4 pt-1 text-[11px] text-faint">Code block · Enter adds a line · close it with ``` or press ⌘Enter to send</div>}
+        {inCode && <div className="px-4 pt-1 text-[11px] text-faint">{keyLabel('Code block · Enter adds a line · close it with ``` or press ⌘Enter to send')}</div>}
         <div className="flex items-center gap-2 px-3 pb-2.5">
           <div className="relative">
             <button className="flex items-center gap-1.5 rounded px-1.5 py-1 hover:bg-hover" onClick={() => setPicker(!picker)}>
@@ -546,11 +547,21 @@ export function Composer({ chat, ws }: { chat: Chat; ws: Workspace }) {
           </div>
           <button
             className={`rounded px-1.5 py-1 ${chat.planMode ? 'bg-amber-500/15 text-amber-400' : 'text-faint hover:bg-hover hover:text-fg'}`}
-            title="Plan mode: the agent proposes a plan before editing (⇧Tab)"
+            title={keyLabel('Plan mode: the agent proposes a plan before editing (⇧Tab)')}
             onClick={() => void update({ planMode: !chat.planMode })}
           >
             Plan
           </button>
+          {claude && chat.planMode && (
+            <button
+              className="rounded px-1.5 py-1 text-faint hover:bg-hover hover:text-fg"
+              title="Open the plan as a document beside the chat. It updates as Claude writes it, and you can edit it."
+              data-testid="open-plan-doc"
+              onClick={() => openDoc(ws.id, { kind: 'plan', path: chat.id })}
+            >
+              Plan doc
+            </button>
+          )}
           {claude && (
             <button
               className={`rounded px-1.5 py-1 ${chat.goal || goalOpen ? 'bg-emerald-500/15 text-emerald-400' : 'text-faint hover:bg-hover hover:text-fg'}`}

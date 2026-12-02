@@ -3,10 +3,9 @@
 // - packaged: opens a workspace on choo-choo itself (cloned, or forked when the person can't push),
 //   or opens a prefilled GitHub issue. Issues are public, so that path never captures, copies or attaches a screenshot.
 import { app, ipcMain, shell, type BrowserWindow } from 'electron'
-import { execFile } from 'node:child_process'
+import { exec } from './exec'
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { promisify } from 'node:util'
 import type { Chat, Repo, Workspace } from '@shared/types'
 import {
   UPSTREAM_REPO,
@@ -23,7 +22,6 @@ import {
   type CommentSubmit
 } from '@shared/uiComment'
 
-const exec = promisify(execFile)
 
 declare const __BUILD_COMMIT__: string
 

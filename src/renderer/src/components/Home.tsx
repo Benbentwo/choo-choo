@@ -1,9 +1,62 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { TitleBarSpacer } from './TitleBarSpacer'
 import { useStore, addRepository, openOrchestrator } from '../store'
 import { IconAddon, IconEye, IconFolder, IconFolderPlus, IconGear, IconGlobe, IconOrchestrator, IconSidebar, IconTool } from '../icons'
 import { BrandMark } from './BrandMark'
 import { ContinueCard } from './ContinueWork'
-import { isMac } from '../platform'
+import { isMac, lightsGap } from '../platform'
+
+const TOOLS: Record<string, { name: string; install: string }> = {
+  git: { name: 'Git for Windows (git and Git Bash)', install: 'winget install Git.Git' },
+  gh: { name: 'GitHub CLI (gh)', install: 'winget install GitHub.cli' }
+}
+
+/** Windows only: names the tools agents and scripts need that aren't installed. Dismissible. */
+function MissingToolsCard() {
+  const [missing, setMissing] = useState<string[]>([])
+  const [hidden, setHidden] = useState(() => {
+    try {
+      return localStorage.getItem('home-missing-tools-hidden') === '1'
+    } catch {
+      return false
+    }
+  })
+  useEffect(() => {
+    if (hidden || isMac() || !window.api.missingTools) return
+    void window.api
+      .missingTools()
+      .then(setMissing)
+      .catch(() => setMissing([]))
+  }, [hidden])
+  const tools = missing.map((m) => TOOLS[m]).filter(Boolean)
+  if (hidden || !tools.length) return null
+  return (
+    <div className="mb-6 rounded-lg border border-line bg-panel px-4 py-3 text-[13px]">
+      <div className="mb-1 flex items-center">
+        <span className="flex-1 font-medium">Missing: {tools.map((t) => t.name).join(' and ')}</span>
+        <button
+          className="rounded-md border border-line px-2 py-0.5 text-[12px] text-muted hover:bg-hover hover:text-fg"
+          onClick={() => {
+            setHidden(true)
+            try {
+              localStorage.setItem('home-missing-tools-hidden', '1')
+            } catch {
+              /* storage unavailable */
+            }
+          }}
+        >
+          Dismiss
+        </button>
+      </div>
+      <p className="mb-2 text-muted">Claude Code needs Git Bash on Windows, and pull requests need the GitHub CLI. Install them in a terminal, then restart Choo Choo:</p>
+      {tools.map((t) => (
+        <code key={t.install} className="selectable block font-mono text-[12px] text-fg">
+          {t.install}
+        </code>
+      ))}
+    </div>
+  )
+}
 
 export function Home() {
   const s = useStore()
@@ -42,8 +95,9 @@ export function Home() {
   return (
     <div className="flex flex-1 flex-col">
       <div className="drag flex h-11 items-center px-3">
+        <TitleBarSpacer />
         {!s.sidebarOpen && (
-          <button title="Show sidebar" className="no-drag ml-[72px] rounded p-1 text-muted hover:bg-hover" onClick={() => s.set({ sidebarOpen: true })}>
+          <button title="Show sidebar" className={`no-drag ${lightsGap()} rounded p-1 text-muted hover:bg-hover`} onClick={() => s.set({ sidebarOpen: true })}>
             <IconSidebar width={16} height={16} />
           </button>
         )}
@@ -55,6 +109,7 @@ export function Home() {
         </h1>
         <p className="mb-8 text-muted">Run Claude Code agents in parallel, each in its own git worktree.</p>
         <ContinueCard />
+        <MissingToolsCard />
         <div className="grid grid-cols-3 gap-3">
           {actions.map((a) => (
             <button key={a.label} onClick={a.run} className="flex flex-col items-start gap-3 rounded-lg border border-line px-4 py-3 text-left whitespace-nowrap hover:bg-hover">

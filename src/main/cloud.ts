@@ -6,7 +6,8 @@ import * as pty from './pty'
 import * as agent from './agent'
 import * as git from './git'
 import { shareableItems } from './share'
-import { claudeCommand, connectFailure, findSessionUrl, itemsFromTranscript, loadSdk, qrFor, shellQuote } from './remote'
+import { claudeCommand, claudeLine, connectFailure, findSessionUrl, itemsFromTranscript, loadSdk, qrFor, shellQuote } from './remote'
+import { spawnPlan } from './shell'
 
 /**
  * "Run in cloud" and "Bring back": moves a workspace's work to a Claude Code cloud session and pulls
@@ -137,7 +138,7 @@ export async function runInCloud(chat: Chat, ws: Workspace, task: string, env: R
         note(chat, emit, connectFailure(seen).replace('Remote Control stopped before it connected', 'The cloud session didn\'t start'), 'error')
         changed(chat, emit)
       },
-      [claudeCommand(), '--cloud', prompt].map(shellQuote).join(' '),
+      claudeLine([claudeCommand(), '--cloud', prompt]),
       `\x1b[2m$ claude --cloud ${shellQuote(firstLine + (task.length > 60 ? '…' : ''))}\x1b[0m\r\n`
     )
   }
@@ -146,7 +147,9 @@ export async function runInCloud(chat: Chat, ws: Workspace, task: string, env: R
 
 function run(cmd: string, args: string[], cwd: string, env: Record<string, string>): Promise<string> {
   return new Promise((resolve, reject) => {
-    execFile(cmd, args, { cwd, env: { ...process.env, ...env, ANTHROPIC_API_KEY: '' }, maxBuffer: 1 << 20, timeout: 60_000 }, (err, stdout, stderr) => {
+    // On Windows an npm-installed claude is a .cmd shim, which only runs through cmd.exe.
+    const plan = spawnPlan(cmd, args)
+    execFile(plan.file, plan.args, { cwd, env: { ...process.env, ...env, ANTHROPIC_API_KEY: '' }, maxBuffer: 1 << 20, timeout: 60_000, shell: plan.shell, windowsHide: true }, (err, stdout, stderr) => {
       if (err && !stdout) reject(new Error(stderr.trim() || err.message))
       else resolve(stdout)
     })
@@ -249,7 +252,7 @@ export async function teleportBack(chat: Chat, ws: Workspace, env: Record<string
         changed(chat, emit)
       })
     },
-    [claudeCommand(), '--teleport', remote.sessionId].map(shellQuote).join(' '),
+    claudeLine([claudeCommand(), '--teleport', remote.sessionId]),
     `\x1b[2m$ claude --teleport ${remote.sessionId}\x1b[0m\r\n`
   )
 

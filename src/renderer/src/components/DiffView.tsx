@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { PrComment, Workspace } from '@shared/types'
 import { useStore, setCodeComments, destOf, reportError, type CodeComment } from '../store'
 import { IconBot, IconGithub, IconX } from '../icons'
+import { keyLabel } from '../keys'
 import { useReview } from '../review'
 import { pairedSegs } from '../wordDiff'
 import { mergeRuns, useDiffHighlight } from '../syntax'
@@ -418,7 +419,7 @@ export function DiffView({ ws, file, line }: { ws: Workspace; file: string; line
           autoFocus
           rows={2}
           className="w-full resize-none rounded border border-line bg-bg px-2 py-1 outline-none placeholder:text-faint"
-          placeholder={dest === 'github' ? 'Comment for the PR author. ⌘↵ to add to your review.' : 'Comment for the agent. ⌘↵ to queue it.'}
+          placeholder={keyLabel(dest === 'github' ? 'Comment for the PR author. ⌘↵ to add to your review.' : 'Comment for the agent. ⌘↵ to queue it.')}
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => {
@@ -437,7 +438,7 @@ export function DiffView({ ws, file, line }: { ws: Workspace; file: string; line
               className={i === 0 ? `rounded-md px-2.5 py-0.5 font-medium disabled:opacity-40 ${DEST_BUTTON[d]}` : btn}
               onClick={() => addComment(d)}
             >
-              {d === 'github' ? 'Add to review' : 'Queue for agent'} <span className="opacity-60">{i === 0 ? '⌘↵' : '⌘⇧↵'}</span>
+              {d === 'github' ? 'Add to review' : 'Queue for agent'} <span className="opacity-60">{keyLabel(i === 0 ? '⌘↵' : '⌘⇧↵')}</span>
             </button>
           ))}
           <button className="text-muted hover:text-fg" onClick={clearSel}>
@@ -613,7 +614,7 @@ function Thread({ ws, c, pr, theirs }: { ws: Workspace; c: PrComment; pr: { numb
             autoFocus
             rows={2}
             className="w-full resize-none rounded border border-line bg-bg px-2 py-1 outline-none placeholder:text-faint"
-            placeholder="Reply on GitHub. ⌘↵ to post."
+            placeholder={keyLabel('Reply on GitHub. ⌘↵ to post.')}
             value={reply}
             onChange={(e) => setReply(e.target.value)}
             onKeyDown={(e) => {

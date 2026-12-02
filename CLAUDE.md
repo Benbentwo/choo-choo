@@ -24,6 +24,7 @@ More detail and the reasons are in [docs/development.md](docs/development.md#rul
 - Record README GIFs in a Linux container (cloud session), not on a Mac: `scripts/demo/record.cjs` refuses to run on macOS ([docs/demo-gifs.md](docs/demo-gifs.md)).
 - GitHub GraphQL is blocked in cloud sessions, so test the PRs page and other `gh api graphql` features with a stand-in `gh` on `PATH` (see `scripts/demo/bin/gh`).
 - Tests that need a DOM put `// @vitest-environment jsdom` at the top of the file.
+- Windows can't be tried from a Mac or a cloud session. Keep platform branches where a test can pass the platform in (`src/main/shell.ts`, `src/main/paths.ts`), and let the `windows` CI job check the rest (`test/windows.test.ts`, `scripts/smoke/run.cjs`).
 
 ## Commits and PRs
 

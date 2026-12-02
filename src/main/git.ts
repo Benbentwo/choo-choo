@@ -1,14 +1,15 @@
-import { execFile } from 'node:child_process'
-import { promisify } from 'node:util'
+import { exec } from './exec'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { DiffStats, FileChange, GrepHit } from '@shared/types'
 import type { PrHeadSync } from '@shared/prReview'
 
-const exec = promisify(execFile)
+
+// Worktrees under ~/choo-choo/workspaces can pass Windows' 260-character path limit.
+const WIN_ARGS = process.platform === 'win32' ? ['-c', 'core.longpaths=true'] : []
 
 export async function git(cwd: string, args: string[]): Promise<string> {
-  const { stdout } = await exec('git', args, { cwd, maxBuffer: 64 * 1024 * 1024 })
+  const { stdout } = await exec('git', [...WIN_ARGS, ...args], { cwd, maxBuffer: 64 * 1024 * 1024, windowsHide: true })
   return stdout
 }
 
@@ -433,7 +434,8 @@ export async function grep(cwd: string, query: string, limit = 200): Promise<Gre
   const out = await tryGit(cwd, ['grep', '-n', '-I', '-i', '-F', '--untracked', '--max-count', '20', '-e', query])
   if (!out) return []
   const hits: GrepHit[] = []
-  for (const l of out.split('\n')) {
+  // Lines of a CRLF file end in \r, which `.` doesn't match.
+  for (const l of out.split(/\r?\n/)) {
     const m = l.match(/^(.+?):(\d+):(.*)$/)
     if (!m) continue
     hits.push({ path: m[1], line: Number(m[2]), text: m[3].trim().slice(0, 200) })

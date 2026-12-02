@@ -3,7 +3,7 @@ import { closeSync, existsSync, fstatSync, mkdirSync, openSync, readdirSync, rea
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { LimitWindow, SubscriptionLimits } from '@shared/types'
-import { claudeExecutable } from './claudeBinary'
+import { claudeSdkExecutable } from './claudeBinary'
 import { recordReading } from './usageHistory'
 
 /**
@@ -25,7 +25,7 @@ export async function claudeLimits(apiKey: string): Promise<SubscriptionLimits |
   const abort = new AbortController()
   const q = query({
     prompt: idle(),
-    options: { abortController: abort, cwd: tmpdir(), pathToClaudeCodeExecutable: claudeExecutable(), persistSession: false, settingSources: [] } as never
+    options: { abortController: abort, cwd: tmpdir(), pathToClaudeCodeExecutable: claudeSdkExecutable(), persistSession: false, settingSources: [] } as never
   }) as unknown as { usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET?: (o: { skipBehaviors: boolean }) => Promise<any> }
   try {
     // Experimental in the SDK: if it's renamed or removed, the footer just stops showing Claude.

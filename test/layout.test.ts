@@ -6,6 +6,7 @@ import {
   closeDocs,
   docTarget,
   docsRightOf,
+  focusChat,
   focusGroupIn,
   moveDoc,
   openDoc,
@@ -51,6 +52,19 @@ describe('split panels layout', () => {
     expect(wsIds(l)).toEqual(['b', 'a'])
     expect(focusedLeaf(l).view).toMatchObject({ wsId: 'a' })
     expect(layoutLabel(l)).toBe('Side by side')
+  })
+
+  it('focusChat selects a chat in its own group and focuses that group (issue #178)', () => {
+    const v = workspaceView('a', ['a1', 'a2', 'a3'], 'a1')
+    const split = moveTab(v.inner, 'a3', v.focusGroup, 'right')
+    const view = { ...v, inner: split.inner, focusGroup: v.focusGroup }
+    const next = focusChat(view, 'a3')
+    expect(next.focusGroup).toBe(split.group)
+    expect(groupOf(next.inner, 'a3')!.active).toBe('a3')
+    expect(groupOf(next.inner, 'a1')!.active).toBe('a1')
+    const back = focusChat(next, 'a2')
+    expect(back.focusGroup).toBe(v.focusGroup)
+    expect(groupOf(back.inner, 'a2')!.active).toBe('a2')
   })
 
   it('shows a workspace in at most one pane', () => {

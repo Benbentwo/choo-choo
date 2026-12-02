@@ -1,11 +1,9 @@
-import { execFile } from 'node:child_process'
-import { promisify } from 'node:util'
+import { exec } from './exec'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { matchesAny, type Interdiff } from '@shared/reviewUpdates'
 
-const exec = promisify(execFile)
 
 async function run(cwd: string, args: string[], env?: NodeJS.ProcessEnv, input?: string): Promise<string> {
   const p = exec('git', args, { cwd, maxBuffer: 128 * 1024 * 1024, env: env ? { ...process.env, ...env } : process.env })

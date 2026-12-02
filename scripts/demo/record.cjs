@@ -384,6 +384,73 @@ const scenes = {
       await d.shot?.('4-restarting')
     }),
 
+  // Plan mode: the plan document opens beside the chat, fills in as Claude writes the plan file,
+  // takes an edit (saved to the file), shows the edit under Changes, and Approve tells Claude to re-read it.
+  'plan-document': () =>
+    record('plan-document', { script: 'plan-document.json', opts: { fps: 7 } }, async (d) => {
+      await d.wait(500)
+      await d.menu('toggle-terminal')
+      await startWorkspace(d, 'Add Apple Pay to checkout')
+      await d.page.getByText('Want a plan first?', { exact: false }).first().waitFor({ timeout: 40_000 })
+      await d.menu('toggle-right')
+      await d.wait(800)
+      d.startGif()
+      await d.click(d.page.getByRole('button', { name: 'Plan', exact: true }).last())
+      await d.wait(600)
+      await d.click(d.page.getByTestId('open-plan-doc'))
+      await d.wait(900)
+      // Beside the chat, so the plan card and the document show together.
+      const planTab = d.page.locator('[data-doc-tab]').last()
+      await d.moveTo(planTab)
+      await d.page.mouse.click(...Object.values(await center(planTab)), { button: 'right' })
+      await d.wait(700)
+      await d.click(d.page.getByRole('button', { name: 'Split right', exact: true }).last())
+      await d.wait(1000)
+      await d.click(d.page.getByTestId('composer-input').first())
+      await d.type('Plan Apple Pay for the cart', 28)
+      await d.page.keyboard.press('Enter')
+      await d.page.getByText('Approve and build').first().waitFor({ timeout: 40_000 })
+      await d.wait(1000)
+      await d.shot?.('1-plan-written')
+      await d.click(d.page.getByRole('button', { name: 'Edit', exact: true }).last())
+      await d.wait(700)
+      await d.page.keyboard.press('Control+End')
+      await d.type('\n- Hide the button when a gift card pays for the whole cart', 22)
+      await d.wait(600)
+      await d.shot?.('2-editing')
+      await d.page.keyboard.press('Control+s')
+      await d.wait(1000)
+      await d.click(d.page.getByRole('button', { name: 'Changes', exact: true }).last())
+      await d.wait(1500)
+      await d.shot?.('3-your-edits')
+      await d.click(d.page.getByText('Approve and build').first())
+      await d.page.getByText('Read your edits', { exact: false }).first().waitFor({ timeout: 30_000 })
+      await d.wait(1300)
+      await d.shot?.('4-approved')
+    }),
+
+  // A downloaded update's card is dismissed; the footer's Update button restarts into it later.
+  'update-dismiss': () =>
+    record('update-dismiss', { script: 'updates.json', update: 'update-release.json' }, async (d) => {
+      await d.wait(500)
+      await d.menu('toggle-terminal')
+      const card = d.page.getByTestId('update-card')
+      await card.waitFor({ timeout: 30_000 })
+      await d.moveTo(card.getByText('Update ready'))
+      await d.wait(1200)
+      await d.shot?.('1-update-ready')
+      await d.click(card.getByRole('button', { name: 'Dismiss' }))
+      await d.wait(1200)
+      const update = d.page.getByRole('button', { name: 'Update', exact: true })
+      await d.moveTo(update)
+      await d.wait(1500)
+      await d.shot?.('2-footer-update')
+      await d.click(update)
+      await d.page.getByTestId('update-card').getByText('Restarting…').first().waitFor({ timeout: 30_000 })
+      await d.wait(1800)
+      await d.shot?.('3-restarting')
+    }),
+
   // A chat's turn is cut off by a restart and picks up in the same chat when the app opens again.
   // Screenshots only (CHOO_DEMO_SHOTS); no GIF.
   'resume-after-restart': () =>

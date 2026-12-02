@@ -22,6 +22,15 @@ describe('resolveHref', () => {
     expect(resolveHref('src/a.ts', { ...ctx, ref: 'feat/x' })).toBe('https://github.com/acme/app/blob/feat/x/src/a.ts')
   })
 
+  it('maps absolute Windows paths inside the workspace', () => {
+    const win = { slug: 'acme/app', ref: 'main', root: 'C:\\Users\\me\\ws\\app' }
+    expect(resolveHref('C:\\Users\\me\\ws\\app\\src\\b.ts:7', win)).toBe('https://github.com/acme/app/blob/main/src/b.ts#L7')
+    expect(resolveHref('c:/users/me/ws/app/src/b.ts', win)).toBe('https://github.com/acme/app/blob/main/src/b.ts')
+    expect(resolveHref('file:///C:/Users/me/ws/app/src/b.ts', win)).toBe('https://github.com/acme/app/blob/main/src/b.ts')
+    expect(resolveHref('C:\\Windows\\system.ini', win)).toBeNull()
+    expect(resolveHref('C:\\Users\\me\\ws\\app-two\\a.ts', win)).toBeNull()
+  })
+
   it('drops links with no target outside the app', () => {
     expect(resolveHref('#section', ctx)).toBeNull()
     expect(resolveHref('javascript:alert(1)', ctx)).toBeNull()

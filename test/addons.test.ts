@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-vi.mock('../src/main/claudeBinary', () => ({ claudeExecutable: () => '/nonexistent/claude' }))
+vi.mock('../src/main/claudeBinary', () => ({ claudeExecutable: () => '/nonexistent/claude', claudeSdkExecutable: () => '/nonexistent/claude' }))
 import { ADDON_API_VERSION, actionTarget, addonActions, addonKey, addonState, checkCall, describePermission, isAddonRequest, isPinSource, missingGrants, netHost, parseManifest, parsePins, safeRelativePath, sourceKey, toolServerName, viewCsp, METHOD_PERMISSION, type AddonInfo } from '../src/shared/addons'
 import { availableFrom, contentType, describeAddons, pinStatus, readManifest, readPins, resolveFile, toolShape } from '../src/main/addons'
 import { backgroundPress, call, MAX_RUNNING_PER_ADDON, transcriptEntries, type AddonHost, type Caller } from '../src/main/addonApi'
@@ -758,7 +758,8 @@ describe('host API', () => {
     expect(readFileSync(join(outside, 'secret.md'), 'utf8')).toBe('secret')
     expect(readdirSync(outside)).toEqual(['secret.md'])
     // A pipe left under a text file's name is refused, not waited on.
-    try {
+    // (Windows has no named pipes on disk; Git's mkfifo there makes something else.)
+    if (process.platform !== 'win32') try {
       execFileSync('mkfifo', [join(dir, '.choo-choo', 'pipe.md')])
       await expect(call(host, c, 'files.read', { repoId: 'r1', path: 'pipe.md' })).rejects.toThrow(/isn't a file/)
     } catch (e) {

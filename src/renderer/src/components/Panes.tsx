@@ -1,4 +1,7 @@
+import { lightsGap } from '../platform'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { TitleBarSpacer } from './TitleBarSpacer'
+import { keyLabel } from '../keys'
 import * as L from '@shared/layout'
 import {
   useStore,
@@ -103,8 +106,9 @@ function PanesTitleBar({ layout }: { layout: L.Layout }) {
   ].filter(Boolean)
   return (
     <header className="drag flex h-11 shrink-0 items-center gap-2 border-b border-line px-3">
+      <TitleBarSpacer />
       {!s.sidebarOpen && (
-        <button title="Show sidebar" className="no-drag ml-[72px] rounded p-1 text-muted hover:bg-hover" onClick={() => s.set({ sidebarOpen: true })}>
+        <button title="Show sidebar" className={`no-drag ${lightsGap()} rounded p-1 text-muted hover:bg-hover`} onClick={() => s.set({ sidebarOpen: true })}>
           <IconSidebar width={16} height={16} />
         </button>
       )}
@@ -116,10 +120,10 @@ function PanesTitleBar({ layout }: { layout: L.Layout }) {
           <IconMaximize width={12} height={12} /> Show all panes
         </button>
       )}
-      <button className="no-drag rounded p-1 text-muted hover:bg-hover hover:text-fg" onClick={() => splitPane('right')} title="Split right (⌘\)">
+      <button className="no-drag rounded p-1 text-muted hover:bg-hover hover:text-fg" onClick={() => splitPane('right')} title={keyLabel('Split right (⌘\\)')}>
         <IconSplitRight width={16} height={16} />
       </button>
-      <button className="no-drag rounded p-1 text-muted hover:bg-hover hover:text-fg" onClick={() => splitPane('bottom')} title="Split down (⌘⇧\)">
+      <button className="no-drag rounded p-1 text-muted hover:bg-hover hover:text-fg" onClick={() => splitPane('bottom')} title={keyLabel('Split down (⌘⇧\\)')}>
         <IconSplitDown width={16} height={16} />
       </button>
       <RightPaneToggle ws={s.workspaces.find((w) => w.id === s.rightWs)} />
@@ -458,12 +462,15 @@ function EmptyPane({ leaf, framed, focused }: { leaf: L.Leaf; framed: boolean; f
           <span className="text-[15px] font-bold text-muted">Empty pane</span>
           <div className="flex-1" />
           <DotsMenu title="Pane actions" align="right" menu={(close) => <PaneMenuItems leafId={leaf.id} close={close} />} />
-          <button className="rounded p-1 text-faint hover:bg-hover hover:text-fg" title="Close pane (⌘⌥W)" onClick={() => closePane(leaf.id)}>
+          <button className="rounded p-1 text-faint hover:bg-hover hover:text-fg" title={keyLabel('Close pane (⌘⌥W)')} onClick={() => closePane(leaf.id)}>
             <IconX />
           </button>
         </header>
       ) : (
-        <header className="drag flex h-11 shrink-0 items-center border-b border-line px-3 text-muted">Empty pane</header>
+        <header className="drag flex h-11 shrink-0 items-center border-b border-line px-3 text-muted">
+          Empty pane
+          <TitleBarSpacer />
+        </header>
       )}
       <div className="flex min-h-0 flex-1 flex-col items-center overflow-y-auto px-6 pt-[12vh]">
         <div className="text-[15px] font-semibold text-fg">Pick what to show here</div>
@@ -546,14 +553,15 @@ function AddonPane({ leaf, view, framed, focused }: { leaf: L.Leaf; view: Extrac
           {chip}
           <div className="min-w-0 flex-1" />
           <DotsMenu title="Pane actions" align="right" menu={(close) => <PaneMenuItems leafId={leaf.id} close={close} />} />
-          <button className="shrink-0 rounded p-1 text-faint hover:bg-hover hover:text-fg" title="Close pane (⌘⌥W)" onClick={() => closePane(leaf.id)}>
+          <button className="shrink-0 rounded p-1 text-faint hover:bg-hover hover:text-fg" title={keyLabel('Close pane (⌘⌥W)')} onClick={() => closePane(leaf.id)}>
             <IconX />
           </button>
         </header>
       ) : (
         <header className="drag flex h-11 shrink-0 items-center gap-2 border-b border-line px-3">
+          <TitleBarSpacer />
           {!s.sidebarOpen && (
-            <button title="Show sidebar" className="no-drag ml-[72px] rounded p-1 text-muted hover:bg-hover" onClick={() => s.set({ sidebarOpen: true })}>
+            <button title="Show sidebar" className={`no-drag ${lightsGap()} rounded p-1 text-muted hover:bg-hover`} onClick={() => s.set({ sidebarOpen: true })}>
               <IconSidebar width={16} height={16} />
             </button>
           )}
@@ -566,7 +574,7 @@ function AddonPane({ leaf, view, framed, focused }: { leaf: L.Leaf; view: Extrac
           <span className="truncate">{v?.title}</span>
           <div className="flex-1" />
           <span className="no-drag">{chip}</span>
-          <button className="no-drag rounded p-1 text-muted hover:bg-hover hover:text-fg" onClick={() => splitPane('right')} title="Split right (⌘\)">
+          <button className="no-drag rounded p-1 text-muted hover:bg-hover hover:text-fg" onClick={() => splitPane('right')} title={keyLabel('Split right (⌘\\)')}>
             <IconSplitRight width={16} height={16} />
           </button>
         </header>

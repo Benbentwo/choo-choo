@@ -11,13 +11,14 @@ import { useStore, showView, viewFor, openAddonPage, type DragItem, pinsToSetUp,
 import { SIDEBAR, sidebarWidth } from '@shared/panelWidths'
 import { PanelEdge } from './PanelEdge'
 import { isMac } from '../platform'
+import { keyLabel, mod } from '../keys'
 import { useHoverCard, WorkspacePreviewCard } from './WorkspacePreview'
 import { IconAddon, IconArchive, IconBranch, IconDots, IconDown, IconGear, IconHome, IconLeft, IconMerged, IconOrchestrator, IconPlus, IconPR, IconRefresh, IconRepo, IconRight, IconSearch, IconSidebar, IconStack, IconUpNext, IconUsage } from '../icons'
 import { StackRows } from './Stack'
 import { Stats } from './Stats'
 import { prMenuItems, usePrState } from '../prState'
 import { BrandMark } from './BrandMark'
-import { UpdateBanners } from './Updates'
+import { FooterUpdateButton, UpdateBanners } from './Updates'
 import { AddonActions, addonViews } from './Addons'
 import { ProjectsSection } from './Projects'
 import { askToQueue, setQueueDrag, useQueueDrop } from './ContinueWork'
@@ -176,14 +177,14 @@ export function Sidebar() {
         side="right"
         min={SIDEBAR.min}
         max={SIDEBAR.max}
-        hint="drag far left to hide (⌘B)"
+        hint={keyLabel('drag far left to hide (⌘B)')}
         onCommit={(w) => savePanelWidth('sidebarWidth', w)}
         onReset={() => savePanelWidth('sidebarWidth', SIDEBAR.def)}
         onClose={() => s.set({ sidebarOpen: false })}
       />
       {/* macOS draws its window buttons over the first 84px; Linux has a native title bar instead. */}
       <div className={`drag flex h-11 items-center gap-1 pr-2 ${isMac() ? 'pl-[84px]' : 'pl-3'}`}>
-        <button className="no-drag rounded p-1 text-muted hover:bg-hover hover:text-fg" onClick={() => s.set({ sidebarOpen: false })} title="Hide sidebar (⌘B)">
+        <button className="no-drag rounded p-1 text-muted hover:bg-hover hover:text-fg" onClick={() => s.set({ sidebarOpen: false })} title={keyLabel('Hide sidebar (⌘B)')}>
           <IconSidebar width={16} height={16} />
         </button>
         <div className="flex-1" />
@@ -235,7 +236,7 @@ export function Sidebar() {
             label={view.title}
             title={`From the ${addon.name} add-on`}
             active={s.addonPage?.key === addon.key && s.addonPage.viewId === view.id && !s.addonPage.repoId}
-            onClick={(e) => openAddonPage({ key: addon.key, viewId: view.id }, e?.metaKey ? 'right' : undefined)}
+            onClick={(e) => openAddonPage({ key: addon.key, viewId: view.id }, e && mod(e) ? 'right' : undefined)}
             onContextMenu={hideMenu(viewRowKey(addon.key, view.id))}
             drag={{ kind: 'addon', key: addon.key, viewId: view.id }}
             actions={<><AddonActions place="view-row" view={{ key: addon.key, viewId: view.id }} /><PageSlot page={{ key: addon.key, viewId: view.id }} /></>}
@@ -393,7 +394,7 @@ export function Sidebar() {
                       <button
                         key={`${addon.key}/${view.id}`}
                         title={`From the ${addon.name} add-on`}
-                        onClick={(e) => openAddonPage({ key: addon.key, viewId: view.id, repoId: repo.id }, e.metaKey ? 'right' : undefined)}
+                        onClick={(e) => openAddonPage({ key: addon.key, viewId: view.id, repoId: repo.id }, mod(e) ? 'right' : undefined)}
                         onContextMenu={hideMenu(key)}
                         {...paneDragProps({ kind: 'addon', key: addon.key, viewId: view.id, repoId: repo.id })}
                         className={`flex h-9 w-full items-center gap-2 rounded-md pr-2 pl-5 text-left ${on ? 'bg-raised text-fg' : 'text-muted hover:bg-hover hover:text-fg'}`}
@@ -453,7 +454,8 @@ export function Sidebar() {
         <BrandMark size={14} />
         <span className="text-[11px]">Choo Choo</span>
         <AppVersion />
-        <button className="rounded p-1 hover:bg-hover hover:text-fg" title="Settings (⌘,)" onClick={() => s.set({ modal: 'settings' })}>
+        <FooterUpdateButton />
+        <button className="rounded p-1 hover:bg-hover hover:text-fg" title={keyLabel('Settings (⌘,)')} onClick={() => s.set({ modal: 'settings' })}>
           <IconGear />
         </button>
       </div>
@@ -487,7 +489,7 @@ function NavItem(p: { icon: React.ReactNode; label: string; title?: string; acti
     >
       <span className="text-muted">{p.icon}</span>
       <span className="flex-1">{p.label}</span>
-      {p.hint && <span className="text-[11px] text-faint">{p.hint}</span>}
+      {p.hint && <span className="text-[11px] text-faint">{keyLabel(p.hint)}</span>}
       {!!p.badge && <span className="rounded-full bg-accent/20 px-1.5 text-[11px] font-medium text-accent">{p.badge}</span>}
       {p.actions}
     </button>
@@ -642,7 +644,7 @@ function WsRow({ w, repoName, dnd }: { w: Workspace; repoName?: string; dnd?: Ws
       onClick={(e) => {
         if (editing) return
         hover.close()
-        if (e.metaKey) return showView(viewFor(w.id), 'right')
+        if (mod(e)) return showView(viewFor(w.id), 'right')
         s.selectWorkspace(w.id)
       }}
       onKeyDown={(e) => !editing && e.key === 'Enter' && s.selectWorkspace(w.id)}
