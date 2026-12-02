@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | In review |
+| Status | In review (PR #184) |
 | Owner | Claude |
 | Requested by | Ben, 2026-12-02 |
 | Last updated | 2026-12-02 |
