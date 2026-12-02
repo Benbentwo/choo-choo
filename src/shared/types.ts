@@ -58,11 +58,11 @@ export type WorkspaceSource =
   | { kind: 'issue'; number: number }
   /** A Notion page (often a task in a database), by its id or URL. */
   | { kind: 'notion'; id: string }
-  /** A Slack thread, by the link to any message in it. */
+  /** A Slack thread, by the link to any message in it. The agent reads it with its own Slack MCP tools. */
   | { kind: 'slack'; url: string }
 
 /** Services you sign in to from Settings > Integrations. */
-export type IntegrationId = 'linear' | 'notion' | 'slack'
+export type IntegrationId = 'linear' | 'notion'
 
 export interface IntegrationStatus {
   id: IntegrationId
@@ -642,13 +642,6 @@ export interface Settings extends AppearanceSettings {
   extras: Extras
   /** Give agents Notion's MCP tools when Notion is connected. */
   notionAgentTools: boolean
-  /** Give agents Slack's MCP tools when Slack is connected. */
-  slackAgentTools: boolean
-  /**
-   * Client ID of the Slack app to sign in with (docs/slack-app.md). Empty: the one this build was made
-   * with, if any. Slack has no dynamic client registration, so someone has to create the app.
-   */
-  slackClientId: string
   /** Instructions for every Claude agent. A repo's own prompt adds to or replaces this. */
   systemPrompt?: PromptCustom
   /** OpenTelemetry export for Claude agents. Off by default. */
@@ -819,8 +812,6 @@ export const DEFAULT_SETTINGS: Settings = {
   resumeAfterRestart: true,
   extras: DEFAULT_EXTRAS,
   notionAgentTools: true,
-  slackAgentTools: true,
-  slackClientId: '',
   telemetry: DEFAULT_TELEMETRY,
   archiveRetentionDays: 30,
   ...DEFAULT_APPEARANCE

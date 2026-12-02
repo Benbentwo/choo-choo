@@ -232,7 +232,7 @@ const SETTINGS_SECTIONS: { id: SettingsTab; label: string; hint: string }[] = [
   { id: 'mcp', label: 'MCP', hint: 'MCP servers Claude Code loads for each project.' },
   { id: 'plugins', label: 'Plugins', hint: 'Claude Code plugins, marketplaces and your own skills.' },
   { id: 'addons', label: 'Add-ons', hint: 'Views, orchestrator tools and agent skills from git repos you can read.' },
-  { id: 'integrations', label: 'Integrations', hint: 'Sign in to Linear, Notion, Slack and other services.' },
+  { id: 'integrations', label: 'Integrations', hint: 'Sign in to Linear, Notion and other services.' },
   { id: 'updates', label: 'Updates', hint: 'Choo Choo and Claude Code versions and update checks.' },
   { id: 'telemetry', label: 'Telemetry', hint: 'Export traces and metrics with OpenTelemetry.' },
 ]
