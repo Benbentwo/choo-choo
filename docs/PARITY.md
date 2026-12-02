@@ -76,7 +76,7 @@ Worktrees live at `~/choo-choo/workspaces/<repo>/<city-name>`, like Conductor's 
 - ✅ Clickable question cards when Claude asks the user something (`AskUserQuestion`), in every permission mode
 
 ### Right panel
-- ✅ Changes: committed, uncommitted and untracked vs merge base with the target branch (the branch the workspace's PR merges into, or the one below it in a stack; else the branch it started from), with diff view
+- ✅ Changes: committed, uncommitted and untracked vs merge base with the target branch (the branch the workspace's PR merges into, or the one below it in a stack; else the branch it started from), with diff view. A Tree / Flat switch shows the files grouped into collapsible folders (single-folder chains folded, as on GitHub) or as one list of paths; the choice is remembered
 - ✅ Code comments: click, drag or shift-click line numbers in the diff to comment; comments wait as chips in the composer (which stays below an open diff or file; diff and file tabs stay open when you go back to the chat) and go to the agent together, each with its file, lines and code
 - ✅ All files tree with file preview, filter
 - ✅ Find in a file or diff: ⌘F or the magnifier in the file's header, Enter and ⇧Enter step through matches, Esc closes
