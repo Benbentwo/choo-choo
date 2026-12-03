@@ -163,6 +163,10 @@ Choo Choo is an open-source, community-driven option for people who want to keep
   <img src="docs/media/gifs/settings-search.gif" alt="Typing notif in Settings search lists matching settings from General, Reviews and Continue work. Enter opens one and highlights it, then dark mode finds Theme." width="900">
 </p>
 
+<p align="center">
+  <img src="docs/media/gifs/slack-link.gif" alt="In a new workspace, the source menu's Slack tab takes a pasted Slack message link. The workspace starts from it: the agent reads the thread with its own Slack tools, fixes the cart total bug the thread reports and runs the tests." width="900">
+</p>
+
 **Everywhere else**
 - **Continue on your phone, in the cloud or in Claude desktop**, and bring the chat back when you return.
 - **Shared sessions.** Send a coworker a link to your workspace: branch, uncommitted changes and chats.

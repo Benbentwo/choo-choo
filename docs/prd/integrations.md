@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Notion shipped (PR #35); Slack and Notion links without sign-in in review; Linear not merged (PR #34 closed) |
+| Status | Notion shipped (PR #35); Slack and Notion links without sign-in shipped (PR #193); Linear not merged (PR #34 closed) |
 | Requested by | Ben, 2026-11-06 |
 | Last updated | 2026-12-02 |
 

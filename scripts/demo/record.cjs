@@ -529,6 +529,37 @@ const scenes = {
       await d.wait(800)
     }),
 
+  // A pasted Slack thread link starts a workspace; the agent reads the thread with its own Slack tools.
+  'slack-link': () =>
+    record('slack-link', { script: 'slack-link.json' }, async (d) => {
+      await d.wait(500)
+      await d.menu('toggle-terminal')
+      const plus = d.side('trailhead-web').locator('xpath=ancestor::*[.//button[@title="New workspace"]][1]').locator('button[title="New workspace"]').first()
+      await d.moveTo(d.side('trailhead-web'))
+      await d.click(plus)
+      await d.wait(900)
+      await d.click(d.page.locator('button[title^="Start from a PR"]').first())
+      await d.wait(700)
+      await d.click(d.page.locator('.fixed.z-50').getByRole('button', { name: 'Slack', exact: true }))
+      await d.wait(1200)
+      await d.shot?.('1-slack-tab')
+      await d.page.keyboard.insertText('https://trailhead.slack.com/archives/C07TRIPS/p1764770040112200')
+      await d.wait(1400)
+      await d.shot?.('2-pasted')
+      await d.click(d.page.locator('.fixed.z-50').getByText('Slack thread', { exact: true }))
+      await d.wait(800)
+      await d.click(d.page.getByTestId('new-workspace-input').first())
+      await d.type('Fix the bug reported here', 30)
+      await d.wait(500)
+      await d.page.keyboard.press('Enter')
+      await d.page.getByText("I didn't reply in Slack", { exact: false }).first().waitFor({ timeout: 40_000 })
+      await d.wait(800)
+      // The tool call shows what the agent read.
+      await d.click(d.page.getByText('slack_read_thread', { exact: false }).first())
+      await d.wait(2500)
+      await d.shot?.('3-read-thread')
+    }),
+
   // The ring in the message box shows how full this chat's context window is; click it for the graphs.
   'context-ring': () =>
     record('context-ring', { script: 'context-ring.json' }, async (d) => {
