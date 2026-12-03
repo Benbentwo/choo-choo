@@ -1,5 +1,5 @@
 import { app } from 'electron'
-import { latestHighlights, markSeen, whatsNewOnLaunch, type WhatsNewEntry } from '@shared/whatsNew'
+import { availableHighlights, latestHighlights, markSeen, whatsNewOnLaunch, type WhatsNewEntry } from '@shared/whatsNew'
 import * as store from './store'
 
 /**
@@ -25,8 +25,8 @@ function decide(): WhatsNewEntry[] {
   return (pending = r.pending)
 }
 
-export function whatsNew(): { pending: WhatsNewEntry[]; recent: WhatsNewEntry[] } {
-  return { pending: decide(), recent: latestHighlights(version()) }
+export function whatsNew(): { pending: WhatsNewEntry[]; recent: WhatsNewEntry[]; all: WhatsNewEntry[] } {
+  return { pending: decide(), recent: latestHighlights(version()), all: availableHighlights(version()) }
 }
 
 export function seen(ids: string[]) {

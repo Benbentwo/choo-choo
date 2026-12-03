@@ -1362,9 +1362,10 @@ export interface Api {
   releaseNotes(): Promise<ReleaseNote[]>
   /**
    * What's new after an update: `pending` is what the card shows on this launch (empty for none), `recent`
-   * the newest release's highlights, for reopening it from the command palette or Settings.
+   * the newest release's highlights, for reopening it from the command palette or Settings, and `all`
+   * every highlight this build has, for the history list.
    */
-  whatsNew(): Promise<{ pending: WhatsNewEntry[]; recent: WhatsNewEntry[] }>
+  whatsNew(): Promise<{ pending: WhatsNewEntry[]; recent: WhatsNewEntry[]; all: WhatsNewEntry[] }>
   /** The card was dismissed or finished: its highlights won't show again. */
   whatsNewSeen(ids: string[]): Promise<void>
   /** Runs `claude update` on your installed Claude Code. */

@@ -144,7 +144,7 @@ export const SETTINGS_INDEX: SettingEntry[] = [
   { section: 'updates', label: 'Check for Choo Choo updates', keywords: 'update version upgrade release' },
   { section: 'updates', label: 'Auto-download new updates', hint: 'Download updates in the background; you still pick when to restart.', keywords: 'update download automatic background' },
   { section: 'updates', label: 'Update channel', hint: 'Stable or Beta.', keywords: 'beta prerelease stable' },
-  { section: 'updates', label: 'Show highlights after updates', hint: 'The What’s new card after an update, with a GIF of each new feature.', keywords: 'whats new highlights tour features gif changelog' },
+  { section: 'updates', label: 'Show highlights after updates', hint: 'The What’s new card after an update, with a GIF of each new feature.', keywords: 'whats new highlights tour features gif changelog history all highlights' },
   { section: 'updates', label: 'Pick up interrupted chats after a restart', hint: 'Continue chats a restart, quit or crash cut off.', keywords: 'resume restart quit crash interrupted continue session' },
   { section: 'updates', label: 'Check for Claude Code updates', keywords: 'update version upgrade cli npm' },
 
