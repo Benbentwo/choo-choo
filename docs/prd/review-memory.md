@@ -5,7 +5,7 @@
 | Status | In review |
 | Owner | Claude |
 | Requested by | Ben, 2026-12-02 |
-| Last updated | 2026-12-02 |
+| Last updated | 2026-12-03 |
 
 ## Problem
 
@@ -32,7 +32,7 @@ Projects keep a memory file (conventions, decisions, who owns what), but the AI 
 - **Opening a review in a project.** On the PRs page, the ⌄ button next to Open (or right-clicking a PR) lists projects: "Open the review in a project", projects with the PR's repo first, others marked "adds the repo". Picking one opens the PR's workspace in that project (or moves it there if it's already open): it shows under the project in the sidebar, under *No thread*, with the project in its breadcrumb. A workspace a project thread started is already in its project.
 - **Which memory.** The Review tab says which memory the AI review follows, above the review cards and in the AI review box: "Memory: Trip checkout project · 3 lessons" (hover for the file path), or "Memory: trailhead-web repo · empty" outside a project. Open in project (or Change) picks a project; "Take it out of the project" goes back to the repo's memory. The line shows when there's a project to pick or the repo has memory.
 - **Drafting.** Draft review comments and Security review add the memory to their prompt, telling the reviewer to follow it: leave out comments it says the person doesn't want, match the tone it asks for, check what it says to check, and not edit the memory file.
-- **Learning.** When the review is submitted, Choo Choo compares each AI draft with what went out. Edited drafts (beyond whitespace) and deleted ones are sent to Haiku with the lessons already known, which writes at most three short, general lessons, or none. They're added under `## Review lessons` in the memory file, dated, and a card under "Review posted to GitHub." lists them: "Saved 2 review lessons to the Trip checkout project's memory". If nothing general came out it says "Your edits didn't add a new review lesson."; a failure says why. Moving a draft to the agent, Discard and drafts you wrote yourself don't count.
+- **Learning.** When the review is submitted, Choo Choo compares each AI draft with what went out. Edited drafts (beyond whitespace) and deleted ones are sent to Haiku with the lessons already known, which writes at most three short, general lessons, or none. They're added under `## Review lessons` in the memory file, dated, and a card under "Review posted to GitHub." lists them: "Saved 2 review lessons to the Trip checkout project's memory". If nothing general came out it says "Your edits didn't add a new review lesson."; a failure says why. Moving a draft to the agent, Discard and drafts you wrote yourself don't count. When you talked an AI draft over with the review agent (Discuss, in [Line comments](review-comments.md)), what you said goes to Haiku with that draft's change, so the lesson can carry your reason, not only the new wording.
 - **Settings › Reviews › AI review comments.** "Use project memory in AI reviews" and "Learn from my edits to AI drafts", both on by default.
 
 ![The PRs page menu](../media/review-memory/prs-open-in-project.png)
@@ -43,8 +43,9 @@ Projects keep a memory file (conventions, decisions, who owns what), but the AI 
 2. A review uses the project's memory (`memory/groups/<project>.md`) when its workspace is in a project, else the repo's (`memory/<repo>.md`).
 3. With "Use project memory in AI reviews" on and the memory not empty, Draft review comments and Security review prompts include it in a `<project-memory>` block after the draft-only rule, cut at 20,000 characters.
 4. AI drafts keep what the AI first wrote (`CodeComment.aiText`). Deleting an AI draft from Your GitHub review or the diff remembers it (`droppedDrafts`, kept in `localStorage` until submit or Discard).
-5. On a successful submit, with "Learn from my edits to AI drafts" on and at least one edited or deleted AI draft, the changes (secrets redacted) go to Haiku with no tools; the reply's `lessons` (at most 3) are added under `## Review lessons`, skipping ones already there, keeping the newest 30. The memory file is read again right before writing. The rest of the file is never changed.
-6. Learning never blocks or undoes the submit.
+5. An edited AI draft's change carries what the person said in its discussion (`DraftChange.said`), redacted like the draft text.
+6. On a successful submit, with "Learn from my edits to AI drafts" on and at least one edited or deleted AI draft, the changes (secrets redacted) go to Haiku with no tools; the reply's `lessons` (at most 3) are added under `## Review lessons`, skipping ones already there, keeping the newest 30. The memory file is read again right before writing. The rest of the file is never changed.
+7. Learning never blocks or undoes the submit.
 
 ## Design
 

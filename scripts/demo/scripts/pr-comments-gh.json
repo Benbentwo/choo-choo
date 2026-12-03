@@ -1,0 +1,37 @@
+{
+  "pr": {
+    "repo": "trailhead/web",
+    "number": 482,
+    "title": "Promo code in the cart",
+    "author": "sam-rivera",
+    "viewer": "sam-rivera",
+    "threads": [
+      {
+        "path": "src/components/CartSummary.tsx",
+        "line": 3,
+        "author": "maya-chen",
+        "body": "Can we ignore case here? Travelers type `trail10` too.",
+        "ago": 20
+      },
+      {
+        "path": "src/components/CartSummary.tsx",
+        "line": 7,
+        "author": "maya-chen",
+        "body": "Format the subtotal like the total, with two decimals.",
+        "ago": 18
+      }
+    ],
+    "comments": [
+      {
+        "author": "trail-ci[bot]",
+        "body": "Bundle size: +0.4 kB (main.js). No budgets exceeded.",
+        "ago": 25
+      },
+      {
+        "author": "trail-ci[bot]",
+        "body": "Preview deployed. Visual diff: 0 changes.",
+        "ago": 15
+      }
+    ]
+  }
+}

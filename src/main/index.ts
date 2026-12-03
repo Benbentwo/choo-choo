@@ -31,6 +31,7 @@ import { suggestName, suggestTitleFromChats } from './naming'
 import * as updates from './updater'
 import * as whatsNew from './whatsNew'
 import { registerUiComment } from './uiComment'
+import { registerUiAsk } from './uiAsk'
 import * as conductor from './conductorImport'
 import { cliOutputStyles, modelDetails } from './models'
 import { initLimitsHistory, subscriptionLimits } from './limits'
@@ -739,7 +740,8 @@ stack.init({
     store.upsertItem(chat.id, item)
     emitChat(chat.id, { item })
   },
-  defaultBranch: (ws) => store.get().repos.find((r) => r.id === ws.repoId)?.defaultBranch ?? ws.baseRef.replace(/^origin\//, '')
+  defaultBranch: (ws) => store.get().repos.find((r) => r.id === ws.repoId)?.defaultBranch ?? ws.baseRef.replace(/^origin\//, ''),
+  ignoredCommenters: (ws) => store.get().repos.find((r) => r.id === ws.repoId)?.ignoredCommenters
 })
 
 /** What add-on views may ask the app to do; see addonApi.ts for the permission checks in front of it. */
@@ -1249,6 +1251,13 @@ function registerIpc() {
     if (r) r.systemPrompt = prompt?.text.trim() ? prompt : undefined
     store.save()
   })
+  h('repo:ignoredCommenters', (id: string, logins: string[]) => {
+    const r = store.get().repos.find((x) => x.id === id)
+    if (!r) return
+    const list = Array.isArray(logins) ? [...new Set(logins.filter((x) => typeof x === 'string').map((x) => x.trim()).filter(Boolean))] : []
+    r.ignoredCommenters = list.length ? list : undefined
+    store.save()
+  })
   h('repo:base', (id: string, branch: string) => {
     const r = store.get().repos.find((x) => x.id === id)
     if (r && branch.trim()) r.defaultBranch = branch.trim()
@@ -1517,6 +1526,7 @@ function registerIpc() {
     const list = (Array.isArray(changes) ? changes : []).filter(
       (c): c is import('@shared/reviewLessons').DraftChange => !!c && typeof c === 'object' && typeof (c as { where?: unknown }).where === 'string' && typeof (c as { before?: unknown }).before === 'string' && ((c as { kind?: unknown }).kind === 'deleted' || ((c as { kind?: unknown }).kind === 'edited' && typeof (c as { after?: unknown }).after === 'string'))
     )
+    for (const c of list) if (c.kind === 'edited' && !(Array.isArray(c.said) && c.said.every((t) => typeof t === 'string'))) delete c.said
     const r = await reviewMem.learnFromReview(findWs(id), store.get(), list, Number(kept) || 0)
     if (r.lessons.length) send('state:changed')
     return r
@@ -1992,7 +2002,11 @@ function buildMenu() {
       ]
     },
     { role: 'windowMenu' },
-    { role: 'help', submenu: [{ label: 'Comment on Choo Choo…', accelerator: 'CmdOrCtrl+Shift+K', click: m('comment-mode') }] }
+    { role: 'help', submenu: [
+        { label: 'Comment on Choo Choo…', accelerator: 'CmdOrCtrl+Shift+K', click: m('comment-mode') },
+        { label: 'Ask how Choo Choo works…', click: m('ask-mode') }
+      ]
+    }
   ]
   Menu.setApplicationMenu(Menu.buildFromTemplate(template))
 }
@@ -2180,6 +2194,7 @@ app.whenReady().then(async () => {
     createWorkspace: (repoId, o) => createWorkspace(repoId, undefined, [], o),
     sendToChat: (chat, text, images) => sendToChat(chat, text, images)
   })
+  registerUiAsk()
   buildMenu()
   createWindow()
   automations.init({

@@ -62,8 +62,8 @@ Choo Choo is an open-source, community-driven option for people who want to keep
 </p>
 
 <p align="center">
-  <img src="docs/media/gifs/project-prs.gif" alt="A project's thread starts two workspaces, each with a PR. The project's Pull requests row lists both PRs by repo, above the thread that still shows them too. The row folds and unfolds, and clicking a PR in it opens that workspace." width="900"><br>
-  <sub>Every PR in a project in one list, whichever thread owns it.</sub>
+  <img src="docs/media/gifs/project-prs.gif" alt="A colleague's PR, Promo code in the cart, has been opened into the Trip checkout project to review, and the project's thread has started two workspaces with PRs of their own. The Pull requests row lists only the colleague's PR; the thread's two PRs stay under the thread. The row folds and unfolds, and clicking the PR opens its review." width="900"><br>
+  <sub>PRs you opened into a project to review get their own list; PRs a thread started stay under that thread.</sub>
 </p>
 
 <p align="center">
@@ -119,10 +119,23 @@ Choo Choo is an open-source, community-driven option for people who want to keep
 - **PRs page.** Every open PR waiting on your review, plus your own, grouped by repo. One click opens a workspace on the PR's branch. "Since your review" shows only what the author changed.
 - **Stacked PRs.** Keep a stack of PRs in one workspace, switch layers in one click, and let the app restack the PRs above after a change.
 - **PRs in one click.** Create a PR or draft, watch checks, re-run failures and squash-merge, all through your `gh` login.
+- **Address PR comments your way.** Address N comments adds the PR's feedback to the message box as chips, so you can drop some and add a note before sending. Show comments lists them in the app, and Ignore @author leaves a bot out of that repo's feedback.
 - **GitHub link previews.** GitHub links in chat show as short pills like `web#488` with a state dot. Hover one for a small card with its title, state, checks, review and size, and open it in a workspace from there.
 
 <p align="center">
-  <img src="docs/media/gifs/ai-review.gif" alt="On a coworker's PR, the Review tab's Draft review comments runs an AI review. Three comments land in Your GitHub review, two with suggested changes. One is reworded in place, the diff shows the drafts on their lines with their suggestions, and the review is submitted with Request changes; the comment on a line outside the diff goes in the summary." width="900">
+  <img src="docs/media/gifs/ai-review.gif" alt="On a coworker's PR, the Review tab's Draft review comments runs an AI review. Three comments land in Your GitHub review as one-line summaries, two with suggested changes. One is reworded in place, the diff shows the drafts on their lines with their suggestions, and the review is submitted with Request changes; the comment on a line outside the diff goes in the summary." width="900">
+</p>
+
+<p align="center">
+  <img src="docs/media/gifs/review-walkthrough.gif" alt="After Draft review comments, Your GitHub review lists three AI drafts as one-line summaries. Go through in diff opens the first draft on its line in the diff, marked Draft 1 of 3; Next steps to the second and third, the review list's highlight following along, and Ready to submit returns to the Review tab." width="900">
+</p>
+
+<p align="center">
+  <img src="docs/media/gifs/suggest-change.gif" alt="On a coworker's PR, a line number in the diff is clicked and a comment is typed; its inline code formats as it's typed. Suggest change opens the line in its own box, previewed as a diff, and it's rewritten to use ===. Added to the GitHub review, the comment shows the old line in red and the suggested line in green, as GitHub does." width="900">
+</p>
+
+<p align="center">
+  <img src="docs/media/gifs/pr-comments.gif" alt="On your own PR, Show comments in the PR menu lists four open comments: two from a reviewer on lines of CartSummary.tsx and two from a CI bot. Ignore @trail-ci[bot] leaves the bot out for this repo, and the button now reads Address 2 comments. Clicking it adds both comments to the message box as chips; a note is typed and sent, and the agent answers with what it changed for each comment." width="900">
 </p>
 
 <p align="center">
@@ -168,14 +181,24 @@ Choo Choo is an open-source, community-driven option for people who want to keep
 - **Integrations.** Start a workspace from a Slack thread or Notion page link; agents read it with the Slack and Notion connectors you already use in Claude Code, so there's nothing to set up. Sign in to Notion here to search pages too. MCP servers, plugins and skills are managed in Settings.
 - **Appearance.** Themes, accents, fonts, size and density.
 - **Output style.** Pick how Claude writes in every chat: Claude Code's built-in styles, ones from your plugins, or your own prompt. A chat can still pick its own from its model menu.
+- **Suggested next prompts.** After a reply, the message box shows Claude Code's guess at what you'll ask next. Press Tab to use it.
 - **Searchable Settings.** Press ⌘F in Settings and type; Enter jumps to the setting and highlights it.
+- **Ask how it works.** Click ❓ Ask at the bottom right and ask how to do something, or point at any part of the app and ask what it does. Claude answers from the app's own docs with your Claude Code sign-in.
 
 <p align="center">
   <img src="docs/media/gifs/output-style.gif" alt="In Settings, Prompts, Output style is set to Custom and a short prompt is typed: lead with the result, then at most three bullets. In a chat's model menu, the Output style section shows Settings default (Custom) checked, with Default, Proactive, Concise, Explanatory, Learning and Custom to pick from." width="900">
 </p>
 
 <p align="center">
+  <img src="docs/media/gifs/prompt-suggestions.gif" alt="After a reply, the empty message box shows Add tests for the price breakdown in faint text with a Tab key hint. Pressing Tab fills the box and Enter sends it. When that reply finishes, the box suggests Commit this and open a PR." width="900">
+</p>
+
+<p align="center">
   <img src="docs/media/gifs/settings-search.gif" alt="Typing notif in Settings search lists matching settings from General, Reviews and Continue work. Enter opens one and highlights it, then dark mode finds Theme." width="900">
+</p>
+
+<p align="center">
+  <img src="docs/media/gifs/ask.gif" alt="Clicking the Ask bubble at the bottom right opens a box. Asked how to review a coworker's PR with AI comments, Claude answers from the app's docs with the steps. Then Point at something is clicked, the PRs link in the sidebar is clicked, and Claude says what the PRs page is and what can be done there." width="900">
 </p>
 
 <p align="center">
@@ -197,8 +220,8 @@ Choo Choo is an open-source, community-driven option for people who want to keep
 </p>
 
 <p align="center">
-  <img src="docs/media/gifs/whats-new.gif" alt="After an update, a What's new card opens with three highlights, each a looping GIF with a title and a sentence. Next moves through them, the dots go back to the first, and Show me opens Settings, Updates with the Auto-download switch spotlighted." width="900"><br>
-  <sub>After an update, What's new shows each new feature in a short GIF, and Show me points at it.</sub>
+  <img src="docs/media/gifs/whats-new.gif" alt="After an update, a What's new card opens with six highlights, each a looping GIF with a title and a sentence. Next moves to the second. All highlights lists every highlight so far by release; picking Ask how Choo Choo works opens the card at it, and Show me spotlights the Ask button." width="900"><br>
+  <sub>After an update, What's new shows each new feature in a short GIF, All highlights lists every one so far, and Show me points at it.</sub>
 </p>
 
 ## Coming from Conductor

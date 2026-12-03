@@ -1,14 +1,20 @@
 // Comment mode: press ⌘⇧K (Help > Comment on Choo Choo, or the 💬 bubble at the bottom right), click any element, type a note.
 // In dev the note lands in .feedback/ for the agent iterating on the checkout; in a packaged build it opens a
 // workspace on choo-choo itself, or a GitHub issue (see src/main/uiComment.ts).
+// The ❓ Ask button beside it answers "what is this?" and "how do I…?" from the app's docs (src/main/uiAsk.ts):
+// ask outright, or point at something first with the same picker.
 import { useEffect, useRef, useState } from 'react'
+import ReactMarkdown from 'react-markdown'
+import remarkGfm from 'remark-gfm'
 import { TARGET_LABELS, buildLabel, showCommentBubble, type CommentInfo, type CommentResult, type CommentSubmit, type CommentTarget } from '@shared/uiComment'
+import type { AskElement, AskRequest } from '@shared/uiAsk'
 import { refreshState, useStore } from '../store'
 import { keyLabel, mod } from '../keys'
 
 type Bridge = {
   info(): Promise<CommentInfo>
   submit(p: CommentSubmit): Promise<CommentResult>
+  ask(r: AskRequest): Promise<string>
 }
 const bridge = (window as unknown as { uiComment?: Bridge }).uiComment
 
@@ -73,6 +79,15 @@ export function FeedbackOverlay() {
   const [sendTo, setSendTo] = useState<CommentTarget>('local')
   const [includeFull, setIncludeFull] = useState(true)
   const textRef = useRef<HTMLTextAreaElement>(null)
+  // Ask: the panel above the bubbles, what the person pointed at, and the answers so far.
+  const [mode, setMode] = useState<'comment' | 'ask'>('comment')
+  const [askOpen, setAskOpen] = useState(false)
+  const [askText, setAskText] = useState('')
+  const [askEl, setAskEl] = useState<(AskElement & { rect: DOMRect }) | null>(null)
+  const [askBusy, setAskBusy] = useState(false)
+  const [thread, setThread] = useState<{ question: string; answer: string; failed?: boolean }[]>([])
+  const askRef = useRef<HTMLTextAreaElement>(null)
+  const answersRef = useRef<HTMLDivElement>(null)
   const bubbleSetting = useStore((s) => s.settings.commentBubble)
 
   useEffect(() => {
@@ -84,27 +99,39 @@ export function FeedbackOverlay() {
     })
     // ⌘⇧K is the Help menu's accelerator; the menu forwards it here.
     const toggle = () => {
+      setMode('comment')
+      setAskOpen(false)
       setActive((a) => !a)
       setTarget(null)
       setHover(null)
     }
+    const ask = () => openAsk()
     window.addEventListener('choo:comment-mode', toggle)
-    return () => window.removeEventListener('choo:comment-mode', toggle)
+    window.addEventListener('choo:ask-mode', ask)
+    return () => {
+      window.removeEventListener('choo:comment-mode', toggle)
+      window.removeEventListener('choo:ask-mode', ask)
+    }
   }, [])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && active) {
+      if (e.key === 'Escape' && (active || askOpen)) {
         // Comment mode is the top layer: Esc backs out of it and nothing underneath (dialogs, menus) sees the key.
         e.preventDefault()
         e.stopImmediatePropagation()
         if (target) setTarget(null)
-        else setActive(false)
+        else if (active) setActive(false)
+        else setAskOpen(false)
       }
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
-  }, [active, target])
+  }, [active, target, askOpen])
+
+  useEffect(() => {
+    answersRef.current?.scrollTo({ top: answersRef.current.scrollHeight })
+  }, [thread, askBusy])
 
   useEffect(() => {
     if (!active || target) return
@@ -122,6 +149,13 @@ export function FeedbackOverlay() {
       block(e)
       const el = document.elementFromPoint(e.clientX, e.clientY)
       if (!el) return
+      if (mode === 'ask') {
+        setAskEl({ ...describe(el), rect: el.getBoundingClientRect() })
+        setActive(false)
+        setHover(null)
+        setTimeout(() => askRef.current?.focus(), 0)
+        return
+      }
       setTarget({ el, rect: el.getBoundingClientRect() })
       setComment('')
       setTimeout(() => textRef.current?.focus(), 0)
@@ -136,9 +170,38 @@ export function FeedbackOverlay() {
       window.removeEventListener('mouseup', block, true)
       window.removeEventListener('click', click, true)
     }
-  }, [active, target])
+  }, [active, target, mode])
+
+  function openAsk() {
+    setMode('ask')
+    setActive(false)
+    setTarget(null)
+    setHover(null)
+    setAskOpen(true)
+    setTimeout(() => askRef.current?.focus(), 0)
+  }
 
   if (!bridge || !info) return null
+
+  async function ask() {
+    const question = askText.trim()
+    if ((!question && !askEl) || askBusy || !bridge) return
+    const shown = question || 'What is this and what can I do with it?'
+    setAskBusy(true)
+    setAskText('')
+    try {
+      const answer = await bridge.ask({
+        question,
+        element: askEl ? { component: askEl.component, selector: askEl.selector, text: askEl.text } : null,
+        history: thread.filter((t) => !t.failed).map(({ question, answer }) => ({ question, answer }))
+      })
+      setThread((t) => [...t, { question: shown, answer }])
+    } catch (err) {
+      setThread((t) => [...t, { question: shown, answer: `Couldn't answer: ${String(err).replace(/^Error: (Error invoking remote method '[^']+': )?(Error: )?/, '')}`, failed: true }])
+    }
+    setAskBusy(false)
+    setTimeout(() => askRef.current?.focus(), 0)
+  }
 
   async function submit() {
     if (!target || !comment.trim() || !bridge) return
@@ -151,9 +214,7 @@ export function FeedbackOverlay() {
     try {
       const res = await bridge.submit({
         comment: comment.trim(),
-        selector: selectorFor(target.el),
-        component: componentChain(target.el),
-        text: (target.el as HTMLElement).innerText?.slice(0, 300) ?? '',
+        ...describe(target.el),
         rect: { x: r.x, y: r.y, width: r.width, height: r.height },
         target: sendTo,
         includeFull
@@ -180,13 +241,15 @@ export function FeedbackOverlay() {
     setTimeout(() => setToast(null), hold)
   }
 
-  const box = target?.rect ?? hover
+  const box = target?.rect ?? hover ?? (askOpen && !active ? askEl?.rect : null)
+  const picking = active && mode === 'ask'
+  const showBubbles = showCommentBubble({ setting: bubbleSetting, active, toast: !!toast }) || askOpen
   const popTop = target ? Math.min(target.rect.bottom + 8, window.innerHeight - 270) : 0
   const popLeft = target ? Math.min(Math.max(8, target.rect.left), window.innerWidth - 336) : 0
 
   return (
     <div {...{ [UI_ATTR]: '' }}>
-      {active && box && (
+      {(active || askOpen) && box && (
         <div
           style={{
             position: 'fixed',
@@ -317,30 +380,182 @@ export function FeedbackOverlay() {
           </div>
         </div>
       )}
-      {showCommentBubble({ setting: bubbleSetting, active, toast: !!toast }) && (
-        <button
-          onClick={() => {
-            setActive((a) => !a)
-            setTarget(null)
-            setHover(null)
-          }}
-          title={keyLabel('Comment mode (⌘⇧K)')}
+      {askOpen && !picking && (
+        <div
           style={{
             position: 'fixed',
             right: 12,
-            bottom: 12,
+            bottom: 52,
+            width: 380,
+            maxHeight: '70vh',
+            display: 'flex',
+            flexDirection: 'column',
             zIndex: 2147483647,
-            ...btn(active),
-            borderRadius: 999,
-            padding: '6px 12px',
-            opacity: active ? 1 : 0.7
+            background: '#262321',
+            border: '1px solid #f59e0b',
+            borderRadius: 8,
+            padding: 10,
+            boxShadow: '0 8px 24px rgba(0,0,0,0.5)',
+            font: '13px system-ui',
+            color: '#eee'
           }}
         >
-          {toast ?? (active ? 'Click something to comment · Esc to exit' : keyLabel('💬 Comment ⌘⇧K'))}
-        </button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6, fontSize: 12, color: '#aaa' }}>
+            <span style={{ flex: 1 }}>Ask how Choo Choo works</span>
+            {thread.length > 0 && (
+              <button onClick={() => setThread([])} style={btn(false)} title="Start over">
+                Clear
+              </button>
+            )}
+            <button onClick={() => setAskOpen(false)} style={btn(false)} title="Close (Esc)">
+              ✕
+            </button>
+          </div>
+          {(thread.length > 0 || askBusy) && (
+            <div ref={answersRef} style={{ overflowY: 'auto', minHeight: 0, flex: '0 1 auto', marginBottom: 8, lineHeight: 1.45 }}>
+              {thread.map((t, i) => (
+                <div key={i} style={{ marginBottom: 10 }}>
+                  <div style={{ color: '#f59e0b', fontWeight: 600, marginBottom: 2 }}>{t.question}</div>
+                  <div style={{ color: t.failed ? '#f87171' : '#ddd' }}>
+                    <ReactMarkdown remarkPlugins={[remarkGfm]} components={MD}>
+                      {t.answer}
+                    </ReactMarkdown>
+                  </div>
+                </div>
+              ))}
+              {askBusy && <div style={{ color: '#999' }}>Reading the docs…</div>}
+            </div>
+          )}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6, fontSize: 11, color: '#bbb', flexWrap: 'wrap' }}>
+            {askEl ? (
+              <span style={{ ...chip, display: 'inline-flex', alignItems: 'center', gap: 4, maxWidth: '100%' }} title={askEl.selector}>
+                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>About: {askEl.component?.split(' < ')[0] ?? askEl.selector.split(' > ').pop()}</span>
+                <button onClick={() => setAskEl(null)} style={{ background: 'none', border: 'none', color: '#bbb', cursor: 'pointer', padding: 0 }} title="Ask about the whole app">
+                  ✕
+                </button>
+              </span>
+            ) : (
+              <span style={chip}>About: the whole app</span>
+            )}
+            <button
+              onClick={() => {
+                setMode('ask')
+                setActive(true)
+                setTarget(null)
+              }}
+              style={btn(false)}
+              title="Click any part of the app to ask about it"
+            >
+              🎯 Point at something
+            </button>
+          </div>
+          <textarea
+            ref={askRef}
+            value={askText}
+            onChange={(e) => setAskText(e.target.value)}
+            onKeyDown={(e) => {
+              e.stopPropagation()
+              if (e.key === 'Enter' && (mod(e) || !e.shiftKey)) {
+                e.preventDefault()
+                void ask()
+              } else if (e.key === 'Escape') setAskOpen(false)
+            }}
+            placeholder={askEl ? 'What does this do? (Enter to ask)' : 'How do I…? Where is…? (Enter to ask)'}
+            rows={2}
+            style={{
+              width: '100%',
+              boxSizing: 'border-box',
+              background: '#1a1817',
+              color: '#eee',
+              border: '1px solid #444',
+              borderRadius: 6,
+              padding: 6,
+              resize: 'vertical',
+              font: 'inherit'
+            }}
+          />
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 6 }}>
+            <span style={{ flex: 1, fontSize: 11, color: '#999' }}>Answered by Claude from Choo Choo's docs.</span>
+            <button onClick={() => void ask()} disabled={askBusy || (!askText.trim() && !askEl)} style={btn(true)}>
+              Ask
+            </button>
+          </div>
+        </div>
+      )}
+      {showBubbles && (
+        <div style={{ position: 'fixed', right: 12, bottom: 12, zIndex: 2147483647, display: 'flex', gap: 6, alignItems: 'center' }}>
+          {!(active && mode === 'comment') && (
+            <button
+              onClick={() => {
+                if (picking) setActive(false)
+                else if (askOpen) setAskOpen(false)
+                else openAsk()
+              }}
+              title="Ask how something in Choo Choo works"
+              data-tour="ask-button"
+              style={{ ...btn(askOpen || picking), borderRadius: 999, padding: '6px 12px', opacity: askOpen || picking ? 1 : 0.7 }}
+            >
+              {picking ? 'Click something to ask about · Esc to go back' : '❓ Ask'}
+            </button>
+          )}
+          {!picking && (
+            <button
+              onClick={() => {
+                setMode('comment')
+                setAskOpen(false)
+                setActive((a) => !a)
+                setTarget(null)
+                setHover(null)
+              }}
+              title={keyLabel('Comment mode (⌘⇧K)')}
+              style={{
+                ...btn(active),
+                borderRadius: 999,
+                padding: '6px 12px',
+                opacity: active ? 1 : 0.7
+              }}
+            >
+              {toast ?? (active ? 'Click something to comment · Esc to exit' : keyLabel('💬 Comment ⌘⇧K'))}
+            </button>
+          )}
+        </div>
       )}
     </div>
   )
+}
+
+/** The fields comment mode and Ask both send about a clicked element. */
+function describe(el: Element): AskElement {
+  return {
+    selector: selectorFor(el),
+    component: componentChain(el),
+    text: (el as HTMLElement).innerText?.slice(0, 300) ?? ''
+  }
+}
+
+const MD = {
+  p: (p: { children?: React.ReactNode }) => <p style={{ margin: '0 0 6px' }}>{p.children}</p>,
+  ul: (p: { children?: React.ReactNode }) => <ul style={{ margin: '0 0 6px', paddingLeft: 18, listStyle: 'disc' }}>{p.children}</ul>,
+  ol: (p: { children?: React.ReactNode }) => <ol style={{ margin: '0 0 6px', paddingLeft: 18, listStyle: 'decimal' }}>{p.children}</ol>,
+  code: (p: { children?: React.ReactNode }) => <code style={{ background: '#3a3633', borderRadius: 3, padding: '0 3px', fontSize: 12 }}>{p.children}</code>,
+  // Only web links, opened in the browser. The README's relative links (docs/…) would navigate the app window.
+  a: (p: { children?: React.ReactNode; href?: string }) =>
+    p.href && /^https?:\/\//.test(p.href) ? (
+      <a
+        href={p.href}
+        onClick={(e) => {
+          e.preventDefault()
+          void window.api.openExternal(p.href!)
+        }}
+        style={{ color: '#f59e0b', cursor: 'pointer' }}
+      >
+        {p.children}
+      </a>
+    ) : (
+      <span>{p.children}</span>
+    ),
+  // README GIF paths don't resolve inside the app.
+  img: () => null
 }
 
 const field: React.CSSProperties = {

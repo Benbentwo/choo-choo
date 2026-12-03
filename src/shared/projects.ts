@@ -205,18 +205,29 @@ export const threadKey = (n: ThreadNode) => n.thread?.id ?? 'none'
 export const treeWorkspaces = (tree: ThreadNode[]): Workspace[] => tree.flatMap((n) => n.repos.flatMap((r) => r.workspaces))
 
 /**
- * A project's Pull requests list: the work in its tree that has a PR, by repo in the tree's repo
- * order. Rows also stay under the thread that owns them; this is a second view, not a move.
+ * A project's Pull requests list, for reviewing: work no thread owns that has a PR (a colleague's
+ * PR opened into the project, say), by repo in the tree's repo order. Those rows move out of the
+ * "No thread" node; it keeps only work without a PR, and drops out once empty. PRs a thread
+ * started stay under that thread only. Returns the trimmed tree alongside the list.
  */
-export function projectPrs(tree: ThreadNode[], hasPr: (wsId: string) => boolean): { repo: Repo; workspaces: Workspace[] }[] {
-  const byId = new Map<string, { repo: Repo; workspaces: Workspace[] }>()
-  for (const { repo, workspaces } of tree.flatMap((n) => n.repos)) {
-    const withPr = workspaces.filter((w) => hasPr(w.id))
-    if (!withPr.length) continue
-    const cur = byId.get(repo.id)
-    byId.set(repo.id, { repo, workspaces: [...(cur?.workspaces ?? []), ...withPr] })
+export function projectPrs(tree: ThreadNode[], hasPr: (w: Workspace) => boolean): { prs: { repo: Repo; workspaces: Workspace[] }[]; tree: ThreadNode[] } {
+  const prs: { repo: Repo; workspaces: Workspace[] }[] = []
+  const rest: ThreadNode[] = []
+  for (const node of tree) {
+    if (node.thread) {
+      rest.push(node)
+      continue
+    }
+    const repos: ThreadNode['repos'] = []
+    for (const { repo, workspaces } of node.repos) {
+      const withPr = workspaces.filter(hasPr)
+      const without = workspaces.filter((w) => !hasPr(w))
+      if (withPr.length) prs.push({ repo, workspaces: withPr })
+      if (without.length) repos.push({ repo, workspaces: without })
+    }
+    if (repos.length) rest.push({ ...node, repos })
   }
-  return [...byId.values()].map((r) => ({ ...r, workspaces: r.workspaces.sort((a, b) => b.createdAt - a.createdAt) }))
+  return { prs, tree: rest }
 }
 
 /** Keys in Settings.sidebarCollapsed for folding the Projects section, the Repos list, a project, a thread in it, or a repo in a thread. */

@@ -48,6 +48,9 @@ describe('git', () => {
   it('diffs tracked and untracked files', async () => {
     expect(await g.fileDiff(wt, 'main', 'a.txt')).toContain('+TWO')
     expect(await g.fileDiff(wt, 'main', 'scripts/new.mjs')).toContain('+x')
+    // Deleted in a commit: gone from the index and the disk, but still diffed against the base.
+    expect(await g.fileDiff(wt, 'main', 'gone.txt')).toContain('-bye')
+    expect(await g.fileDiff(wt, 'main', 'gone.txt', true)).toContain('-bye')
   })
 
   it('normalizes rename paths', () => {

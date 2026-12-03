@@ -297,11 +297,46 @@ export function preparedText(c: Pick<ReviewFinding, 'message' | 'suggestion'>): 
   return `${c.message.trim()}\n\n${suggestionBlock(c.suggestion)}`
 }
 
+/**
+ * A comment's text from its message and an optional suggested change (null or blank: none). A
+ * suggestion can go without a message, as on GitHub.
+ */
+export function commentText(message: string, suggestion: string | null | undefined): string {
+  const s = suggestion?.replace(/\n+$/, '')
+  if (s === undefined || s === null || !s.trim()) return message.trim()
+  return message.trim() ? preparedText({ message, suggestion: s }) : suggestionBlock(s)
+}
+
 /** A draft's text split into its message and the suggested change at its end, if it has one. */
 export function splitSuggestion(text: string): { message: string; suggestion?: string } {
   const m = text.match(/^([\s\S]*?)\n*(`{3,})suggestion[ \t]*\n([\s\S]*?)\n?\2[ \t]*\s*$/)
   if (!m) return { message: text }
   return { message: m[1].trim(), suggestion: m[3] }
+}
+
+/**
+ * The lines a ```suggestion would replace, from a draft's `code` (rows like "+ text", "  text",
+ * "- text"). GitHub suggestions replace the new side, so removed rows are left out.
+ */
+export function replacedLines(code: string | undefined): string[] {
+  if (!code) return []
+  return code
+    .split('\n')
+    .filter((l) => !l.startsWith('-'))
+    .map((l) => l.slice(2))
+}
+
+/**
+ * The lines a GitHub thread is on, from the end of its diff hunk: the last `count` rows that aren't
+ * removals (a thread on the new side covers new-side lines).
+ */
+export function hunkTail(diffHunk: string | undefined, count: number): string[] {
+  if (!diffHunk || count < 1) return []
+  const rows = diffHunk
+    .split('\n')
+    .filter((l) => !l.startsWith('@@') && !l.startsWith('-') && !l.startsWith('\\'))
+    .map((l) => l.slice(1))
+  return rows.slice(-count)
 }
 
 /** `file:12` or `file:10-14`. */

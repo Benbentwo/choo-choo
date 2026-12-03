@@ -6,11 +6,12 @@ import type { InboxPr, PrInbox } from '@shared/prInbox'
 import { NO_FILTERS, type PrFilters } from '@shared/prFilters'
 import type { Automation, AutomationRun } from '@shared/automations'
 import type { QueueItem, QueueTarget, ResetLog, UsageLimitState } from '@shared/continueWork'
-import { isTheirs, type CommentDest, type PrHeadSync, type PrReviewInfo } from '@shared/prReview'
+import { isTheirs, splitSuggestion, type CommentDest, type PrHeadSync, type PrReviewInfo } from '@shared/prReview'
 import type { Interdiff } from '@shared/reviewUpdates'
 import * as L from '@shared/layout'
 import { diffBase } from '@shared/stack'
-import { DEFAULT_SETTINGS, type BackgroundTask, type Effort, type ModelId, type ModelDetails, type WorkspaceSource, type PermissionRequest, type AppState, type Chat, type ChatItem, type DiffStats, type Repo, type RepoGroup, type PrInfo, type SourceOption, type Settings, type Workspace, type Leftover, type StackStatus, type ReviewFinding } from '@shared/types'
+import { DEFAULT_SETTINGS, type BackgroundTask, type Effort, type ModelId, type ModelDetails, type WorkspaceSource, type PermissionRequest, type AppState, type Chat, type ChatItem, type DiffStats, type Repo, type RepoGroup, type PrInfo, type PrComment, type SourceOption, type Settings, type Workspace, type Leftover, type StackStatus, type ReviewFinding } from '@shared/types'
+import type { DiscussionTurn } from '@shared/draftDiscussion'
 
 export type Doc = L.Doc
 
@@ -99,6 +100,12 @@ interface UI {
   openDoc: Record<string, Doc | null>
   /** Comments on diff lines, per workspace: queued for the agent, or drafts in the person's GitHub review. */
   codeComments: Record<string, CodeComment[]>
+  /** PR review feedback queued in a workspace's composer, sent with the next message. */
+  prQueue: Record<string, PrComment[]>
+  /** The GitHub review draft being gone through, per workspace: highlighted in the Review tab and the diff. */
+  currentDraft: Record<string, string | null>
+  /** Bumped on every go-to, so going to the same draft again scrolls back to it. */
+  draftNav: number
   droppedDrafts: Record<string, DroppedDraft[]>
   /** Review chats whose findings were turned into GitHub review drafts (once each). */
   draftedReviews: string[]
@@ -206,6 +213,9 @@ export const useStore = create<UI>((set, get) => ({
   activeChat: {},
   openDoc: {},
   codeComments: loadCodeComments(),
+  prQueue: loadPrQueue(),
+  currentDraft: {},
+  draftNav: 0,
   droppedDrafts: loadDropped(),
   draftedReviews: loadDraftedReviews(),
   prReview: {},
@@ -1013,6 +1023,12 @@ export interface CodeComment {
   edited?: boolean
   /** What the AI first wrote, so submitting can tell what the person changed (review lessons). */
   aiText?: string
+  /** The AI's one-line gist of the comment, shown in the Review tab's list. Never posted; cleared when the text is edited. */
+  tldr?: string
+  /** Talking an AI draft over with the review chat that wrote it: the turns so far. */
+  discussion?: DiscussionTurn[]
+  /** The discussion turn waiting for the review chat's answer. */
+  discussing?: string
   /** The worktree's commit the line numbers belong to; moved along when new commits come in. */
   commit?: string
   /** New commits changed the commented lines: shown for the person to check before it's posted. */
@@ -1057,6 +1073,40 @@ export function removeCodeComment(wsId: string, id: string) {
   if (c?.aiText && destOf(c) === 'github') setDroppedDrafts(wsId, (list) => [...list, { file: c.file, start: c.start, end: c.end, text: c.aiText! }])
 }
 
+/** Opens a draft comment where it sits in the diff and makes it the one being gone through. */
+export function goToDraft(wsId: string, c: CodeComment) {
+  const s = useStore.getState()
+  s.set({ currentDraft: { ...s.currentDraft, [wsId]: c.id }, draftNav: s.draftNav + 1 })
+  openDoc(wsId, { kind: 'diff', path: c.file, ...(c.end > 0 && c.side === 'new' ? { line: c.end } : {}) })
+}
+
+/** Saves an edit to a draft's text. A changed AI draft is marked edited and loses its tl;dr, which no longer fits. */
+export function editCodeComment(wsId: string, id: string, text: string) {
+  setCodeComments(wsId, (list) => list.map((x) => (x.id !== id || x.text === text ? x : { ...x, text, tldr: undefined, ...(x.reviewChat ? { edited: true } : {}) })))
+}
+
+/** Your GitHub review's drafts in reading order (file, then line), as the Review tab numbers them and Next goes through them. */
+export function reviewOrder(list: CodeComment[]): CodeComment[] {
+  return list.filter((c) => destOf(c) === 'github').sort((a, b) => (a.file < b.file ? -1 : a.file > b.file ? 1 : a.start - b.start || a.end - b.end))
+}
+
+/** Comments per file, for counts in the Changes list: the workspace's drafts plus the PR's open line threads. */
+export function commentCounts(drafts: Pick<CodeComment, 'file'>[], threads: Pick<PrComment, 'kind' | 'path'>[] = []): Map<string, number> {
+  const m = new Map<string, number>()
+  const add = (f: string) => m.set(f, (m.get(f) ?? 0) + 1)
+  for (const c of drafts) add(c.file)
+  for (const t of threads) if (t.kind === 'inline' && t.path) add(t.path)
+  return m
+}
+
+/** The first sentence of a comment, for a draft without a tl;dr. Suggested changes are left out. */
+export function gist(c: Pick<CodeComment, 'text' | 'tldr'>): string {
+  if (c.tldr) return c.tldr
+  const msg = splitSuggestion(c.text).message.trim().replace(/\s+/g, ' ')
+  const m = msg.match(/^.+?[.!?](?=\s|$)/)
+  return m ? m[0] : msg
+}
+
 
 /** Drafts survive a restart: a half-written review is too much to lose. */
 function loadSinceReviewOn(): Record<string, boolean | undefined> {
@@ -1082,6 +1132,33 @@ function loadDraftedReviews(): string[] {
   } catch {
     return []
   }
+}
+
+function loadPrQueue(): Record<string, PrComment[]> {
+  try {
+    return JSON.parse(localStorage.getItem('prQueue') ?? '{}') as Record<string, PrComment[]>
+  } catch {
+    return {}
+  }
+}
+
+/** The PR comments waiting in a workspace's composer as chips. */
+export function setPrQueue(wsId: string, fn: (list: PrComment[]) => PrComment[]) {
+  const st = useStore.getState()
+  const all = { ...st.prQueue, [wsId]: fn(st.prQueue[wsId] ?? []) }
+  if (!all[wsId].length) delete all[wsId]
+  st.set({ prQueue: all })
+  try {
+    localStorage.setItem('prQueue', JSON.stringify(all))
+  } catch {
+    /* storage unavailable */
+  }
+}
+
+/** Adds PR comments to the composer of the workspace's chat, once each, and switches to that chat. */
+export function queuePrComments(wsId: string, chatId: string | undefined, items: PrComment[]) {
+  if (chatId) useStore.getState().setActiveChat(wsId, chatId)
+  setPrQueue(wsId, (list) => [...list, ...items.filter((c) => !list.some((x) => x.id === c.id))])
 }
 
 export function setCodeComments(wsId: string, fn: (list: CodeComment[]) => CodeComment[]) {

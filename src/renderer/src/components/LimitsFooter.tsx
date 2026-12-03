@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import type { LimitWindow, SubscriptionLimits } from '@shared/types'
-import { expireWindow, pace, paceText } from '@shared/limitPace'
+import type { SubscriptionLimits } from '@shared/types'
+import { expireWindow, graphedWindow, pace, paceText } from '@shared/limitPace'
 import { LimitsChart } from './LimitsChart'
 import { useStore, openContinuePage } from '../store'
 
 const ROTATE_MS = 12000
 const FADE_MS = 600
+const RESET_TEXT = 'Reset. The next window starts with your next message.'
 
 function resetsIn(ts?: number): string {
   if (!ts) return ''
@@ -83,13 +84,10 @@ export function LimitsFooter() {
   const now = Date.now()
   const expired = limits.map((l) => ({ ...l, windows: l.windows.map((w) => expireWindow(w, now)) }))
   const cur = expired[i % expired.length]
-  // The graph follows the shortest window that has timing, since it moves first.
-  const graphed = (l: SubscriptionLimits): LimitWindow | undefined => l.windows.find((w) => pace(w, now))
-  const g = graphed(cur)
-  const gp = g ? pace(g, now) : null
+  const graph = graphedWindow(cur.windows, now)
   // Keep the height of the tallest provider so the sidebar doesn't jump as it rotates.
   const rows = Math.max(...expired.map((l) => Math.min(3, l.windows.length)))
-  const anyGraph = expired.some((l) => graphed(l))
+  const anyGraph = expired.some((l) => graphedWindow(l.windows, now))
   return (
     <div ref={box} className="relative">
       {detail && <LimitsDetail l={cur} now={now} />}
@@ -120,11 +118,14 @@ export function LimitsFooter() {
               </span>
             )}
           </div>
-          {g && gp && (
+          {graph && (
             <div className="mb-1.5">
-              <LimitsChart w={g} p={gp} height={40} now={now} />
-              <div className={`mt-1 truncate text-[10.5px] ${gp.status === 'on-track' ? 'text-faint' : gp.status === 'ahead' ? 'text-amber-400' : 'text-del'}`} title={paceText(g, gp, now)}>
-                {g.label}: {paceText(g, gp, now)}
+              <LimitsChart w={graph.w} p={graph.p} height={40} now={now} />
+              <div
+                className={`mt-1 truncate text-[10.5px] ${graph.p.status === 'on-track' ? 'text-faint' : graph.p.status === 'ahead' ? 'text-amber-400' : 'text-del'}`}
+                title={graph.idle ? RESET_TEXT : paceText(graph.w, graph.p, now)}
+              >
+                {graph.w.label}: {graph.idle ? RESET_TEXT : paceText(graph.w, graph.p, now)}
               </div>
             </div>
           )}
@@ -174,7 +175,7 @@ function LimitsDetail({ l, now }: { l: SubscriptionLimits; now: number }) {
                 <div className={`mt-1 text-[11px] ${p.status === 'on-track' ? 'text-faint' : p.status === 'ahead' ? 'text-amber-400' : 'text-del'}`}>{paceText(w, p, now)}</div>
               </>
             ) : (
-              <div className="text-[11px] text-faint">No reset time reported, so there's nothing to graph.</div>
+              <div className="text-[11px] text-faint">{w.windowMs && w.percent === 0 ? RESET_TEXT : "No reset time reported, so there's nothing to graph."}</div>
             )}
           </div>
         )

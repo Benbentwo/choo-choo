@@ -27,6 +27,8 @@ export interface Repo {
   scripts?: Scripts
   /** Extra or replacement system prompt for agents in this repo. */
   systemPrompt?: PromptCustom
+  /** GitHub logins (often bots) whose PR comments are left out of "Address comments" and the comment list. */
+  ignoredCommenters?: string[]
 }
 
 /**
@@ -322,6 +324,8 @@ export interface Chat {
   advisorBlocker?: boolean
   /** Plan mode: the agent researches and proposes a plan without editing files. */
   planMode?: boolean
+  /** Claude Code's suggested next prompt from the last turn (shared/promptSuggestion.ts). Cleared when a turn starts. */
+  suggestion?: string
   /** When the person last saved the plan file from the plan document. */
   planEditedAt?: number
   /** Extra folders the agent may read and edit. */
@@ -582,6 +586,8 @@ export interface Settings extends AppearanceSettings {
   defaultPermission: Permission
   /** A message sent while Claude is working: steer folds it into the running turn, queue sends it after. */
   whileRunning?: 'steer' | 'queue'
+  /** Ask Claude Code for a suggested next prompt after each turn, shown as ghost text in the message box. Missing means on. */
+  promptSuggestions?: boolean
   /** How chats show Claude's work. Compact folds each stretch of tool calls into one collapsed Working row. */
   chatFormat?: 'full' | 'compact'
   /** Orgs ("owner") or repos ("owner/repo") left off the PRs page on this machine. */
@@ -802,6 +808,7 @@ export const DEFAULT_SETTINGS: Settings = {
   defaultEffort: 'high',
   defaultPermission: 'full',
   whileRunning: 'steer',
+  promptSuggestions: true,
   chatFormat: 'full',
   branchPrefix: '',
   anthropicApiKey: '',
@@ -1045,6 +1052,8 @@ export interface Api {
   removeRepo(repoId: string): Promise<void>
   setRepoHidden(repoId: string, hidden: boolean): Promise<void>
   setRepoPrompt(repoId: string, prompt: PromptCustom | undefined): Promise<void>
+  /** PR commenters (often bots) this repo ignores. */
+  setRepoIgnoredCommenters(repoId: string, logins: string[]): Promise<void>
   /** The branch new workspaces start from (and PRs target) in this repo. */
   setRepoBaseBranch(repoId: string, branch: string): Promise<void>
   /** `folders` are extra directories the first chat may read and edit (linked workspaces, added folders). */
@@ -1365,9 +1374,10 @@ export interface Api {
   releaseNotes(): Promise<ReleaseNote[]>
   /**
    * What's new after an update: `pending` is what the card shows on this launch (empty for none), `recent`
-   * the newest release's highlights, for reopening it from the command palette or Settings.
+   * the newest release's highlights, for reopening it from the command palette or Settings, and `all`
+   * every highlight this build has, for the history list.
    */
-  whatsNew(): Promise<{ pending: WhatsNewEntry[]; recent: WhatsNewEntry[] }>
+  whatsNew(): Promise<{ pending: WhatsNewEntry[]; recent: WhatsNewEntry[]; all: WhatsNewEntry[] }>
   /** The card was dismissed or finished: its highlights won't show again. */
   whatsNewSeen(ids: string[]): Promise<void>
   /** Runs `claude update` on your installed Claude Code. */
@@ -1393,6 +1403,8 @@ export interface ReviewFinding {
   severity: 'high' | 'medium' | 'low'
   /** What is wrong; for Choo Choo's own review, written as the comment to the PR author. */
   message: string
+  /** A one-line gist of the message, for lists. */
+  tldr?: string
   fix?: string
   /** The exact code to replace lines startLine..line with, posted as a GitHub suggestion. */
   suggestion?: string

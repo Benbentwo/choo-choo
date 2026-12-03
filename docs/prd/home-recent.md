@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | In review (prototype, draft PR) |
+| Status | In review |
 | Owner | Ben |
 | Requested by | Ben, 2026-12-03 |
 | Last updated | 2026-12-03 |
@@ -70,7 +70,7 @@ Home shows the app's name, three start buttons and Explore, so coming back to th
 
 ## Rollout
 
-Prototype behind a draft PR. Pick up where you left off is on by default; mentions are opt-in. No migration.
+Pick up where you left off is on by default; mentions are opt-in. No migration.
 
 ## Open questions
 

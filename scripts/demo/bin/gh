@@ -32,8 +32,18 @@ if (pr && args[0] === 'pr' && args[1] === 'checks') {
   process.exit(0)
 }
 if (pr && args[0] === 'api' && args[1] === 'graphql' && args.some((a) => a.startsWith('query=query($owner'))) {
-  const nodes = []
-  process.stdout.write(JSON.stringify({ data: { viewer: { login: pr.viewer }, repository: { pullRequest: { author: { login: pr.author }, reviewThreads: { nodes }, reviews: { nodes: [] }, comments: { nodes: [] } } } } }))
+  // `pr.threads` (line comments) and `pr.comments` (conversation comments) are open feedback on the PR,
+  // each { author, body, ago } in minutes, threads also { path, line }.
+  // Times count back from when the recorder started, so a refetch doesn't make old comments look new.
+  const now = Number(process.env.CHOO_DEMO_NOW) || Date.now()
+  const at = (m) => new Date(now - (m ?? 30) * 60_000).toISOString()
+  const url = (i) => `https://github.com/${pr.repo}/pull/${pr.number}#discussion_r${1000 + i}`
+  const nodes = (pr.threads ?? []).map((t, i) => ({
+    id: `thread-${i}`, isResolved: false, isOutdated: false, diffSide: 'RIGHT', path: t.path, line: t.line, originalLine: t.line, startLine: null,
+    comments: { nodes: [{ id: `tc-${i}`, author: { login: t.author }, body: t.body, createdAt: at(t.ago), url: url(i), diffHunk: '', state: 'SUBMITTED' }] }
+  }))
+  const comments = (pr.comments ?? []).map((c, i) => ({ id: `ic-${i}`, author: { login: c.author }, body: c.body, createdAt: at(c.ago), url: url(100 + i) }))
+  process.stdout.write(JSON.stringify({ data: { viewer: { login: pr.viewer }, repository: { pullRequest: { author: { login: pr.author }, reviewThreads: { nodes }, reviews: { nodes: [] }, comments: { nodes: comments } } } } }))
   process.exit(0)
 }
 if (pr && args[0] === 'api' && args.some((a) => /pulls\/\d+\/files/.test(a))) {

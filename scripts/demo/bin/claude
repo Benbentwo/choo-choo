@@ -162,12 +162,20 @@ async function playTurn(prompt) {
     duration_ms: Date.now() - started, num_turns: 1, result: '', total_cost_usd: turn?.cost ?? 0.01,
     modelUsage: { [model]: { inputTokens: 1000, outputTokens: 200, contextWindow: turn?.contextWindow ?? 1000000 } }
   })
+  // A turn's `suggestion`: the suggested next prompt Claude Code sends a moment after the result when the
+  // SDK asked for them, and only while the input is still open (closing it cancels the suggestion).
+  if (turn?.suggestion && suggestionsOn) {
+    await sleep(turn.suggestionAfter ?? 700)
+    if (!inputClosed) out({ type: 'prompt_suggestion', suggestion: turn.suggestion, uuid: randomUUID(), session_id: sessionId })
+  }
 }
 
 let queue = Promise.resolve()
 // Prompts that arrived while a turn was playing, reported on each result as Claude Code does.
 let pending = 0
 let inited = false
+let suggestionsOn = false
+let inputClosed = false
 const rl = readline.createInterface({ input: process.stdin })
 rl.on('line', (line) => {
   log(`in ${line.slice(0, 300)}`)
@@ -182,6 +190,7 @@ rl.on('line', (line) => {
   }
   if (m.type === 'control_request') {
     const sub = m.request?.subtype
+    if (sub === 'initialize') suggestionsOn = !!m.request.promptSuggestions
     const response = sub === 'initialize'
       ? { commands: [], agents: [], output_style: 'default', available_output_styles: ['default', 'Proactive', 'Concise', 'Explanatory', 'Learning'], models: [], account: {} }
       : {}
@@ -208,6 +217,7 @@ rl.on('line', (line) => {
   }
 })
 rl.on('close', () => {
+  inputClosed = true
   if (stuck) return
   for (const c of children) c.kill('SIGKILL')
   queue.then(() => process.exit(0))

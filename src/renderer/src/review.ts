@@ -1,6 +1,7 @@
 import { useEffect, useMemo } from 'react'
 import type { Chat, ChatItem, ReviewFinding, Workspace } from '@shared/types'
 import { findingWhere, preparedText, suggestionBlock } from '@shared/prReview'
+import { discussionReply, discussPrompt, isDiscussMessage, parseDraftReply } from '@shared/draftDiscussion'
 import { REVIEW_CRITERIA, SECURITY_RULES } from '@shared/agentRules'
 import { setCodeComments, useStore, type CodeComment } from './store'
 import { usePrDiffTarget, usePrReview } from './prReview'
@@ -34,6 +35,7 @@ export function parseFindings(text: string): ReviewFinding[] | null {
           ...(line && start && start < line ? { startLine: start } : {}),
           severity: SEVERITIES.has(f.severity) ? f.severity : 'medium',
           message: typeof f.message === 'string' ? f.message : f.body,
+          ...(typeof f.tldr === 'string' && f.tldr.trim() ? { tldr: f.tldr.trim() } : {}),
           fix: typeof f.fix === 'string' ? f.fix : undefined,
           ...(suggestion !== undefined ? { suggestion } : {})
         }
@@ -60,6 +62,7 @@ export function splitFindingsBlock(text: string): { before: string; findings: Re
 export function findingsFromItems(items: ChatItem[]): ReviewFinding[] | null {
   for (let i = items.length - 1; i >= 0; i--) {
     const it = items[i]
+    if (it.kind === 'user' && isDiscussMessage(it.text)) continue // talking a draft over isn't a new review
     if (it.kind === 'user') return null // the latest turn had no findings yet
     if (it.kind === 'assistant') {
       const f = parseFindings(it.text)
@@ -83,7 +86,8 @@ export function reportedFindings(input: unknown): ReviewFinding[] | null {
       file: f.file.replace(/^\.?\//, ''),
       line: Number.isInteger(f.line) && f.line > 0 ? f.line : undefined,
       severity: f.verdict === 'CONFIRMED' ? 'high' : f.verdict === 'PLAUSIBLE' ? 'medium' : f.category === 'correctness' ? 'medium' : 'low',
-      message: typeof f.failure_scenario === 'string' && f.failure_scenario ? `${f.summary} ${f.failure_scenario}` : f.summary
+      message: typeof f.failure_scenario === 'string' && f.failure_scenario ? `${f.summary} ${f.failure_scenario}` : f.summary,
+      ...(typeof f.short_summary === 'string' && f.short_summary.trim() ? { tldr: f.short_summary.trim() } : {})
     }))
 }
 
@@ -92,9 +96,10 @@ export const CLAUDE_CODE_REVIEW_PROMPT = '/code-review'
 
 const COMMENTS_FORMAT = [
   'Summarize briefly, then end your reply with every comment in a single ```json block: an array of',
-  '{"file": "path/from/repo/root", "startLine": <first line, only for a range>, "line": <last line>, "severity": "high" | "medium" | "low", "message": "the comment", "suggestion": "replacement code"}.',
+  '{"file": "path/from/repo/root", "startLine": <first line, only for a range>, "line": <last line>, "severity": "high" | "medium" | "low", "tldr": "the gist", "message": "the comment", "suggestion": "replacement code"}.',
   '- Line numbers are in the new version of the file, on lines this branch added or changed where you can.',
   '- Write "message" as the review comment to the PR\'s author: what is wrong and why, in a sentence or two, plain and specific.',
+  '- Set "tldr" to the gist of the comment in under 12 words, for a list the reviewer scans ("Retry loop never stops when the token expires").',
   '- Whenever a concrete code change fixes it, set "suggestion" to the exact code that replaces lines startLine through line (or just line), with the file\'s indentation, ready to post as a GitHub suggested change. Leave "suggestion" out when no exact change applies, when the fix spans other places, or when the code would contain three backticks in a row.',
   'Use [] when there is nothing to comment on.'
 ]
@@ -162,7 +167,7 @@ export function findingDraft(f: ReviewFinding, extra: Partial<CodeComment> = {})
   const end = f.line ?? 0
   const start = f.startLine && f.startLine < end ? f.startLine : end
   const text = f.suggestion ? preparedText(f) : f.fix ? `${f.message}\n\n${f.fix}` : f.message
-  return { id: crypto.randomUUID(), file: f.file, start, end, side: 'new', code: '', text, aiText: text, dest: 'github', fromFinding: true, severity: f.severity, ...extra }
+  return { id: crypto.randomUUID(), file: f.file, start, end, side: 'new', code: '', text, aiText: text, dest: 'github', fromFinding: true, severity: f.severity, ...(f.tldr ? { tldr: f.tldr } : {}), ...extra }
 }
 
 /**
@@ -263,3 +268,77 @@ function fixItem(f: ReviewFinding): string {
 
 export const fixMessage = (f: ReviewFinding) => `Fix this review finding in ${fixItem(f)}`
 
+
+/**
+ * Sends the person's note about an AI draft to the review chat that wrote it. The reply comes back
+ * through useDraftDiscussions. `code` is the lines the draft is on.
+ */
+export async function discussDraft(wsId: string, c: CodeComment, note: string, code?: string[]) {
+  const chatId = c.reviewChat
+  if (!chatId || !note.trim()) return
+  const st = useStore.getState()
+  if (!st.items[chatId]) st.setItems(chatId, await window.api.getChatItems(chatId))
+  const where = `${c.file}:${c.start === c.end ? c.start : `${c.start}-${c.end}`}`
+  const turn = crypto.randomUUID().slice(0, 8)
+  setCodeComments(wsId, (list) => list.map((x) => (x.id === c.id ? { ...x, discussing: turn, discussion: [...(x.discussion ?? []), { who: 'you', text: note.trim() }] } : x)))
+  try {
+    await window.api.sendMessage(chatId, discussPrompt({ id: c.id, turn, where, text: c.text, code, note: note.trim() }))
+  } catch (e) {
+    stopDiscussing(wsId, c.id)
+    throw e
+  }
+}
+
+/** Stops waiting for an answer, e.g. when the review chat was stopped or failed. */
+export function stopDiscussing(wsId: string, id: string, said?: string) {
+  setCodeComments(wsId, (list) => list.map((x) => (x.id === id ? { ...x, discussing: undefined, ...(said ? { discussion: [...(x.discussion ?? []), { who: 'agent' as const, text: said }] } : {}) } : x)))
+}
+
+/**
+ * Puts the review chat's answers into the drafts being discussed: the reply joins the discussion and,
+ * when the agent rewrote the comment, the draft takes the new text (as an edit, so a rerun keeps it and
+ * submitting can learn from it).
+ */
+export function useDraftDiscussions(wsId: string) {
+  // A string, so the selector's result is stable between renders.
+  const sig = useStore((s) =>
+    (s.codeComments[wsId] ?? [])
+      .filter((c) => c.discussing && c.reviewChat)
+      .map((c) => `${c.id}:${s.chats.find((x) => x.id === c.reviewChat)?.status}:${s.items[c.reviewChat!]?.length ?? -1}`)
+      .join('|')
+  )
+  useEffect(() => {
+    if (!sig) return
+    const s = useStore.getState()
+    for (const c of s.codeComments[wsId] ?? []) {
+      if (!c.discussing || !c.reviewChat) continue
+      const chat = s.chats.find((x) => x.id === c.reviewChat)
+      const items = s.items[c.reviewChat]
+      if (!chat) {
+        stopDiscussing(wsId, c.id, 'The review chat is gone, so there was no answer.')
+        continue
+      }
+      if (chat.status === 'running' || !items) continue
+      const r = discussionReply(items, c.id, c.discussing)
+      if (!r.sent) continue
+      if (r.text === null) {
+        // The turn ended (something followed the message) without an answer: stopped or failed.
+        if (r.followed) stopDiscussing(wsId, c.id, 'No answer: the review chat stopped. See it in the Review tab.')
+        continue
+      }
+      const { reply, update } = parseDraftReply(r.text)
+      setCodeComments(wsId, (list) =>
+        list.map((x) => {
+          if (x.id !== c.id) return x
+          const next = update ? preparedText(update) : x.text
+          return {
+            ...x,
+            discussing: undefined,
+            discussion: [...(x.discussion ?? []), { who: 'agent' as const, text: reply || (update ? 'Updated the comment.' : 'No change.') }],
+            ...(next !== x.text ? { text: next, edited: true, tldr: undefined } : {})
+          }
+        })
+      )
+    }
+  }, [sig, wsId])
+}

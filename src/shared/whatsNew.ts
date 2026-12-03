@@ -46,6 +46,49 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     title: 'Start from a Slack thread',
     body: 'Paste a Slack message link (or a Notion page link) as a new workspace’s source. The agent reads it with the Slack or Notion tools you already use in Claude Code, so there’s nothing to set up here.',
     gif: 'slack-links.gif'
+  },
+  {
+    version: '0.4.1',
+    id: 'ask-button',
+    title: 'Ask how Choo Choo works',
+    body: 'The ❓ Ask button at the bottom right answers from the app’s own docs. Ask “how do I…?”, or click Point at something and pick any part of the window to hear what it is and what it does.',
+    gif: 'ask-button.gif',
+    target: 'ask-button'
+  },
+  {
+    version: '0.4.1',
+    id: 'prompt-suggestions',
+    title: 'Your next prompt, one Tab away',
+    body: 'After each reply, the message box guesses what you’ll ask next and shows it greyed out. Press Tab to use it. Turn it off in Settings › General.',
+    gif: 'prompt-suggestions.gif'
+  },
+  {
+    version: '0.4.1',
+    id: 'suggest-change',
+    title: 'Suggest a change in a review comment',
+    body: 'Click a line number in a PR’s diff to comment. Suggest change opens the line for editing and previews it as a diff; in your GitHub review it shows as a suggestion the author can apply.',
+    gif: 'suggest-change.gif'
+  },
+  {
+    version: '0.4.1',
+    id: 'review-walkthrough',
+    title: 'Go through AI review drafts on their code',
+    body: 'AI drafts in your GitHub review read as one-line summaries. Click one to open it on its lines, or Go through in diff to step through them with Next, then submit.',
+    gif: 'review-walkthrough.gif'
+  },
+  {
+    version: '0.4.1',
+    id: 'pr-comments',
+    title: 'Address PR comments with your own note',
+    body: 'Address N comments now adds the feedback to the message box as chips, so you can drop some and add a note before sending. Show comments in the PR menu lists them, and Ignore @author leaves a bot out for that repo.',
+    gif: 'pr-comments.gif'
+  },
+  {
+    version: '0.4.1',
+    id: 'home-recent',
+    title: 'Pick up where you left off',
+    body: 'Home lists the threads and workspaces you were in lately, with their newest message and PR. Turn on Slack and Notion mentions to start a workspace from a message that needs you.',
+    gif: 'home-recent.gif'
   }
 ]
 
@@ -111,6 +154,17 @@ export function latestHighlights(current: string, entries: WhatsNewEntry[] = WHA
   const available = availableHighlights(current, entries)
   const newest = available.at(-1)?.version
   return newest ? available.filter((e) => e.version === newest) : []
+}
+
+/** Every highlight this build has, grouped by release, newest release first (the history list). */
+export function highlightHistory(current: string, entries: WhatsNewEntry[] = WHATS_NEW): { version: string; entries: WhatsNewEntry[] }[] {
+  const groups: { version: string; entries: WhatsNewEntry[] }[] = []
+  for (const e of availableHighlights(current, entries).reverse()) {
+    const g = groups.find((x) => x.version === e.version)
+    if (g) g.entries.unshift(e)
+    else groups.push({ version: e.version, entries: [e] })
+  }
+  return groups
 }
 
 function union(ids: string[], more: Pick<WhatsNewEntry, 'id'>[]): string[] {
