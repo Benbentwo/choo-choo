@@ -27,6 +27,8 @@ export interface Repo {
   scripts?: Scripts
   /** Extra or replacement system prompt for agents in this repo. */
   systemPrompt?: PromptCustom
+  /** GitHub logins (often bots) whose PR comments are left out of "Address comments" and the comment list. */
+  ignoredCommenters?: string[]
 }
 
 /**
@@ -1046,6 +1048,8 @@ export interface Api {
   removeRepo(repoId: string): Promise<void>
   setRepoHidden(repoId: string, hidden: boolean): Promise<void>
   setRepoPrompt(repoId: string, prompt: PromptCustom | undefined): Promise<void>
+  /** PR commenters (often bots) this repo ignores. */
+  setRepoIgnoredCommenters(repoId: string, logins: string[]): Promise<void>
   /** The branch new workspaces start from (and PRs target) in this repo. */
   setRepoBaseBranch(repoId: string, branch: string): Promise<void>
   /** `folders` are extra directories the first chat may read and edit (linked workspaces, added folders). */

@@ -1,0 +1,70 @@
+{
+  "titles": [
+    {
+      "match": "promo code",
+      "title": "Promo code in the cart",
+      "branch": "promo-code"
+    }
+  ],
+  "turns": [
+    {
+      "match": "Address the review feedback on PR #482",
+      "steps": [
+        {
+          "sleep": 600
+        },
+        {
+          "text": "I'll take both of Maya's comments and keep the change small."
+        },
+        {
+          "tool": "Edit",
+          "input": {
+            "file_path": "src/components/CartSummary.tsx"
+          },
+          "writeFile": {
+            "path": "src/components/CartSummary.tsx",
+            "content": "export function CartSummary({ items = [], promo }: { items?: { name: string; price: number }[]; promo?: string }) {\n  const subtotal = items.reduce((s, i) => s + i.price, 0)\n  const discount = promo?.toUpperCase() === 'TRAIL10' ? subtotal * 0.1 : 0\n  const total = subtotal - discount\n  return (\n    <aside>\n      <div>Subtotal: ${subtotal.toFixed(2)}</div>\n      {discount > 0 && <div>Promo: -${discount.toFixed(2)}</div>}\n      <div>Total: ${total.toFixed(2)}</div>\n    </aside>\n  )\n}\n"
+          },
+          "wait": 700
+        },
+        {
+          "text": "Done:\n\n1. **Case** (CartSummary.tsx:3): the code is compared upper-cased, so `trail10` works.\n2. **Subtotal** (CartSummary.tsx:7): subtotal and promo now show two decimals, like the total.\n\nAs you asked, I kept the promo field in `Checkout` for a follow-up PR."
+        }
+      ]
+    },
+    {
+      "match": "promo code",
+      "steps": [
+        {
+          "sleep": 800
+        },
+        {
+          "text": "I'll add a promo code to the cart summary."
+        },
+        {
+          "tool": "Edit",
+          "input": {
+            "file_path": "src/components/CartSummary.tsx"
+          },
+          "writeFile": {
+            "path": "src/components/CartSummary.tsx",
+            "content": "export function CartSummary({ items = [], promo }: { items?: { name: string; price: number }[]; promo?: string }) {\n  const subtotal = items.reduce((s, i) => s + i.price, 0)\n  const discount = promo == 'TRAIL10' ? subtotal * 0.1 : 0\n  const total = subtotal - discount\n  return (\n    <aside>\n      <div>Subtotal: ${subtotal}</div>\n      {discount > 0 && <div>Promo: -${discount}</div>}\n      <div>Total: ${total.toFixed(2)}</div>\n    </aside>\n  )\n}\n"
+          },
+          "result": "Edited.",
+          "wait": 700
+        },
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git commit -am 'Promo code in the cart'"
+          },
+          "bash": "git add -A && git commit -qm 'Promo code in the cart'",
+          "result": "[promo-code] Promo code in the cart"
+        },
+        {
+          "text": "Added a `promo` prop to `CartSummary` that takes 10% off with `TRAIL10`, and committed it."
+        }
+      ]
+    }
+  ]
+}
