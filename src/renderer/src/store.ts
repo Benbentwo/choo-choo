@@ -737,7 +737,7 @@ export async function openPrWorkspace(pr: InboxPr, groupId?: string) {
   }
   let repoId = pr.repoId
   if (!repoId || !st.repos.some((r) => r.id === repoId)) repoId = (await window.api.cloneRepo(pr.repo)).id
-  const { workspace, chat } = await window.api.createWorkspace(repoId, { kind: 'pr', number: pr.number })
+  const { workspace, chat } = await window.api.createWorkspace(repoId, { kind: 'pr', number: pr.number }, [], { reuse: true })
   // In a project, the review reads the project's memory (docs/prd/review-memory.md).
   if (groupId) await window.api.setWorkspaceProject(workspace.id, groupId)
   await refreshState()
