@@ -34,6 +34,7 @@ export function parseFindings(text: string): ReviewFinding[] | null {
           ...(line && start && start < line ? { startLine: start } : {}),
           severity: SEVERITIES.has(f.severity) ? f.severity : 'medium',
           message: typeof f.message === 'string' ? f.message : f.body,
+          ...(typeof f.tldr === 'string' && f.tldr.trim() ? { tldr: f.tldr.trim() } : {}),
           fix: typeof f.fix === 'string' ? f.fix : undefined,
           ...(suggestion !== undefined ? { suggestion } : {})
         }
@@ -83,7 +84,8 @@ export function reportedFindings(input: unknown): ReviewFinding[] | null {
       file: f.file.replace(/^\.?\//, ''),
       line: Number.isInteger(f.line) && f.line > 0 ? f.line : undefined,
       severity: f.verdict === 'CONFIRMED' ? 'high' : f.verdict === 'PLAUSIBLE' ? 'medium' : f.category === 'correctness' ? 'medium' : 'low',
-      message: typeof f.failure_scenario === 'string' && f.failure_scenario ? `${f.summary} ${f.failure_scenario}` : f.summary
+      message: typeof f.failure_scenario === 'string' && f.failure_scenario ? `${f.summary} ${f.failure_scenario}` : f.summary,
+      ...(typeof f.short_summary === 'string' && f.short_summary.trim() ? { tldr: f.short_summary.trim() } : {})
     }))
 }
 
@@ -92,9 +94,10 @@ export const CLAUDE_CODE_REVIEW_PROMPT = '/code-review'
 
 const COMMENTS_FORMAT = [
   'Summarize briefly, then end your reply with every comment in a single ```json block: an array of',
-  '{"file": "path/from/repo/root", "startLine": <first line, only for a range>, "line": <last line>, "severity": "high" | "medium" | "low", "message": "the comment", "suggestion": "replacement code"}.',
+  '{"file": "path/from/repo/root", "startLine": <first line, only for a range>, "line": <last line>, "severity": "high" | "medium" | "low", "tldr": "the gist", "message": "the comment", "suggestion": "replacement code"}.',
   '- Line numbers are in the new version of the file, on lines this branch added or changed where you can.',
   '- Write "message" as the review comment to the PR\'s author: what is wrong and why, in a sentence or two, plain and specific.',
+  '- Set "tldr" to the gist of the comment in under 12 words, for a list the reviewer scans ("Retry loop never stops when the token expires").',
   '- Whenever a concrete code change fixes it, set "suggestion" to the exact code that replaces lines startLine through line (or just line), with the file\'s indentation, ready to post as a GitHub suggested change. Leave "suggestion" out when no exact change applies, when the fix spans other places, or when the code would contain three backticks in a row.',
   'Use [] when there is nothing to comment on.'
 ]
@@ -162,7 +165,7 @@ export function findingDraft(f: ReviewFinding, extra: Partial<CodeComment> = {})
   const end = f.line ?? 0
   const start = f.startLine && f.startLine < end ? f.startLine : end
   const text = f.suggestion ? preparedText(f) : f.fix ? `${f.message}\n\n${f.fix}` : f.message
-  return { id: crypto.randomUUID(), file: f.file, start, end, side: 'new', code: '', text, aiText: text, dest: 'github', fromFinding: true, severity: f.severity, ...extra }
+  return { id: crypto.randomUUID(), file: f.file, start, end, side: 'new', code: '', text, aiText: text, dest: 'github', fromFinding: true, severity: f.severity, ...(f.tldr ? { tldr: f.tldr } : {}), ...extra }
 }
 
 /**

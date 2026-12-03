@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { PrComment, Workspace } from '@shared/types'
-import { useStore, setCodeComments, removeCodeComment, destOf, reportError, type CodeComment } from '../store'
+import { useStore, setCodeComments, removeCodeComment, destOf, reportError, goToDraft, editCodeComment, reviewOrder, type CodeComment } from '../store'
 import { IconBot, IconGithub, IconUp, IconX } from '../icons'
 import { keyLabel } from '../keys'
 import { findingDraft, useDraftReviewComments, useReview, type TaggedFinding } from '../review'
@@ -76,6 +76,10 @@ export function DiffView({ ws, file, line }: { ws: Workspace; file: string; line
   const mine = (findings ?? []).filter((f) => f.file === file)
   const queued = useStore((s) => s.codeComments[ws.id]) ?? []
   const queuedHere = queued.filter((c) => c.file === file)
+  // Your GitHub review's drafts in order, across files, for Previous / Next on each one.
+  const reviewDrafts = reviewOrder(queued)
+  const current = useStore((s) => s.currentDraft[ws.id])
+  const draftNav = useStore((s) => s.draftNav)
   const review = usePrReview(ws)
   const open = review?.pr.state === 'OPEN'
   const { mode } = useWorkspaceMode(ws)
@@ -181,6 +185,12 @@ export function DiffView({ ws, file, line }: { ws: Workspace; file: string; line
       live = false
     }
   }, [ws.id, file, stats, preview, expandable, ctxWanted])
+  // Going through the review's drafts: bring the current one into view once the diff is in.
+  useEffect(() => {
+    if (!current || diff === null) return
+    box.current?.querySelector(`[data-draft="${current}"]`)?.scrollIntoView({ block: 'center' })
+  }, [current, draftNav, diff, full, file])
+
   const fullRows = useMemo(() => (full === null ? [] : parseDiff(full)), [full])
   const gaps = useMemo(() => (expandable && full ? diffGaps(lines, fullRows) : null), [expandable, full, lines, fullRows])
   // Until the whole file is in, the hunk headers say how much is hidden above each hunk.
@@ -297,6 +307,8 @@ export function DiffView({ ws, file, line }: { ws: Workspace; file: string; line
   const findingAdded = (f: ReviewFinding) => queuedHere.some((c) => c.fromFinding && c.start === f.line && c.text.startsWith(f.message))
   /** Queued comments that end on this row. */
   const queuedAt = (l: Line) => queuedHere.filter((c) => (c.side === 'old' ? l.kind === 'del' && l.oldNo === c.end : l.kind !== 'del' && l.newNo === c.end))
+  // Drafts with no row in the code diff (whole-file, or lines the diff doesn't show) go above it, so none is hidden.
+  const unplacedQueued = queuedHere.filter((c) => !lines.some((l) => queuedAt(l).includes(c)))
   const btn = 'rounded-md border border-line px-2 py-0.5 text-[12px] text-muted hover:bg-hover hover:text-fg disabled:opacity-40'
   const Comment = ({ f }: { f: TaggedFinding }) => {
     const problem = f.line ? draftProblem({ file, start: f.startLine && f.startLine < f.line ? f.startLine : f.line, end: f.line, side: 'new', text: '' }, target) : 'This finding has no line.'
@@ -330,8 +342,16 @@ export function DiffView({ ws, file, line }: { ws: Workspace; file: string; line
     const d = destOf(c)
     const problem = d === 'agent' ? draftProblem(c, target) : null
     const isEditing = editing === c.id
+    const at = d === 'github' ? reviewDrafts.findIndex((x) => x.id === c.id) : -1
+    const prev = at > 0 ? reviewDrafts[at - 1] : undefined
+    const next = at >= 0 ? reviewDrafts[at + 1] : undefined
+    const isCurrent = current === c.id
+    const nav = 'text-[12px] text-faint hover:text-fg disabled:opacity-40 disabled:hover:text-faint'
     return (
-      <div className="sticky left-0 my-1 mr-4 ml-[6.5rem] w-[calc(100cqw-7.5rem)] max-w-3xl rounded-md border border-accent/40 bg-panel px-3 py-2 font-sans">
+      <div
+        data-draft={c.id}
+        className={`sticky left-0 my-1 mr-4 ml-[6.5rem] w-[calc(100cqw-7.5rem)] max-w-3xl rounded-md border bg-panel px-3 py-2 font-sans ${isCurrent ? 'border-sky-400 ring-1 ring-sky-400/40' : 'border-accent/40'}`}
+      >
         <div className="mb-1 flex items-center gap-2">
           <span className="text-[12px] font-medium">{c.reviewChat ? (c.edited ? 'You, from AI draft' : 'AI draft') : 'You'}</span>
           {c.severity && <span className={`text-[10.5px] font-medium uppercase ${SEVERITY_STYLE[c.severity]}`}>{c.severity}</span>}
@@ -370,12 +390,32 @@ export function DiffView({ ws, file, line }: { ws: Workspace; file: string; line
             lines={c.start === c.end ? `line ${c.start}` : `lines ${c.start}-${c.end}`}
             onCancel={() => setEditing(null)}
             onSave={(text) => {
-              setCodeComments(ws.id, (list) => list.map((x) => (x.id === c.id ? { ...x, text, ...(x.reviewChat && text !== x.text ? { edited: true } : {}) } : x)))
+              editCodeComment(ws.id, c.id, text)
               setEditing(null)
             }}
           />
         ) : (
           <DraftText text={c.text} />
+        )}
+        {at >= 0 && !isEditing && (
+          <div className="mt-1.5 flex items-center gap-3 border-t border-line/60 pt-1.5" data-testid="draft-nav">
+            <span className="text-[11.5px] text-faint">
+              Draft {at + 1} of {reviewDrafts.length}
+            </span>
+            <span className="flex-1" />
+            <button className={nav} disabled={!prev} onClick={() => prev && goToDraft(ws.id, prev)}>
+              ‹ Previous
+            </button>
+            {next ? (
+              <button className="rounded-md border border-line px-2 py-0.5 text-[12px] text-muted hover:bg-hover hover:text-fg" onClick={() => goToDraft(ws.id, next)}>
+                Next ›
+              </button>
+            ) : (
+              <button className="rounded-md border border-line px-2 py-0.5 text-[12px] text-muted hover:bg-hover hover:text-fg" title="The last draft: summary and Submit are in the Review tab" onClick={() => useStore.getState().set({ rightTab: 'review' })}>
+                Ready to submit ›
+              </button>
+            )}
+          </div>
         )}
       </div>
     )
@@ -496,6 +536,7 @@ export function DiffView({ ws, file, line }: { ws: Workspace; file: string; line
       ))}
       {review && (preview ? previewUnplacedThreads : unplacedThreads).map((t) => <Thread key={t.id} ws={ws} c={t} pr={review.pr} theirs={theirs} />)}
       {preview && previewUnplacedQueued.map((c) => <div key={c.id}>{queuedBox(c)}</div>)}
+      {!preview && !image && unplacedQueued.map((c) => <div key={c.id}>{queuedBox(c)}</div>)}
       {review && outdatedThreads.length > 0 && (
         <details className="mx-4 my-1 font-sans">
           <summary className="cursor-pointer text-[12px] text-faint hover:text-fg">

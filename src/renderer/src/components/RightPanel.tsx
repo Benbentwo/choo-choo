@@ -5,11 +5,11 @@ import type { CheckRun, FileChange, PrComment, PrInfo, Workspace } from '@shared
 import { canUpdateBranch, fixChecksPrompt, nextPrAction, resolveConflictsPrompt, summarizeChecks } from '@shared/prStatus'
 import { newSince, prCommentsPrompt } from '@shared/prComments'
 import { isTheirs, type PrReviewInfo } from '@shared/prReview'
-import { useStore, reportError, openDoc, destOf, savePanelWidth, toggleRightExpanded, type RightTab } from '../store'
+import { useStore, reportError, openDoc, destOf, commentCounts, savePanelWidth, toggleRightExpanded, type RightTab } from '../store'
 import { CHAT_MIN, RIGHT, rightMax, rightWidth, sidebarWidth } from '@shared/panelWidths'
 import { PanelEdge } from './PanelEdge'
 import { PaneClose, closeRightPane } from './PaneToggle'
-import { useFollowPrHead, useWorkspaceMode, type WsMode } from '../prReview'
+import { useFollowPrHead, usePrReview, useWorkspaceMode, type WsMode } from '../prReview'
 import { IconCollapse, IconComment, IconDown, IconEye, IconExpand, IconPR, IconRight, IconSearch } from '../icons'
 import { changeTree, type ChangeNode } from '../changeTree'
 import { keyLabel } from '../keys'
@@ -214,6 +214,9 @@ function ChangesList({ ws, changes: all }: { ws: Workspace; changes: FileChange[
   const add = changes.reduce((n, c) => n + c.additions, 0)
   const del = changes.reduce((n, c) => n + c.deletions, 0)
   const [view, setView] = useChangesView()
+  // Comments on each file, as a GitHub PR's file list shows them: your drafts and the PR's open threads.
+  const review = usePrReview(ws)
+  const counts = commentCounts(s.codeComments[ws.id] ?? [], review?.pr.state === 'OPEN' ? [...review.info.feedback, ...(review.info.pending ?? [])] : [])
   // Folders the person closed; every folder starts open.
   const [closed, setClosed] = useState<Set<string>>(new Set())
   const row = (c: FileChange, label: string, indent: number) => {
@@ -231,6 +234,12 @@ function ChangesList({ ws, changes: all }: { ws: Workspace; changes: FileChange[
           {slash >= 0 && <span className="text-faint">{label.slice(0, slash + 1)}</span>}
           <span className={`${c.status === 'D' ? 'line-through' : ''} ${viewed?.isViewed(c.path) ? 'text-faint' : ''}`}>{label.slice(slash + 1)}</span>
         </span>
+        {!!counts.get(c.path) && (
+          <span className="flex items-center gap-0.5 text-[11px] text-muted" title={`${counts.get(c.path)} comment${counts.get(c.path) === 1 ? '' : 's'} on this file`} data-testid="file-comment-count">
+            <IconComment width={11} height={11} />
+            {counts.get(c.path)}
+          </span>
+        )}
         {viewed?.isViewed(c.path) && (
           <span className="text-[11px] text-add" title="Viewed on GitHub">
             ✓

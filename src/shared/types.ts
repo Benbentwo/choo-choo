@@ -1372,6 +1372,8 @@ export interface ReviewFinding {
   severity: 'high' | 'medium' | 'low'
   /** What is wrong; for Choo Choo's own review, written as the comment to the PR author. */
   message: string
+  /** A one-line gist of the message, for lists. */
+  tldr?: string
   fix?: string
   /** The exact code to replace lines startLine..line with, posted as a GitHub suggestion. */
   suggestion?: string
