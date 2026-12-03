@@ -93,7 +93,8 @@ function ProjectNode({ group, folded, onDragStart, onDragEnd }: { group: RepoGro
   const active = !!orch && s.selectedWs === orch.id && (s.activeChat[orch.id] ?? router?.id) === router?.id
   const tree = projectTree(group, s.repos, s.workspaces, s.chats, orch?.id, { keep: onScreen })
   const count = tree.reduce((n, t) => n + t.repos.reduce((m, r) => m + r.workspaces.length, 0), 0)
-  const prs = useWorkPrs(treeWorkspaces(tree))
+  // Folded projects show no rows, so they don't look PRs up.
+  const prs = useWorkPrs(folded(foldKey.project(group.id)) ? [] : treeWorkspaces(tree))
   const prRepos = projectPrs(tree, (id) => !!prs[id])
   const isFolded = folded(foldKey.project(group.id))
   const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null)
@@ -377,6 +378,7 @@ function ThreadNodeView({ group, node, orchId, folded }: { group: RepoGroup; nod
 
 /** PRs looked up for project rows, so folding and re-rendering don't ask GitHub again. */
 const prCache = new Map<string, { version: number; branch: string; pr: PrInfo | null }>()
+const prInFlight = new Map<string, Promise<PrInfo | null>>()
 
 /** The PR of each workspace, by id, looked up once per PR change. */
 function useWorkPrs(workspaces: Workspace[]): Record<string, PrInfo | null> {
@@ -391,11 +393,19 @@ function useWorkPrs(workspaces: Workspace[]): Record<string, PrInfo | null> {
       const version = versions[w.id] ?? 0
       const c = prCache.get(w.id)
       if (c && c.version === version && c.branch === w.branch) continue
-      void window.api.getPr(w.id).then(
-        (p) => {
+      // The Pull requests row and the thread rows ask for the same PRs at once; share one lookup.
+      const key = `${w.id}:${version}:${w.branch}`
+      let req = prInFlight.get(key)
+      if (!req) {
+        req = window.api.getPr(w.id).then((p) => {
           prCache.set(w.id, { version, branch: w.branch, pr: p })
-          if (live) setPrs((cur) => ({ ...cur, [w.id]: p }))
-        },
+          return p
+        })
+        prInFlight.set(key, req)
+        void req.finally(() => prInFlight.delete(key)).catch(() => {})
+      }
+      req.then(
+        (p) => live && setPrs((cur) => ({ ...cur, [w.id]: p })),
         () => {}
       )
     }
