@@ -573,7 +573,7 @@ function SettingsModal({ onClose }: { onClose: () => void }) {
             <Row label="GitHub link previews" hint="GitHub links in chat show as short pills like repo#12 with a state dot. Hover any GitHub link for a card with its title, state, checks and reviews. Uses your gh sign-in.">
               <input type="checkbox" checked={settings.githubLinkPreviews !== false} onChange={(e) => void save({ githubLinkPreviews: e.target.checked })} />
             </Row>
-            <Row label="Comment bubble" hint={keyLabel('Show the 💬 Comment button at the bottom right. Click it, or press ⌘⇧K, then click anything in the app to ask for a change: it opens a workspace on choo-choo or a GitHub issue.')}>
+            <Row label="Comment bubble" hint={keyLabel('Show the 💬 Comment and ❓ Ask buttons at the bottom right. Comment (or ⌘⇧K): click anything in the app to ask for a change; it opens a workspace on choo-choo or a GitHub issue. Ask: ask how something works, or point at it first.')}>
               <input type="checkbox" checked={settings.commentBubble !== false} onChange={(e) => void save({ commentBubble: e.target.checked })} />
             </Row>
             <Row label="Workspaces folder" hint="Where new workspaces are created. Empty uses ~/choo-choo/workspaces.">

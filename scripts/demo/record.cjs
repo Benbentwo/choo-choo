@@ -63,12 +63,12 @@ async function launch(world, script, video, ghData, update, whatsNew) {
   return { app, page }
 }
 
-/** A visible pointer, a click ripple, and no comment bubble or sha-dev version. */
-async function dress(page) {
-  await page.evaluate(() => {
+/** A visible pointer, a click ripple, and no comment or Ask bubble (unless `bubbles`) or sha-dev version. */
+async function dress(page, bubbles = false) {
+  await page.evaluate((bubbles) => {
     const style = document.createElement('style')
     style.textContent = `
-      button[title^="Comment mode"] { display: none !important; }
+      ${bubbles ? '' : 'button[title^="Comment mode"], button[title^="Ask how something"] { display: none !important; }'}
       #demo-cursor { position: fixed; z-index: 2147483647; pointer-events: none; width: 22px; height: 22px; left: 0; top: 0;
         transform: translate(-3px, -2px); transition: left .02s linear, top .02s linear; }
       .demo-ripple { position: fixed; z-index: 2147483646; pointer-events: none; width: 28px; height: 28px; margin: -14px 0 0 -14px;
@@ -94,7 +94,7 @@ async function dress(page) {
     const hideDev = () => document.querySelectorAll('aside span').forEach((s) => { if (/-dev$/.test(s.textContent ?? '')) s.textContent = '' })
     hideDev()
     new MutationObserver(hideDev).observe(document.body, { subtree: true, childList: true, characterData: true })
-  })
+  }, bubbles)
 }
 
 function director(app, page) {
@@ -197,14 +197,14 @@ async function record(name, { script, gh, update, whatsNew, settings, groups, me
   const t0 = Date.now()
   const { app, page } = await launch(world, script, opts?.noGif ? undefined : video, gh, update, whatsNew)
   await page.waitForTimeout(1500)
-  await dress(page)
+  await dress(page, opts?.bubbles)
   // A scene that restarts the app gets `relaunch`, which closes it and opens it again on the same world.
   const ctx = { app, page }
   const relaunch = async () => {
     await ctx.app.close()
     Object.assign(ctx, await launch(world, script, undefined, gh, update, whatsNew))
     await ctx.page.waitForTimeout(1500)
-    await dress(ctx.page)
+    await dress(ctx.page, opts?.bubbles)
     return director(ctx.app, ctx.page)
   }
   // `d.startGif()` cuts the GIF to start there (a little before), skipping setup the GIF doesn't need to show.
@@ -244,6 +244,32 @@ async function startWorkspace(d, text) {
 const scenes = {
   // The message box formats Markdown as it's typed: inline code once the closing backtick is in,
   // bold, a list and a code block. The text sent stays plain Markdown.
+  // The ❓ Ask bubble answers how the app works from its own docs: a question, then a pointed-at part of the app.
+  'ask': () =>
+    record('ask', { script: 'ask.json', opts: { bubbles: true } }, async (d) => {
+      await d.wait(800)
+      const bubble = d.page.getByRole('button', { name: '❓ Ask' })
+      await d.click(bubble)
+      await d.wait(600)
+      await d.type("How do I review a coworker's PR with AI comments?", 30)
+      await d.wait(300)
+      await d.page.keyboard.press('Enter')
+      await d.page.getByText('Submit review to GitHub', { exact: false }).first().waitFor({ timeout: 20_000 })
+      await d.wait(2600)
+      await d.shot?.('1-answer')
+      await d.click(d.page.getByRole('button', { name: /Point at something/ }))
+      await d.wait(500)
+      await d.moveTo(d.side('PRs'), 800)
+      await d.wait(700)
+      await d.shot?.('2-pointing')
+      await d.click(d.side('PRs'), 200)
+      await d.wait(700)
+      await d.page.keyboard.press('Enter')
+      await d.page.getByText('Since your review', { exact: false }).first().waitFor({ timeout: 20_000 })
+      await d.wait(2800)
+      await d.shot?.('3-pointed-answer')
+    }),
+
   'composer-markdown': () =>
     record('composer-markdown', { script: 'workspaces.json' }, async (d) => {
       await d.wait(500)

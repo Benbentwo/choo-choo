@@ -31,6 +31,7 @@ import { suggestName, suggestTitleFromChats } from './naming'
 import * as updates from './updater'
 import * as whatsNew from './whatsNew'
 import { registerUiComment } from './uiComment'
+import { registerUiAsk } from './uiAsk'
 import * as conductor from './conductorImport'
 import { cliOutputStyles, modelDetails } from './models'
 import { initLimitsHistory, subscriptionLimits } from './limits'
@@ -1983,7 +1984,11 @@ function buildMenu() {
       ]
     },
     { role: 'windowMenu' },
-    { role: 'help', submenu: [{ label: 'Comment on Choo Choo…', accelerator: 'CmdOrCtrl+Shift+K', click: m('comment-mode') }] }
+    { role: 'help', submenu: [
+        { label: 'Comment on Choo Choo…', accelerator: 'CmdOrCtrl+Shift+K', click: m('comment-mode') },
+        { label: 'Ask how Choo Choo works…', click: m('ask-mode') }
+      ]
+    }
   ]
   Menu.setApplicationMenu(Menu.buildFromTemplate(template))
 }
@@ -2171,6 +2176,7 @@ app.whenReady().then(async () => {
     createWorkspace: (repoId, o) => createWorkspace(repoId, undefined, [], o),
     sendToChat: (chat, text, images) => sendToChat(chat, text, images)
   })
+  registerUiAsk()
   buildMenu()
   createWindow()
   automations.init({

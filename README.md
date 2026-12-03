@@ -165,6 +165,7 @@ Choo Choo is an open-source, community-driven option for people who want to keep
 - **Output style.** Pick how Claude writes in every chat: Claude Code's built-in styles, ones from your plugins, or your own prompt. A chat can still pick its own from its model menu.
 - **Suggested next prompts.** After a reply, the message box shows Claude Code's guess at what you'll ask next. Press Tab to use it.
 - **Searchable Settings.** Press ⌘F in Settings and type; Enter jumps to the setting and highlights it.
+- **Ask how it works.** Click ❓ Ask at the bottom right and ask how to do something, or point at any part of the app and ask what it does. Claude answers from the app's own docs with your Claude Code sign-in.
 
 <p align="center">
   <img src="docs/media/gifs/output-style.gif" alt="In Settings, Prompts, Output style is set to Custom and a short prompt is typed: lead with the result, then at most three bullets. In a chat's model menu, the Output style section shows Settings default (Custom) checked, with Default, Proactive, Concise, Explanatory, Learning and Custom to pick from." width="900">
@@ -176,6 +177,10 @@ Choo Choo is an open-source, community-driven option for people who want to keep
 
 <p align="center">
   <img src="docs/media/gifs/settings-search.gif" alt="Typing notif in Settings search lists matching settings from General, Reviews and Continue work. Enter opens one and highlights it, then dark mode finds Theme." width="900">
+</p>
+
+<p align="center">
+  <img src="docs/media/gifs/ask.gif" alt="Clicking the Ask bubble at the bottom right opens a box. Asked how to review a coworker's PR with AI comments, Claude answers from the app's docs with the steps. Then Point at something is clicked, the PRs link in the sidebar is clicked, and Claude says what the PRs page is and what can be done there." width="900">
 </p>
 
 <p align="center">

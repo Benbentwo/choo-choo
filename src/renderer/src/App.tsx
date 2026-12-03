@@ -110,6 +110,8 @@ export function App() {
           return st.set({ modal: 'settings' })
         case 'comment-mode':
           return void window.dispatchEvent(new Event('choo:comment-mode'))
+        case 'ask-mode':
+          return void window.dispatchEvent(new Event('choo:ask-mode'))
         case 'open-share':
           return st.set({ modal: 'open-share' })
         case 'new-workspace':
