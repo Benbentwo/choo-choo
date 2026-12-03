@@ -48,7 +48,12 @@ export function NewWorkspace({ repoId }: { repoId: string }) {
   const sourceBtn = useRef<HTMLButtonElement>(null)
 
   const [branches, setBranches] = useState<string[]>([])
-  useEffect(() => setSource(null), [repoId])
+  useEffect(() => {
+    // Home's Start workspace on a mention hands over its link once; any other repo change starts empty.
+    const handed = useStore.getState().draftSource
+    setSource(handed)
+    if (handed) useStore.getState().set({ draftSource: null })
+  }, [repoId])
   useEffect(() => {
     setBranches([])
     let live = true
@@ -130,7 +135,7 @@ export function NewWorkspace({ repoId }: { repoId: string }) {
       <div className="mx-auto w-full max-w-2xl px-6 pt-[18vh]">
         <div className="rounded-xl border border-line bg-panel">
           <div className="flex items-center gap-2 px-3 pt-2.5">
-            <button ref={repoBtn} className="flex items-center gap-1.5 rounded px-1.5 py-1 font-medium hover:bg-hover" onClick={() => setMenu('repo')}>
+            <button ref={repoBtn} className="flex shrink-0 items-center gap-1.5 rounded px-1.5 py-1 font-medium whitespace-nowrap hover:bg-hover" onClick={() => setMenu('repo')}>
               <RepoIcon repo={repo} /> {repo.name} <IconDown className="text-faint" />
             </button>
             {source && (

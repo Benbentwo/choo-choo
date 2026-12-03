@@ -674,6 +674,10 @@ export interface Settings extends AppearanceSettings {
   githubLinkPreviews?: boolean
   /** Draw the floating comment bubble at the bottom right. ⌘⇧K and Help › Comment on Choo Choo work either way. */
   commentBubble?: boolean
+  /** Home: Pick up where you left off, your recent threads and workspaces. On unless turned off. */
+  homeRecent?: boolean
+  /** Home: a row of Slack threads and Notion pages that mention you, found with Claude Code's own connectors. Off unless turned on. */
+  homeMentions?: boolean
   /** Projects: project groups become projects, with threads and a repo › PR tree in the sidebar. On unless turned off
    *  (DEFAULT_SETTINGS); the name is kept from its Experimental days so earlier opt-outs still count. */
   experimentalProjects?: boolean
@@ -1099,6 +1103,10 @@ export interface Api {
   workspacePreview(workspaceId: string): Promise<WorkspacePreview>
   /** Last chat activity per workspace id. */
   workspaceActivity(): Promise<Record<string, number>>
+  /** Each chat's newest message, for Home's Pick up where you left off. */
+  chatActivity(): Promise<Record<string, import('./homeRecent').ChatActivity>>
+  /** Slack threads and Notion pages that mention you, through Claude Code's own connectors. Cached 15 minutes unless forced. */
+  homeMentions(force?: boolean): Promise<import('./homeRecent').MentionsResult>
   searchFiles(workspaceId: string, query: string): Promise<GrepHit[]>
   /** Deletes archived worktrees past the retention period now. Returns how many. */
   cleanupArchives(): Promise<number>

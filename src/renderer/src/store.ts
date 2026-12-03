@@ -10,7 +10,7 @@ import { isTheirs, splitSuggestion, type CommentDest, type PrHeadSync, type PrRe
 import type { Interdiff } from '@shared/reviewUpdates'
 import * as L from '@shared/layout'
 import { diffBase } from '@shared/stack'
-import { DEFAULT_SETTINGS, type BackgroundTask, type Effort, type ModelId, type ModelDetails, type WorkspaceSource, type PermissionRequest, type AppState, type Chat, type ChatItem, type DiffStats, type Repo, type RepoGroup, type PrInfo, type PrComment, type Settings, type Workspace, type Leftover, type StackStatus, type ReviewFinding } from '@shared/types'
+import { DEFAULT_SETTINGS, type BackgroundTask, type Effort, type ModelId, type ModelDetails, type WorkspaceSource, type PermissionRequest, type AppState, type Chat, type ChatItem, type DiffStats, type Repo, type RepoGroup, type PrInfo, type PrComment, type SourceOption, type Settings, type Workspace, type Leftover, type StackStatus, type ReviewFinding } from '@shared/types'
 import type { DiscussionTurn } from '@shared/draftDiscussion'
 
 export type Doc = L.Doc
@@ -143,6 +143,8 @@ interface UI {
   modelDetails: Partial<Record<ModelId, ModelDetails>>
   /** Repo whose new-workspace composer is open in the center, if any. */
   draftRepo: string | null
+  /** What the next new-workspace composer starts from, set by Home's Start workspace on a Slack or Notion mention. Taken once. */
+  draftSource: SourceOption | null
   /** A share link to open, from a choo-choo:// URL. */
   shareLinkDraft: string | null
   history: string[]
@@ -236,6 +238,7 @@ export const useStore = create<UI>((set, get) => ({
   leftovers: [],
   modelDetails: {},
   draftRepo: null,
+  draftSource: null,
   shareLinkDraft: null,
   history: [],
   historyIndex: -1,

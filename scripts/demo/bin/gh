@@ -12,7 +12,8 @@ if (args[0] === 'auth' && args[1] === 'status') process.exit(0)
 // `pr.author` and reviewed by `pr.viewer`. Its head is the worktree's HEAD and its files are the
 // worktree's committed changes against origin/main, so line comments land where GitHub would take them.
 // Submitted reviews are appended to $CHOO_DEMO_DIR/reviews.jsonl. `pr.branches` gives branches whose
-// name ends with a key their own `number` and `title`, so several workspaces show different PRs.
+// name ends with a key their own `number` and `title`, so several workspaces show different PRs, and
+// optionally `draft: true` or `review` (APPROVED, CHANGES_REQUESTED).
 const pr = data.pr
 const git = (...a) => require('node:child_process').execFileSync('git', a, { encoding: 'utf8' }).trim()
 const branch = () => { try { return git('rev-parse', '--abbrev-ref', 'HEAD') } catch { return '' } }
@@ -20,8 +21,8 @@ if (pr && args[0] === 'pr' && args[1] === 'view' && branch() && branch() !== 'ma
   const own = Object.entries(pr.branches ?? {}).find(([end]) => branch().endsWith(end))?.[1]
   const p = { ...pr, ...own }
   process.stdout.write(JSON.stringify({
-    number: p.number, url: `https://github.com/${p.repo}/pull/${p.number}`, state: 'OPEN', isDraft: false, title: p.title, mergeable: 'MERGEABLE',
-    reviewDecision: 'REVIEW_REQUIRED', mergeStateStatus: 'BLOCKED', headRefName: branch(), baseRefName: 'main', isCrossRepository: false,
+    number: p.number, url: `https://github.com/${p.repo}/pull/${p.number}`, state: 'OPEN', isDraft: !!p.draft, title: p.title, mergeable: 'MERGEABLE',
+    reviewDecision: p.review ?? 'REVIEW_REQUIRED', mergeStateStatus: 'BLOCKED', headRefName: branch(), baseRefName: 'main', isCrossRepository: false,
     headRepositoryOwner: { login: p.author }, headRefOid: git('rev-parse', 'HEAD')
   }))
   process.exit(0)
