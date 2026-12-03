@@ -1,0 +1,31 @@
+{
+  "titles": [{ "match": "price breakdown", "title": "Add price breakdown", "branch": "add-price-breakdown" }],
+  "turns": [
+    {
+      "match": "tests for the price breakdown",
+      "steps": [
+        { "tool": "Write", "input": { "file_path": "src/checkout/PriceBreakdown.test.tsx" }, "result": "ok", "wait": 700 },
+        { "tool": "Bash", "input": { "command": "npm test -- price-breakdown" }, "result": "12 passed", "wait": 1100 },
+        { "text": "Added 12 tests for the price breakdown: base fare, each fee, taxes, discounts and rounding. All pass." }
+      ],
+      "suggestion": "Commit this and open a PR"
+    },
+    {
+      "match": "taxes",
+      "steps": [
+        { "tool": "Edit", "input": { "file_path": "src/checkout/PriceBreakdown.tsx" }, "result": "ok", "wait": 800 },
+        { "text": "Taxes and fees now show as their own lines under the base fare, and the total adds them up." }
+      ],
+      "suggestion": "Add tests for the price breakdown"
+    },
+    {
+      "match": "price breakdown",
+      "steps": [
+        { "tool": "Read", "input": { "file_path": "src/checkout/CheckoutPage.tsx" }, "result": "…", "wait": 700 },
+        { "tool": "Write", "input": { "file_path": "src/checkout/PriceBreakdown.tsx" }, "result": "ok", "wait": 900 },
+        { "text": "The checkout page now shows a price breakdown above the Pay button." }
+      ],
+      "suggestion": "Show taxes and fees as separate lines"
+    }
+  ]
+}

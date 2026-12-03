@@ -14,6 +14,7 @@ import type { LinkContext } from './linkHref'
 import type { LinkPreview } from './githubLink'
 import type { ChatInterrupt } from './restart'
 import type { ReleaseNote } from './releaseNotes'
+import type { WhatsNewEntry, WhatsNewSeen } from './whatsNew'
 export interface Repo {
   id: string
   name: string
@@ -58,6 +59,8 @@ export type WorkspaceSource =
   | { kind: 'issue'; number: number }
   /** A Notion page (often a task in a database), by its id or URL. */
   | { kind: 'notion'; id: string }
+  /** A Slack thread, by the link to any message in it. The agent reads it with its own Slack MCP tools. */
+  | { kind: 'slack'; url: string }
 
 /** Services you sign in to from Settings > Integrations. */
 export type IntegrationId = 'linear' | 'notion'
@@ -319,6 +322,8 @@ export interface Chat {
   advisorBlocker?: boolean
   /** Plan mode: the agent researches and proposes a plan without editing files. */
   planMode?: boolean
+  /** Claude Code's suggested next prompt from the last turn (shared/promptSuggestion.ts). Cleared when a turn starts. */
+  suggestion?: string
   /** When the person last saved the plan file from the plan document. */
   planEditedAt?: number
   /** Extra folders the agent may read and edit. */
@@ -579,6 +584,8 @@ export interface Settings extends AppearanceSettings {
   defaultPermission: Permission
   /** A message sent while Claude is working: steer folds it into the running turn, queue sends it after. */
   whileRunning?: 'steer' | 'queue'
+  /** Ask Claude Code for a suggested next prompt after each turn, shown as ghost text in the message box. Missing means on. */
+  promptSuggestions?: boolean
   /** How chats show Claude's work. Compact folds each stretch of tool calls into one collapsed Working row. */
   chatFormat?: 'full' | 'compact'
   /** Orgs ("owner") or repos ("owner/repo") left off the PRs page on this machine. */
@@ -636,6 +643,8 @@ export interface Settings extends AppearanceSettings {
   checkClaudeUpdates: boolean
   /** On launch, continue chats whose turn a restart, quit or crash cut off. */
   resumeAfterRestart: boolean
+  /** After an update, the first launch shows the What's new card with that release's highlights (shared/whatsNew.ts). */
+  showWhatsNew: boolean
   /** Optional agents and features, adapted from oh-my-pi. All off by default. */
   extras: Extras
   /** Give agents Notion's MCP tools when Notion is connected. */
@@ -793,6 +802,7 @@ export const DEFAULT_SETTINGS: Settings = {
   defaultEffort: 'high',
   defaultPermission: 'full',
   whileRunning: 'steer',
+  promptSuggestions: true,
   chatFormat: 'full',
   branchPrefix: '',
   anthropicApiKey: '',
@@ -808,6 +818,7 @@ export const DEFAULT_SETTINGS: Settings = {
   updateChannel: 'stable',
   checkClaudeUpdates: true,
   resumeAfterRestart: true,
+  showWhatsNew: true,
   extras: DEFAULT_EXTRAS,
   notionAgentTools: true,
   telemetry: DEFAULT_TELEMETRY,
@@ -815,7 +826,7 @@ export const DEFAULT_SETTINGS: Settings = {
   ...DEFAULT_APPEARANCE
 }
 
-export interface AppState {
+export interface AppState extends WhatsNewSeen {
   repos: Repo[]
   workspaces: Workspace[]
   chats: Chat[]
@@ -1038,7 +1049,7 @@ export interface Api {
   /** The branch new workspaces start from (and PRs target) in this repo. */
   setRepoBaseBranch(repoId: string, branch: string): Promise<void>
   /** `folders` are extra directories the first chat may read and edit (linked workspaces, added folders). */
-  createWorkspace(repoId: string, source?: WorkspaceSource, folders?: string[]): Promise<{ workspace: Workspace; chat: Chat; context?: string }>
+  createWorkspace(repoId: string, source?: WorkspaceSource, folders?: string[], opts?: { reuse?: boolean }): Promise<{ workspace: Workspace; chat: Chat; context?: string }>
   listSources(repoId: string, kind: WorkspaceSource['kind'], query: string): Promise<SourceOption[]>
   listIntegrations(): Promise<IntegrationStatus[]>
   /** Opens the service's sign-in page in the browser and resolves once the app has a token. */
@@ -1349,6 +1360,13 @@ export interface Api {
   cancelRestart(): Promise<void>
   /** Release notes for every version between the running one and the update, newest first. */
   releaseNotes(): Promise<ReleaseNote[]>
+  /**
+   * What's new after an update: `pending` is what the card shows on this launch (empty for none), `recent`
+   * the newest release's highlights, for reopening it from the command palette or Settings.
+   */
+  whatsNew(): Promise<{ pending: WhatsNewEntry[]; recent: WhatsNewEntry[] }>
+  /** The card was dismissed or finished: its highlights won't show again. */
+  whatsNewSeen(ids: string[]): Promise<void>
   /** Runs `claude update` on your installed Claude Code. */
   updateClaude(): Promise<UpdateStatus>
   onUpdateStatus(cb: (status: UpdateStatus) => void): () => void

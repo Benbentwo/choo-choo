@@ -29,11 +29,12 @@ Start here when you join the project, human or agent. These docs hold what the c
 | [Extra agents and advisor](prd/extra-agents.md) | Shipped |
 | [Appearance](prd/appearance.md) | Shipped |
 | [Comment mode](prd/comment-mode.md) | Shipped |
+| [Ask how Choo Choo works](prd/ask.md) | In review |
 | [Custom system prompts](prd/system-prompts.md) | Shipped (PR #32) |
 | [Telemetry](prd/telemetry.md) | Shipped (PR #33, #37) |
 | [Review plan](prd/plan-review.md) | Shipped |
 | [Plan document](prd/plan-document.md) | Shipped |
-| [Integrations](prd/integrations.md) | Notion shipped; Linear not merged |
+| [Integrations](prd/integrations.md) | Notion shipped; Slack and Notion links without sign-in shipped (PR #193); Linear not merged |
 | [Add PR comments to chat](prd/pr-comments.md) | Shipped (PR #48) |
 | [Line comments to the agent or a GitHub review](prd/review-comments.md) | Shipped (PR #84) |
 | [AI-drafted review comments in your GitHub review](prd/review.md) | Shipped (PRs #184, #189) |
@@ -43,6 +44,7 @@ Start here when you join the project, human or agent. These docs hold what the c
 | [Show more of the file around a diff](prd/diff-context.md) | Shipped (PR #185) |
 | [Remote sessions (phone, cloud and Claude desktop)](prd/remote-sessions.md) | Shipped |
 | [Update checks](prd/update-checks.md) | Shipped |
+| [What's new after an update](prd/whats-new.md) | Shipped (PR #194) |
 | [Claude Code session controls](prd/claude-code-controls.md) | Shipped (PR #49) |
 | [MCP servers](prd/mcp-servers.md) | Shipped (PR #50) |
 | [Plugins and skills](prd/plugins.md) | Shipped (PR #51) |
@@ -54,6 +56,7 @@ Start here when you join the project, human or agent. These docs hold what the c
 | [Stacked PRs](prd/stacked-prs.md) | Shipped (PR #65, #72) |
 | [Subscription limits in the sidebar](prd/subscription-limits.md) | Shipped (PR #75, #76) |
 | [Context ring in the composer](prd/context-ring.md) | In review (PR #167) |
+| [Suggested next prompts](prd/prompt-suggestions.md) | Shipped |
 | [Chat outline and jump to latest](prd/chat-outline.md) | In progress |
 | [Split panels](prd/split-panels.md) | Shipped (PR #73, #144) |
 | [Build and Review workspace modes](prd/workspace-modes.md) | Shipped |

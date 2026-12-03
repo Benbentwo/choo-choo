@@ -2,10 +2,10 @@
 
 | | |
 |---|---|
-| Status | Shipped (PR #39); beta channel added; What's new and Restart when idle added; Auto-download toggle, dismissible update card and footer Update button added |
+| Status | Shipped (PR #39); beta channel added; What's new and Restart when idle added; Auto-download toggle, dismissible update card and footer Update button added; Update available card dismissible too |
 | Owner | Claude |
 | Requested by | Ben, 2026-11-06 |
-| Last updated | 2026-11-25 |
+| Last updated | 2026-12-02 |
 
 ## Problem
 
@@ -16,6 +16,8 @@ On 2026-11-10, with signing working, Ben asked that "every PR we merge is an upd
 On 2026-11-13 Ben asked for two more things. When an update is ready, explain what's in it, for example with a button next to "Restart to update". And restarting shouldn't kill running work: either sessions survive a restart, or the restart waits until no session is in progress.
 
 On 2026-11-25 Ben asked for an "auto-download new updates" setting, with restarting still up to the person. The "time to restart" card should be dismissible too. Once it's dismissed, a small Update button should sit left of the Settings gear in the sidebar footer, next to "Choo Choo" and the version.
+
+On 2026-12-02 Ben asked that the "Update available" card (an update not yet downloaded) be dismissible as well.
 
 Agents run the real Claude Code binary. By default it's the copy bundled with the Agent SDK; Settings can pick your installed `claude` instead. Before this, only signed builds could find app updates, and nothing showed the Claude Code version.
 
@@ -39,11 +41,11 @@ Agents run the real Claude Code binary. By default it's the copy bundled with th
 
 Settings > Updates has an **Update channel** menu (Stable or Beta, Stable by default), a toggle for each check (both on by default), the current versions, the result of the last check, "Check now" buttons that work even with a toggle off, and an install or update button when one applies. Below the check toggle, **Auto-download new updates** (on by default) controls whether a signed build downloads an update as soon as it's found. Turned off, the card and Settings offer **Download update** instead, and restarting still waits for you either way. The sidebar shows a card when a Choo Choo update is available or downloaded, and a dismissible card for a new Claude Code.
 
-**Dismissing a downloaded update.** The Update ready card has a **Dismiss** button, which hides it for that version. The sidebar footer then shows a small **Update** button between the version and the Settings gear. Clicking it restarts into the update. With chats running, it waits for them like Restart when idle, and the card comes back so Cancel and Restart now stay in reach. A newer download shows the card again. The app menu's "Check for Updates…" uses the same paths.
+**Dismissing an update.** The Update available and Update ready cards have a **Dismiss** button, which hides the card for that version. The sidebar footer then shows a small **Update** button between the version and the Settings gear. Clicking it does what the card's button would: download the update, upgrade through Homebrew, open the release page, or restart into a downloaded update. Anything that restarts waits for running chats like Restart when idle, and the card comes back so Cancel and Restart now stay in reach. Once a dismissed update has downloaded, the card stays hidden and Update restarts into it. A newer version shows the card again. The app menu's "Check for Updates…" uses the same paths.
 
 ![The update card while a chat runs](../media/updates/1-update-ready-while-running.png)
 
-**What's new.** Next to the install button, on the sidebar card and in Settings, a **What's new** button opens the release notes of every version after yours up to the update, newest first, each with its date and a link to its release page. The notes are the GitHub release bodies cut down for people using the app: no download steps, PR numbers, authors, docs-only or CI changes, and dependency bumps are left out except a new bundled Claude Code ("Updated the bundled Claude Code"). A change listed in a newer release isn't repeated in an older one.
+**What's new.** (Release notes before updating. The highlights card shown *after* an update is a separate feature: [whats-new.md](whats-new.md).) Next to the install button, on the sidebar card and in Settings, a **What's new** button opens the release notes of every version after yours up to the update, newest first, each with its date and a link to its release page. The notes are the GitHub release bodies cut down for people using the app: no download steps, PR numbers, authors, docs-only or CI changes, and dependency bumps are left out except a new bundled Claude Code ("Updated the bundled Claude Code"). A change listed in a newer release isn't repeated in an older one.
 
 ![What's new](../media/updates/2-whats-new.png)
 

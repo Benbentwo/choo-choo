@@ -43,7 +43,8 @@ export function AutomationsPage() {
         {editing && <Editor initial={editing === 'new' ? null : editing} onDone={() => setEditing(null)} />}
 
         {s.automations.length ? (
-          <div className="overflow-hidden rounded-lg border border-line">
+          // shrink-0: overflow-hidden drops the flex item's min-height, so a long run list squashed the table to its border.
+          <div className="shrink-0 overflow-hidden rounded-lg border border-line">
             <div className="grid grid-cols-[44px_1.5fr_1.1fr_1.3fr_1.5fr_80px] gap-3 border-b border-line px-3 py-2 text-[11px] font-medium tracking-wide text-faint uppercase">
               <span />
               <span>Name</span>

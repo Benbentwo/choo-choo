@@ -1,5 +1,5 @@
 import { exec } from './exec'
-import { readFile } from 'node:fs/promises'
+import { access, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { DiffStats, FileChange, GrepHit } from '@shared/types'
 import type { PrHeadSync } from '@shared/prReview'
@@ -157,7 +157,10 @@ export function summarize(files: FileChange[]): DiffStats {
 export async function fileDiff(cwd: string, baseRef: string, file: string, full = false): Promise<string> {
   const ctx = full ? ['-U1000000'] : []
   const tracked = await tryGit(cwd, ['ls-files', '--error-unmatch', '--', file])
-  if (tracked === null) {
+  // A file deleted in a commit (or with `git rm`) is out of the index too, but it isn't on disk:
+  // diff it against the base like any tracked file, so it shows as all removed lines.
+  const onDisk = tracked === null && (await access(join(cwd, file)).then(() => true, () => false))
+  if (onDisk) {
     // Untracked: diff against nothing. --no-index exits 1 when files differ.
     try {
       return await git(cwd, ['diff', ...ctx, '--no-index', '--', '/dev/null', file])

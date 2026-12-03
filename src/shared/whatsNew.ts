@@ -1,0 +1,120 @@
+import { compareVersions, newestVersion, parseVersion } from './updates'
+
+/** What "Show me" does before it spotlights the target. */
+export type WhatsNewAction = { kind: 'settings'; tab: 'updates' | 'plugins' | 'general' | 'appearance' | 'reviews' | 'projects' }
+
+/**
+ * One highlight on the card shown after an update (docs/prd/whats-new.md). Bundled with the app: no
+ * remote fetch, so a build can only show highlights for itself and older versions.
+ */
+export interface WhatsNewEntry {
+  /** The release that ships it, x.y.z with no prerelease. Betas of that version show it too. */
+  version: string
+  /** Stable and unique forever: seen highlights are remembered by id. */
+  id: string
+  title: string
+  /** One or two sentences. */
+  body: string
+  /** File name under src/renderer/src/assets/whats-new/. */
+  gif: string
+  /** A `data-tour` value; "Show me" spotlights `[data-tour="<target>"]`. */
+  target?: string
+  action?: WhatsNewAction
+}
+
+/** In any order; the card sorts by version, oldest first. */
+export const WHATS_NEW: WhatsNewEntry[] = [
+  {
+    version: '0.4.1',
+    id: 'auto-download',
+    title: 'Updates on your schedule',
+    body: 'Choose in Settings › Updates whether new versions download in the background. The update card can be dismissed; the Update button next to the version gets the update, or restarts into it, when you’re ready.',
+    gif: 'auto-download.gif',
+    target: 'auto-download',
+    action: { kind: 'settings', tab: 'updates' }
+  },
+  {
+    version: '0.4.1',
+    id: 'chat-outline',
+    title: 'An outline of every chat',
+    body: 'A slim rail on the chat’s right edge has a tick for each message you sent. Hover it to see them by first line, and click one to jump back there.',
+    gif: 'chat-outline.gif'
+  },
+  {
+    version: '0.4.1',
+    id: 'slack-links',
+    title: 'Start from a Slack thread',
+    body: 'Paste a Slack message link (or a Notion page link) as a new workspace’s source. The agent reads it with the Slack or Notion tools you already use in Claude Code, so there’s nothing to set up here.',
+    gif: 'slack-links.gif'
+  }
+]
+
+/** What the main process keeps in state.json. */
+export interface WhatsNewSeen {
+  /** The newest app version that has opened. Never goes down. */
+  lastSeenVersion?: string
+  /** Highlight ids already shown and dismissed (or skipped on a fresh install or with the setting off). */
+  seenHighlights?: string[]
+}
+
+/** 0.4.1-beta.98 → 0.4.1. An entry for 0.4.1 belongs to every beta of 0.4.1 as well as the release. */
+const release = (v: string) => (parseVersion(v) ?? '0.0.0').split('-')[0]
+
+const byVersion = (a: WhatsNewEntry, b: WhatsNewEntry) => compareVersions(a.version, b.version)
+
+/** Entries this build knows about and is new enough for, oldest version first. */
+export function availableHighlights(current: string, entries: WhatsNewEntry[] = WHATS_NEW): WhatsNewEntry[] {
+  const top = release(current)
+  return entries.filter((e) => compareVersions(e.version, top) <= 0).sort(byVersion)
+}
+
+export interface LaunchResult {
+  /** Highlights to show now, oldest version first. Empty means no card. */
+  pending: WhatsNewEntry[]
+  /** Write this to state now (a fresh install, nothing pending, or highlights turned off). */
+  save?: WhatsNewSeen
+}
+
+/**
+ * Decides the card on launch.
+ * - Fresh install (no state at all): remember this version and every highlight up to it, show nothing.
+ * - Otherwise: every highlight up to this version's release that hasn't been seen, oldest first. Betas of
+ *   x.y.z count as x.y.z, so a highlight added mid-cycle reaches the next beta, and the stable release
+ *   doesn't show it again.
+ * - Highlights off: mark them seen without showing, so turning it back on doesn't bring a backlog.
+ * - A downgrade (or `npm run dev` at 0.1.0) shows nothing and never lowers lastSeenVersion.
+ */
+export function whatsNewOnLaunch(
+  seen: WhatsNewSeen,
+  current: string,
+  opts: { fresh: boolean; enabled: boolean },
+  entries: WhatsNewEntry[] = WHATS_NEW
+): LaunchResult {
+  const available = availableHighlights(current, entries)
+  const ids = seen.seenHighlights ?? []
+  const lastSeenVersion = newestVersion([seen.lastSeenVersion, current])
+  if (opts.fresh && !seen.lastSeenVersion) return { pending: [], save: { lastSeenVersion, seenHighlights: union(ids, available) } }
+  const pending = available.filter((e) => !ids.includes(e.id))
+  if (pending.length && opts.enabled) return { pending }
+  const next = { lastSeenVersion, seenHighlights: union(ids, pending) }
+  const changed = next.lastSeenVersion !== seen.lastSeenVersion || next.seenHighlights.length !== ids.length
+  return { pending: [], save: changed ? next : undefined }
+}
+
+/** After the card is dismissed or finished: those highlights are seen, and so is this version. */
+export function markSeen(seen: WhatsNewSeen, current: string, shown: Pick<WhatsNewEntry, 'id'>[]): WhatsNewSeen {
+  return { lastSeenVersion: newestVersion([seen.lastSeenVersion, current]), seenHighlights: union(seen.seenHighlights ?? [], shown) }
+}
+
+/** For reopening the card: the newest release up to this one that has highlights, and only those. */
+export function latestHighlights(current: string, entries: WhatsNewEntry[] = WHATS_NEW): WhatsNewEntry[] {
+  const available = availableHighlights(current, entries)
+  const newest = available.at(-1)?.version
+  return newest ? available.filter((e) => e.version === newest) : []
+}
+
+function union(ids: string[], more: Pick<WhatsNewEntry, 'id'>[]): string[] {
+  const out = [...ids]
+  for (const e of more) if (!out.includes(e.id)) out.push(e.id)
+  return out
+}

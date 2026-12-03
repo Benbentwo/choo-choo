@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import type { Chat, Repo, RepoGroup, Workspace } from '../src/shared/types'
-import { inProject, parseAutoUpdate, resolvedThreads, shouldAutoResolve, threadWorkspaces, workDone, projectThreads, projectTree, routerChat, stripRouted, threadKey, threadTitle, updateTarget, workspaceThread, ROUTED_PREFIX, personTurn, routedMessage, AUTO_UPDATE_PREFIX } from '../src/shared/projects'
+import { inProject, projectPrs, treeWorkspaces, foldKey, parseAutoUpdate, resolvedThreads, shouldAutoResolve, threadWorkspaces, workDone, projectThreads, projectTree, routerChat, stripRouted, threadKey, threadTitle, updateTarget, workspaceThread, ROUTED_PREFIX, personTurn, routedMessage, AUTO_UPDATE_PREFIX } from '../src/shared/projects'
 import { autoUpdatePrompt } from '../src/main/orchestrator'
 
 const repo = (id: string): Repo => ({ id, name: id, path: `/r/${id}`, defaultBranch: 'main' })
@@ -144,5 +144,49 @@ describe('forwarding the person\'s words', () => {
     expect(routedMessage('Ship it', 'For the release thread')).toBe(`${ROUTED_PREFIX}\nShip it\n\nNote from the orchestrator chat:\nFor the release thread`)
     expect(routedMessage('Ship it')).toBe(`${ROUTED_PREFIX}\nShip it`)
     expect(routedMessage('', 'Check CI')).toBe(`${ROUTED_PREFIX}\nNote from the orchestrator chat: (no new message from the person)\nCheck CI`)
+  })
+})
+
+describe('projectPrs', () => {
+  it('lists only PRs no thread owns, by repo, newest first, and moves them out of No thread', () => {
+    const chats = [chat('r'), chat('t1', { thread: true, createdAt: 1 }), chat('t2', { thread: true, createdAt: 2 })]
+    const wss = [
+      ws('a', 'api', { orchestratorId: 'g', threadId: 't1', createdAt: 1 }),
+      ws('b', 'api', { orchestratorId: 'g', threadId: 't2', createdAt: 3 }),
+      ws('d', 'api', { orchestratorId: 'g', createdAt: 4 }),
+      ws('f', 'api', { orchestratorId: 'g', createdAt: 6 }),
+      ws('c', 'web', { orchestratorId: 'g', createdAt: 2 }),
+      ws('e', 'docs', { orchestratorId: 'g', createdAt: 5 })
+    ]
+    const full = projectTree(group, ['api', 'web', 'docs'].map(repo), wss, chats, 'orch')
+    const withPr = new Set(['a', 'b', 'c', 'd', 'f'])
+    const { prs, tree } = projectPrs(full, (w) => withPr.has(w.id))
+    expect(prs.map((r) => [r.repo.id, r.workspaces.map((w) => w.id)])).toEqual([
+      ['api', ['f', 'd']],
+      ['web', ['c']]
+    ])
+    // Thread PRs stay under their threads; No thread keeps only work without a PR.
+    expect(tree.map((n) => [n.thread?.id ?? null, n.repos.map((r) => [r.repo.id, r.workspaces.map((w) => w.id)])])).toEqual([
+      ['t2', [['api', ['b']]]],
+      ['t1', [['api', ['a']]]],
+      [null, [['docs', ['e']]]]
+    ])
+  })
+
+  it('drops the No thread node once all its work has a PR', () => {
+    const tree = projectTree(group, [repo('api')], [ws('a', 'api', { orchestratorId: 'g' })], [chat('r')], 'orch')
+    const split = projectPrs(tree, () => true)
+    expect(split.tree).toEqual([])
+    expect(split.prs.map((r) => [r.repo.id, r.workspaces.map((w) => w.id)])).toEqual([['api', ['a']]])
+  })
+
+  it('leaves out work under resolved threads', () => {
+    const chats = [chat('r'), chat('t1', { thread: true, resolved: true })]
+    const tree = projectTree(group, [repo('api')], [ws('a', 'api', { orchestratorId: 'g', threadId: 't1' })], chats, 'orch')
+    expect(projectPrs(tree, () => true).prs).toEqual([])
+  })
+
+  it('folds apart from thread keys', () => {
+    expect(foldKey.projectPrs('g')).not.toContain(':thread:')
   })
 })

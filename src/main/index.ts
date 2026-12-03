@@ -29,7 +29,9 @@ import * as stack from './stack'
 import { startPrWatch } from './prWatch'
 import { suggestName, suggestTitleFromChats } from './naming'
 import * as updates from './updater'
+import * as whatsNew from './whatsNew'
 import { registerUiComment } from './uiComment'
+import { registerUiAsk } from './uiAsk'
 import * as conductor from './conductorImport'
 import { cliOutputStyles, modelDetails } from './models'
 import { initLimitsHistory, subscriptionLimits } from './limits'
@@ -56,6 +58,7 @@ import { CHECK_IN_COMMAND, isStatusQuestion } from '@shared/liveStatus'
 import * as cloud from './cloud'
 import { registerIntegrationsIpc } from './integrations'
 import * as notion from './integrations/notion'
+import { isNotionLink, linkContext, parseSlackLink } from '@shared/linkSources'
 import * as addonHost from './addonHost'
 import { originUrl, githubSlug } from './share'
 import { prBranch, type PrInbox } from '@shared/prInbox'
@@ -171,7 +174,18 @@ function newChat(workspaceId: string): Chat {
   return chat
 }
 
-async function createWorkspace(repoId: string, source?: WorkspaceSource, folders: string[] = [], opts: { baseRef?: string; branch?: string } = {}) {
+/** A workspace's latest non-review chat, or a new one when it has none. */
+function chatFor(ws: Workspace): Chat {
+  const chats = store.get().chats.filter((c) => c.workspaceId === ws.id)
+  return chats.filter((c) => !c.review).at(-1) ?? chats.at(-1) ?? newChat(ws.id)
+}
+
+/**
+ * `reuse`: for a PR source, hand back the workspace already holding that PR instead of failing on its branch.
+ * Only the PRs page and link cards ask for it; other callers (orchestrator, New Workspace) make their own
+ * decision, so they never take over a workspace the person opened.
+ */
+async function createWorkspace(repoId: string, source?: WorkspaceSource, folders: string[] = [], opts: { baseRef?: string; branch?: string; reuse?: boolean } = {}) {
   const s = store.get()
   const repo = s.repos.find((r) => r.id === repoId)
   if (!repo) throw new Error('Unknown repo')
@@ -194,6 +208,9 @@ async function createWorkspace(repoId: string, source?: WorkspaceSource, folders
   } else if (source?.kind === 'pr') {
     const pr = await gh.prHead(repo.path, source.number)
     branch = pr.isCrossRepository ? `pr-${source.number}` : pr.headRefName
+    // One workspace per PR: a second worktree on its branch would fail, so reuse the one already there.
+    const existing = opts.reuse ? workspaceForPr(s.workspaces, repoId, { number: source.number, branch }) : undefined
+    if (existing) return { workspace: existing, chat: chatFor(existing), context: undefined }
     if (pr.isCrossRepository) await git.addWorktreeForPull(repo.path, path, source.number, branch)
     else await git.addWorktreeForPrBranch(repo.path, path, source.number, branch)
     title = `#${source.number} ${pr.title}`
@@ -217,7 +234,10 @@ async function createWorkspace(repoId: string, source?: WorkspaceSource, folders
       const issue = await gh.issueText(repo.path, source.number)
       context = gh.issueContext(source.number, issue)
     } else if (source?.kind === 'notion') {
-      context = notion.pageContext(await notion.fetchPage(source.id))
+      // Signed in to Notion here: fetch the page. Otherwise it is a pasted link the agent reads itself.
+      context = notion.connected() ? notion.pageContext(await notion.fetchPage(source.id)) : linkContext('Notion', source.id)
+    } else if (source?.kind === 'slack') {
+      context = linkContext('Slack', source.url)
     }
   }
   const workspace: Workspace = { id: randomUUID(), repoId, name, branch, ...(prNumber ? { prNumber } : {}), ...(source?.kind === 'issue' ? { issueNumber: source.number } : {}), baseRef, path, title, named, createdAt: Date.now() }
@@ -329,7 +349,15 @@ async function listSources(repoId: string, kind: WorkspaceSource['kind'], query:
   if (!repo) throw new Error('Unknown repo')
   if (kind === 'pr') return gh.listPrs(repo.path, query)
   if (kind === 'issue') return gh.listIssues(repo.path, query)
-  if (kind === 'notion') return notion.search(query)
+  if (kind === 'notion') {
+    if (notion.connected()) return notion.search(query)
+    // No Notion sign-in in Choo Choo: a pasted link still works, read by the agent's own Notion tools.
+    return isNotionLink(query) ? [{ source: { kind: 'notion', id: query.trim() }, title: 'Notion page', detail: 'Your agent reads it with its Notion tools' }] : []
+  }
+  if (kind === 'slack') {
+    const t = parseSlackLink(query)
+    return t ? [{ source: { kind: 'slack', url: query.trim() }, title: 'Slack thread', detail: 'Your agent reads it with its Slack tools' }] : []
+  }
   const q = query.toLowerCase()
   return (await git.remoteBranches(repo.path))
     .filter((b) => b.name.toLowerCase().includes(q))
@@ -1226,7 +1254,7 @@ function registerIpc() {
     if (r && branch.trim()) r.defaultBranch = branch.trim()
     store.save()
   })
-  h('ws:create', (repoId: string, source?: WorkspaceSource, folders?: string[]) => createWorkspace(repoId, source, folders))
+  h('ws:create', (repoId: string, source?: WorkspaceSource, folders?: string[], o?: { reuse?: boolean }) => createWorkspace(repoId, source, folders, { reuse: !!o?.reuse }))
   h('files:pick', async () => {
     const r = await dialog.showOpenDialog(win!, { properties: ['openFile', 'multiSelections'], message: 'Give the agent these files' })
     return r.canceled ? [] : r.filePaths
@@ -1481,6 +1509,7 @@ function registerIpc() {
     const list = (Array.isArray(changes) ? changes : []).filter(
       (c): c is import('@shared/reviewLessons').DraftChange => !!c && typeof c === 'object' && typeof (c as { where?: unknown }).where === 'string' && typeof (c as { before?: unknown }).before === 'string' && ((c as { kind?: unknown }).kind === 'deleted' || ((c as { kind?: unknown }).kind === 'edited' && typeof (c as { after?: unknown }).after === 'string'))
     )
+    for (const c of list) if (c.kind === 'edited' && !(Array.isArray(c.said) && c.said.every((t) => typeof t === 'string'))) delete c.said
     const r = await reviewMem.learnFromReview(findWs(id), store.get(), list, Number(kept) || 0)
     if (r.lessons.length) send('state:changed')
     return r
@@ -1828,6 +1857,8 @@ function registerIpc() {
   h('updates:cancel-restart', () => updates.cancelRestart())
   h('updates:notes', () => updates.releaseNotes())
   h('updates:update-claude', () => updates.updateClaude())
+  h('whats-new:get', () => whatsNew.whatsNew())
+  h('whats-new:seen', (ids: string[]) => whatsNew.seen(ids))
   h('shell:open', (url: string) => {
     if (/^https?:\/\//.test(url)) return shell.openExternal(url)
   })
@@ -1954,7 +1985,11 @@ function buildMenu() {
       ]
     },
     { role: 'windowMenu' },
-    { role: 'help', submenu: [{ label: 'Comment on Choo Choo…', accelerator: 'CmdOrCtrl+Shift+K', click: m('comment-mode') }] }
+    { role: 'help', submenu: [
+        { label: 'Comment on Choo Choo…', accelerator: 'CmdOrCtrl+Shift+K', click: m('comment-mode') },
+        { label: 'Ask how Choo Choo works…', click: m('ask-mode') }
+      ]
+    }
   ]
   Menu.setApplicationMenu(Menu.buildFromTemplate(template))
 }
@@ -2108,6 +2143,8 @@ app.whenReady().then(async () => {
   // Packaged builds get the icon from the .icns; in dev, show the brand icon in the Dock too.
   if (!app.isPackaged && process.platform === 'darwin') app.dock?.setIcon(join(app.getAppPath(), 'resources/icon.png'))
   store.load()
+  // Before anything saves state, so a fresh install is still told apart from an update.
+  whatsNew.whatsNew()
   initLimitsHistory(join(app.getPath('userData'), 'data'))
   usageHistory.initUsageHistory(join(app.getPath('userData'), 'data'), usageHistorySettings(store.get().settings.usageHistory))
   // Copy new transcript lines now and then, so history outlives Claude Code's 30-day cleanup.
@@ -2140,6 +2177,7 @@ app.whenReady().then(async () => {
     createWorkspace: (repoId, o) => createWorkspace(repoId, undefined, [], o),
     sendToChat: (chat, text, images) => sendToChat(chat, text, images)
   })
+  registerUiAsk()
   buildMenu()
   createWindow()
   automations.init({

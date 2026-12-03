@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { ChatItem } from '../src/shared/types'
 import { buttonAction, chatOutline } from '../src/renderer/src/chatOutline'
+import { AUTO_UPDATE_PREFIX } from '../src/shared/projects'
 
 const user = (id: string, text: string, extra: Partial<ChatItem> = {}): ChatItem => ({ id, kind: 'user', text, ts: 0, ...extra }) as ChatItem
 const text = (id: string): ChatItem => ({ id, kind: 'assistant', text: id, ts: 0 }) as ChatItem
@@ -16,6 +17,17 @@ describe('chatOutline', () => {
 
   it('skips messages that were never sent', () => {
     expect(chatOutline([user('u1', 'hi'), user('u2', 'stopped first', { unsent: true } as Partial<ChatItem>)]).map((e) => e.id)).toEqual(['u1'])
+  })
+
+  it('leaves out messages the app sent on its own', () => {
+    const items = [
+      user('u1', 'Launch v2 onboarding'),
+      user('auto', `${AUTO_UPDATE_PREFIX}\n- Onboarding (ws1) finished.`),
+      user('adv', 'Check the tests first', { fromAdvisor: true } as Partial<ChatItem>),
+      user('restart', 'Pick up where you left off', { afterRestart: true } as Partial<ChatItem>),
+      user('u2', 'Now add tests')
+    ]
+    expect(chatOutline(items).map((e) => e.id)).toEqual(['u1', 'u2'])
   })
 
   it('labels button prompts by the button', () => {

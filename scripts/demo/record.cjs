@@ -22,7 +22,7 @@ if (process.platform === 'darwin') {
 const W = 1280
 const H = 800
 
-async function launch(world, script, video, ghData, update) {
+async function launch(world, script, video, ghData, update, whatsNew) {
   const env = {
     ...process.env,
     HOME: `${world}/home`,
@@ -32,7 +32,9 @@ async function launch(world, script, video, ghData, update) {
     CHOO_DEMO_SCRIPT: script ? join(__dirname, 'scripts', script) : '',
     CHOO_DEMO_GH: ghData ? join(__dirname, 'scripts', ghData) : '',
     // A made-up downloaded update and its release notes (src/main/updater.ts).
-    CHOO_DEMO_UPDATE: update ? join(__dirname, 'scripts', update) : ''
+    CHOO_DEMO_UPDATE: update ? join(__dirname, 'scripts', update) : '',
+    // Show this version's What's new highlights on launch, saving nothing (src/main/whatsNew.ts).
+    CHOO_WHATS_NEW: whatsNew ?? ''
   }
   delete env.ANTHROPIC_API_KEY
   delete env.CLAUDE_CODE_OAUTH_TOKEN
@@ -61,12 +63,12 @@ async function launch(world, script, video, ghData, update) {
   return { app, page }
 }
 
-/** A visible pointer, a click ripple, and no comment bubble or sha-dev version. */
-async function dress(page) {
-  await page.evaluate(() => {
+/** A visible pointer, a click ripple, and no comment or Ask bubble (unless `bubbles`) or sha-dev version. */
+async function dress(page, bubbles = false) {
+  await page.evaluate((bubbles) => {
     const style = document.createElement('style')
     style.textContent = `
-      button[title^="Comment mode"] { display: none !important; }
+      ${bubbles ? '' : 'button[title^="Comment mode"], button[title^="Ask how something"] { display: none !important; }'}
       #demo-cursor { position: fixed; z-index: 2147483647; pointer-events: none; width: 22px; height: 22px; left: 0; top: 0;
         transform: translate(-3px, -2px); transition: left .02s linear, top .02s linear; }
       .demo-ripple { position: fixed; z-index: 2147483646; pointer-events: none; width: 28px; height: 28px; margin: -14px 0 0 -14px;
@@ -92,7 +94,7 @@ async function dress(page) {
     const hideDev = () => document.querySelectorAll('aside span').forEach((s) => { if (/-dev$/.test(s.textContent ?? '')) s.textContent = '' })
     hideDev()
     new MutationObserver(hideDev).observe(document.body, { subtree: true, childList: true, characterData: true })
-  })
+  }, bubbles)
 }
 
 function director(app, page) {
@@ -180,7 +182,7 @@ function toGif(videoDir, name, { fps = 8, width = 1000, trimStart = 0 } = {}) {
   console.log(`${gif}  ${(statSync(gif).size / 1024).toFixed(0)} KB`)
 }
 
-async function record(name, { script, gh, update, settings, groups, memory, opts }, scene) {
+async function record(name, { script, gh, update, whatsNew, settings, groups, memory, opts }, scene) {
   // CHOO_DEMO_NO_GIF=1 runs any scene without video, for checking it with CHOO_DEMO_SHOTS.
   if (process.env.CHOO_DEMO_NO_GIF) opts = { ...opts, noGif: true }
   const world = await freshWorld(name, settings, groups)
@@ -193,16 +195,16 @@ async function record(name, { script, gh, update, settings, groups, memory, opts
   const video = join(WORK, `${name}-video`)
   rmSync(video, { recursive: true, force: true })
   const t0 = Date.now()
-  const { app, page } = await launch(world, script, opts?.noGif ? undefined : video, gh, update)
+  const { app, page } = await launch(world, script, opts?.noGif ? undefined : video, gh, update, whatsNew)
   await page.waitForTimeout(1500)
-  await dress(page)
+  await dress(page, opts?.bubbles)
   // A scene that restarts the app gets `relaunch`, which closes it and opens it again on the same world.
   const ctx = { app, page }
   const relaunch = async () => {
     await ctx.app.close()
-    Object.assign(ctx, await launch(world, script, undefined, gh, update))
+    Object.assign(ctx, await launch(world, script, undefined, gh, update, whatsNew))
     await ctx.page.waitForTimeout(1500)
-    await dress(ctx.page)
+    await dress(ctx.page, opts?.bubbles)
     return director(ctx.app, ctx.page)
   }
   // `d.startGif()` cuts the GIF to start there (a little before), skipping setup the GIF doesn't need to show.
@@ -242,6 +244,32 @@ async function startWorkspace(d, text) {
 const scenes = {
   // The message box formats Markdown as it's typed: inline code once the closing backtick is in,
   // bold, a list and a code block. The text sent stays plain Markdown.
+  // The ❓ Ask bubble answers how the app works from its own docs: a question, then a pointed-at part of the app.
+  'ask': () =>
+    record('ask', { script: 'ask.json', opts: { bubbles: true } }, async (d) => {
+      await d.wait(800)
+      const bubble = d.page.getByRole('button', { name: '❓ Ask' })
+      await d.click(bubble)
+      await d.wait(600)
+      await d.type("How do I review a coworker's PR with AI comments?", 30)
+      await d.wait(300)
+      await d.page.keyboard.press('Enter')
+      await d.page.getByText('Submit review to GitHub', { exact: false }).first().waitFor({ timeout: 20_000 })
+      await d.wait(2600)
+      await d.shot?.('1-answer')
+      await d.click(d.page.getByRole('button', { name: /Point at something/ }))
+      await d.wait(500)
+      await d.moveTo(d.side('PRs'), 800)
+      await d.wait(700)
+      await d.shot?.('2-pointing')
+      await d.click(d.side('PRs'), 200)
+      await d.wait(700)
+      await d.page.keyboard.press('Enter')
+      await d.page.getByText('Since your review', { exact: false }).first().waitFor({ timeout: 20_000 })
+      await d.wait(2800)
+      await d.shot?.('3-pointed-answer')
+    }),
+
   'composer-markdown': () =>
     record('composer-markdown', { script: 'workspaces.json' }, async (d) => {
       await d.wait(500)
@@ -435,26 +463,54 @@ const scenes = {
       await d.shot?.('4-approved')
     }),
 
-  // A downloaded update's card is dismissed; the footer's Update button restarts into it later.
+  // An update's card is dismissed before it downloads; the footer's Update button downloads it, then
+  // restarts into it, with the card hidden until the restart.
   'update-dismiss': () =>
-    record('update-dismiss', { script: 'updates.json', update: 'update-release.json' }, async (d) => {
+    record('update-dismiss', { script: 'updates.json', update: 'update-available.json' }, async (d) => {
       await d.wait(500)
       await d.menu('toggle-terminal')
       const card = d.page.getByTestId('update-card')
       await card.waitFor({ timeout: 30_000 })
-      await d.moveTo(card.getByText('Update ready'))
+      await d.moveTo(card.getByText('Update available'))
       await d.wait(1200)
-      await d.shot?.('1-update-ready')
+      await d.shot?.('1-update-available')
       await d.click(card.getByRole('button', { name: 'Dismiss' }))
       await d.wait(1200)
       const update = d.page.getByRole('button', { name: 'Update', exact: true })
       await d.moveTo(update)
       await d.wait(1500)
       await d.shot?.('2-footer-update')
+      // Downloads with the card still hidden; the same button then restarts into it.
+      await d.click(update)
+      await d.wait(3500)
+      await d.moveTo(update)
+      await d.wait(1200)
+      await d.shot?.('3-downloaded')
       await d.click(update)
       await d.page.getByTestId('update-card').getByText('Restarting…').first().waitFor({ timeout: 30_000 })
       await d.wait(1800)
-      await d.shot?.('3-restarting')
+      await d.shot?.('4-restarting')
+    }),
+
+  // After an update, the first launch shows that release's highlights, a GIF each; Show me spotlights one.
+  'whats-new': () =>
+    record('whats-new', { whatsNew: '0.4.1' }, async (d) => {
+      const card = d.page.getByTestId('whats-new-card')
+      await card.waitFor({ timeout: 20_000 })
+      await d.wait(2500)
+      await d.shot?.('1-card')
+      await d.click(card.getByRole('button', { name: 'Next', exact: true }))
+      await d.wait(3500)
+      await d.shot?.('2-second')
+      await d.click(card.getByRole('button', { name: 'Next', exact: true }))
+      await d.wait(3500)
+      await d.click(card.getByRole('button', { name: 'Highlight 1' }))
+      await d.wait(1500)
+      await d.click(card.getByRole('button', { name: 'Show me' }))
+      await d.wait(2500)
+      await d.shot?.('3-show-me')
+      await d.page.keyboard.press('Escape')
+      await d.wait(800)
     }),
 
   // A chat's turn is cut off by a restart and picks up in the same chat when the app opens again.
@@ -529,6 +585,79 @@ const scenes = {
       await d.wait(800)
     }),
 
+  // A pasted Slack thread link starts a workspace; the agent reads the thread with its own Slack tools.
+  'slack-link': () =>
+    record('slack-link', { script: 'slack-link.json' }, async (d) => {
+      await d.wait(500)
+      await d.menu('toggle-terminal')
+      const plus = d.side('trailhead-web').locator('xpath=ancestor::*[.//button[@title="New workspace"]][1]').locator('button[title="New workspace"]').first()
+      await d.moveTo(d.side('trailhead-web'))
+      await d.click(plus)
+      await d.wait(900)
+      await d.click(d.page.locator('button[title^="Start from a PR"]').first())
+      await d.wait(700)
+      await d.click(d.page.locator('.fixed.z-50').getByRole('button', { name: 'Slack', exact: true }))
+      await d.wait(1200)
+      await d.shot?.('1-slack-tab')
+      await d.page.keyboard.insertText('https://trailhead.slack.com/archives/C07TRIPS/p1764770040112200')
+      await d.wait(1400)
+      await d.shot?.('2-pasted')
+      await d.click(d.page.locator('.fixed.z-50').getByText('Slack thread', { exact: true }))
+      await d.wait(800)
+      await d.click(d.page.getByTestId('new-workspace-input').first())
+      await d.type('Fix the bug reported here', 30)
+      await d.wait(500)
+      await d.page.keyboard.press('Enter')
+      await d.page.getByText("I didn't reply in Slack", { exact: false }).first().waitFor({ timeout: 40_000 })
+      await d.wait(800)
+      // The tool call shows what the agent read.
+      await d.click(d.page.getByText('slack_read_thread', { exact: false }).first())
+      await d.wait(2500)
+      await d.shot?.('3-read-thread')
+    }),
+
+  // The chat's outline: a slim rail of ticks on its right edge, one per message you sent. Hovering lists
+  // them by first line, and clicking one jumps there.
+  'chat-outline': () =>
+    record('chat-outline', { script: 'chat-outline.json' }, async (d) => {
+      await d.wait(500)
+      await d.menu('toggle-terminal')
+      await startWorkspace(d, 'Add a packing list to each trip')
+      await d.page.getByText('Want suggestions based on', { exact: false }).first().waitFor({ timeout: 40_000 })
+      const send = async (text, reply) => {
+        await d.page.getByTestId('composer-input').first().click()
+        await d.page.keyboard.type(text, { delay: 4 })
+        await d.page.keyboard.press('Enter')
+        await d.page.getByText(reply, { exact: false }).first().waitFor({ timeout: 30_000 })
+        await d.wait(600)
+      }
+      await send('Show an empty state when the list has nothing in it', 'Nothing packed yet')
+      await send('Suggest items from the weather forecast', 'kept the rules in one table')
+      await send('Run the tests for the packing list', 'All 18 packing tests pass')
+      await send('Add a way to share the list', 'A toast confirms the copy')
+      await d.menu('toggle-right')
+      await d.wait(800)
+      d.startGif()
+      const rail = d.page.getByTestId('chat-outline').first()
+      await d.moveTo(rail, 900)
+      await d.wait(900)
+      const list = d.page.getByTestId('chat-outline-list').first()
+      await d.moveTo(list.getByRole('button', { name: 'Run the tests for the packing list' }), 500)
+      await d.wait(500)
+      await d.shot?.('1-hover')
+      await d.click(list.getByRole('button', { name: 'Add a packing list to each trip' }), 500)
+      await d.wait(1400)
+      await d.moveTo(d.page.getByText('Packing suggestions now use', { exact: false }).first(), 500)
+      await d.wait(1200)
+      await d.shot?.('2-jumped')
+      // A tick jumps too, without opening the list first.
+      await d.click(rail.getByRole('button', { name: 'Suggest items from the weather forecast' }).last(), 900)
+      await d.wait(1400)
+      await d.moveTo(d.page.getByText('Packing suggestions now use', { exact: false }).first(), 500)
+      await d.wait(1200)
+      await d.shot?.('3-tick')
+    }),
+
   // The ring in the message box shows how full this chat's context window is; click it for the graphs.
   'context-ring': () =>
     record('context-ring', { script: 'context-ring.json' }, async (d) => {
@@ -554,6 +683,35 @@ const scenes = {
       await d.shot?.('3-graphs')
       await d.page.keyboard.press('Escape')
       await d.wait(600)
+    }),
+
+  // After a reply, Claude Code's suggested next prompt shows greyed out in the empty message box; Tab takes it.
+  'prompt-suggestions': () =>
+    record('prompt-suggestions', { script: 'prompt-suggestions.json' }, async (d) => {
+      await d.wait(500)
+      await d.menu('toggle-terminal')
+      await startWorkspace(d, 'Add a price breakdown to the checkout page')
+      await d.page.getByText('shows a price breakdown', { exact: false }).waitFor({ timeout: 30_000 })
+      await d.wait(800)
+      // Claude Code skips the first turn of a session, so the GIF starts with the second message.
+      d.startGif()
+      await d.click(d.page.getByTestId('composer-input').first())
+      await d.type('Show taxes and fees as separate lines', 30)
+      await d.page.keyboard.press('Enter')
+      await d.page.getByText('their own lines', { exact: false }).waitFor({ timeout: 30_000 })
+      const ghost = d.page.getByTestId('composer-suggestion').first()
+      await ghost.waitFor({ timeout: 15_000 })
+      await d.moveTo(ghost.locator('kbd'))
+      await d.wait(1800)
+      await d.shot?.('1-suggestion')
+      await d.page.keyboard.press('Tab')
+      await d.wait(1200)
+      await d.shot?.('2-tab')
+      await d.page.keyboard.press('Enter')
+      await d.page.getByText('All pass', { exact: false }).waitFor({ timeout: 30_000 })
+      await ghost.waitFor({ timeout: 15_000 })
+      await d.wait(2200)
+      await d.shot?.('3-next')
     }),
 
   // The live line says Compacting, not Thinking, while Claude Code compacts the conversation.
@@ -658,7 +816,7 @@ const scenes = {
 
   // The PRs page: PRs waiting on your review and your own, grouped by repo, with filters.
   'prs-page': () =>
-    record('prs-page', { gh: 'prs.json' }, async (d) => {
+    record('prs-page', { gh: 'prs.json', opts: { fps: 7 } }, async (d) => {
       await d.wait(600)
       await d.click(d.side('PRs'))
       await d.wait(1800)
@@ -703,7 +861,15 @@ const scenes = {
       await d.page.keyboard.press('Escape')
       await d.wait(500)
       await d.click(d.page.getByRole('button', { name: 'Reset' }))
-      await d.wait(2000)
+      await d.wait(1600)
+      // Sort, remembered on this computer: the biggest changes first, repos following their first PR.
+      await d.click(d.page.getByRole('button', { name: /^Sort:/ }))
+      await d.wait(800)
+      await d.shot?.('prs-sort-menu')
+      await d.click(d.page.locator('.fixed.z-50').getByRole('button', { name: 'Largest change' }))
+      await d.moveTo(d.page.getByText('Offline trail maps'))
+      await d.wait(1800)
+      await d.shot?.('prs-sorted')
     }),
 
   // GitHub links in a reply turn into short pills with a state dot; hovering one shows a small card.
@@ -760,6 +926,48 @@ const scenes = {
 
   // A thread resolves on its own once its work is archived (or its PRs merged or closed): it leaves the
   // sidebar, stays under Resolved and in ⌘K, and Reopen brings it back.
+  // A project's Pull requests row lists every PR in its work, whichever thread owns it; each PR also
+  // stays under its thread.
+  'project-prs': () =>
+    record('project-prs', { script: 'project-prs.json', gh: 'project-prs-gh.json' }, async (d) => {
+      await d.wait(400)
+      await d.menu('toggle-terminal')
+      // A colleague's PR, opened here to review: it has no thread, so it goes in the Pull requests row.
+      await startWorkspace(d, 'Add a promo code to the cart summary')
+      await d.page.getByText('Added a ', { exact: false }).first().waitFor({ timeout: 40_000 })
+      await d.page.getByRole('button', { name: 'Review', exact: true }).first().waitFor({ timeout: 40_000 })
+      await d.click(d.page.getByRole('button', { name: 'Review', exact: true }).first())
+      await d.click(d.page.getByTestId('review-project').first())
+      await d.click(d.page.getByRole('button', { name: 'Trip checkout' }).last())
+      await d.page.getByTestId('review-memory').getByText('Trip checkout project').first().waitFor({ timeout: 10_000 })
+      // The project's own thread starts work with PRs of its own; those stay under the thread.
+      await d.click(d.side('Trip checkout'))
+      await d.page.getByTestId('close-right').click().catch(() => {})
+      await d.click(d.page.getByTestId('composer-input').first())
+      await d.type('Add Apple Pay to checkout: a button in the web app, and an endpoint in the API for the payment intent.', 4)
+      await d.page.keyboard.press('Enter')
+      const row = d.page.getByTestId('project-prs').first()
+      await row.waitFor({ timeout: 40_000 })
+      await d.click(d.side('Apple Pay at checkout'))
+      await d.page.getByText('Want me to open the PRs?').first().waitFor({ timeout: 40_000 })
+      await d.wait(1200)
+      d.startGif()
+      await d.moveTo(row.getByText('Promo code in the cart').first())
+      await d.wait(1600)
+      await d.shot?.('1-pull-requests-row')
+      await d.moveTo(d.side('Payment intent endpoint'))
+      await d.wait(1400)
+      await d.shot?.('2-thread-prs')
+      await d.click(row.getByText('Pull requests', { exact: true }))
+      await d.wait(1200)
+      await d.shot?.('3-row-folded')
+      await d.click(row.getByText('Pull requests', { exact: true }))
+      await d.wait(1000)
+      await d.click(row.getByText('Promo code in the cart').first())
+      await d.wait(2200)
+      await d.shot?.('4-opened')
+    }),
+
   'resolve-threads': () =>
     record('resolve-threads', { script: 'projects.json' }, async (d) => {
       const archiveRow = (title) => d.side(title).locator('xpath=ancestor::div[@role="button"][1]').locator('button[title="Archive workspace"]')
@@ -1055,6 +1263,45 @@ const scenes = {
 
   // A PR review opened in a project: AI drafts follow the project's memory, and what you change in
   // them before submitting comes back to that memory as review lessons.
+  // A line comment on a coworker's PR: Markdown as you type, and Suggest change opens the lines in a box
+  // to edit, previewed as a diff. In the review it reads like GitHub: the old line red, the suggestion green.
+  'suggest-change': () =>
+    record('suggest-change', { script: 'ai-review.json', gh: 'ai-review-gh.json', settings: { reviews: { syncViewed: false } } }, async (d) => {
+      await d.wait(500)
+      await d.menu('toggle-terminal')
+      await startWorkspace(d, 'Add a promo code to the cart summary')
+      await d.page.getByText('Added a ', { exact: false }).first().waitFor({ timeout: 40_000 })
+      await d.page.getByRole('button', { name: 'Review', exact: true }).first().waitFor({ timeout: 40_000 })
+      await d.click(d.page.getByRole('button', { name: 'Review', exact: true }).first())
+      await d.page.getByText('Draft review comments').first().waitFor({ timeout: 40_000 })
+      await d.click(d.page.getByRole('button', { name: /^Files/ }).first())
+      await d.click(d.page.getByText('CartSummary.tsx').last())
+      const row = d.page.locator('tr').filter({ hasText: "promo == 'TRAIL10'" }).first()
+      await row.waitFor({ timeout: 20_000 })
+      await d.wait(800)
+      d.startGif()
+      await d.click(row.locator('td[title^="Comment on this line"]').first())
+      await d.wait(600)
+      await d.type('Use `===` here, so a number never matches the code.', 26)
+      await d.wait(500)
+      await d.click(d.page.getByRole('button', { name: /Suggest change/ }))
+      await d.wait(900)
+      await d.shot?.('1-suggestion-block')
+      // Rewrite the suggested line in its own box; the preview below follows.
+      const lines = d.page.getByTestId('suggestion-editor').locator('textarea').first()
+      await d.click(lines)
+      await lines.press('ControlOrMeta+a')
+      await d.type("  const discount = promo === 'TRAIL10' ? subtotal * 0.1 : 0", 18)
+      await d.wait(900)
+      await d.shot?.('2-edited')
+      await d.page.keyboard.press('ControlOrMeta+Enter')
+      await d.page.getByTestId('suggestion').first().waitFor({ timeout: 10_000 })
+      await d.wait(600)
+      await d.moveTo(d.page.getByTestId('suggestion').first())
+      await d.wait(2400)
+      await d.shot?.('3-in-review')
+    }),
+
   'review-memory': () =>
     record(
       'review-memory',

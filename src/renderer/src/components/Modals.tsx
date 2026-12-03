@@ -283,6 +283,12 @@ function SettingsModal({ onClose }: { onClose: () => void }) {
   const base = { model: settings.defaultModel, effort: settings.defaultEffort }
   const [tab, setTab] = useState<SettingsTab>(() => useStore.getState().settingsTab)
   useEffect(() => () => useStore.getState().set({ settingsTab: 'general' }), [])
+  // What's new "Show me" switches section while Settings is open.
+  useEffect(() => {
+    const go = (e: Event) => setTab((e as CustomEvent<SettingsTab>).detail)
+    window.addEventListener('choo:settings-tab', go)
+    return () => window.removeEventListener('choo:settings-tab', go)
+  }, [])
   const current = SETTINGS_SECTIONS.find((x) => x.id === tab) ?? SETTINGS_SECTIONS[0]
   const [query, setQuery] = useState('')
   const [picked, setPicked] = useState(0)
@@ -527,6 +533,9 @@ function SettingsModal({ onClose }: { onClose: () => void }) {
                 <option value="queue">Queue (send after)</option>
               </select>
             </Row>
+            <Row label="Suggested next prompts" hint="After each reply, Claude Code guesses what you'll ask next and shows it greyed out in the message box. Press Tab to use it. It reuses the reply's cached context, so it costs next to nothing.">
+              <input type="checkbox" checked={settings.promptSuggestions !== false} onChange={(e) => void save({ promptSuggestions: e.target.checked })} />
+            </Row>
             <Row label="Spend cap per message" hint="Claude chats stop a message's run once it has cost this many dollars. Change it per chat in the model menu. Empty means no cap.">
               <input
                 type="number"
@@ -564,7 +573,7 @@ function SettingsModal({ onClose }: { onClose: () => void }) {
             <Row label="GitHub link previews" hint="GitHub links in chat show as short pills like repo#12 with a state dot. Hover any GitHub link for a card with its title, state, checks and reviews. Uses your gh sign-in.">
               <input type="checkbox" checked={settings.githubLinkPreviews !== false} onChange={(e) => void save({ githubLinkPreviews: e.target.checked })} />
             </Row>
-            <Row label="Comment bubble" hint={keyLabel('Show the 💬 Comment button at the bottom right. Click it, or press ⌘⇧K, then click anything in the app to ask for a change: it opens a workspace on choo-choo or a GitHub issue.')}>
+            <Row label="Comment bubble" hint={keyLabel('Show the 💬 Comment and ❓ Ask buttons at the bottom right. Comment (or ⌘⇧K): click anything in the app to ask for a change; it opens a workspace on choo-choo or a GitHub issue. Ask: ask how something works, or point at it first.')}>
               <input type="checkbox" checked={settings.commentBubble !== false} onChange={(e) => void save({ commentBubble: e.target.checked })} />
             </Row>
             <Row label="Workspaces folder" hint="Where new workspaces are created. Empty uses ~/choo-choo/workspaces.">

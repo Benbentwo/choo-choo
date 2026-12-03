@@ -61,6 +61,11 @@ Choo Choo is an open-source, community-driven option for people who want to keep
 </p>
 
 <p align="center">
+  <img src="docs/media/gifs/project-prs.gif" alt="A colleague's PR, Promo code in the cart, has been opened into the Trip checkout project to review, and the project's thread has started two workspaces with PRs of their own. The Pull requests row lists only the colleague's PR; the thread's two PRs stay under the thread. The row folds and unfolds, and clicking the PR opens its review." width="900"><br>
+  <sub>PRs you opened into a project to review get their own list; PRs a thread started stay under that thread.</sub>
+</p>
+
+<p align="center">
   <img src="docs/media/gifs/thread-names.gif" alt="The Threads panel is dragged wider. A thread is renamed by double-clicking its title, then renamed again from the sidebar's right-click menu with Regenerate name. Expand lists the threads across the whole pane, and picking one goes back to its chat." width="900"><br>
   <sub>Rename a thread, or let Haiku name it from the conversation. Drag the Threads panel wider, or expand it over the pane.</sub>
 </p>
@@ -81,6 +86,11 @@ Choo Choo is an open-source, community-driven option for people who want to keep
 
 <p align="center">
   <img src="docs/media/gifs/file-attachments.gif" alt="Four files are picked with the attach button and show as chips above the message box. One is removed with its ×. The message is sent with the remaining three listed as paths, and Claude reads each one." width="900">
+</p>
+
+<p align="center">
+  <img src="docs/media/gifs/chat-outline.gif" alt="A chat with five messages. Hovering the slim rail of ticks on the chat's right edge lists the messages by their first line; clicking the first one scrolls back to it, and clicking a tick jumps to another." width="900"><br>
+  <sub>Long chats get an outline: one tick per message you sent, on the chat's edge.</sub>
 </p>
 
 <p align="center">
@@ -111,6 +121,10 @@ Choo Choo is an open-source, community-driven option for people who want to keep
 </p>
 
 <p align="center">
+  <img src="docs/media/gifs/suggest-change.gif" alt="On a coworker's PR, a line number in the diff is clicked and a comment is typed; its inline code formats as it's typed. Suggest change opens the line in its own box, previewed as a diff, and it's rewritten to use ===. Added to the GitHub review, the comment shows the old line in red and the suggested line in green, as GitHub does." width="900">
+</p>
+
+<p align="center">
   <img src="docs/media/gifs/review-memory.gif" alt="A PR's Review tab says its AI review follows the repo's memory. Open in project picks Trip checkout, the workspace moves under that project in the sidebar, and the line now reads Trip checkout project, 1 lesson. Draft review comments drafts four comments that follow the project's conventions. One nit is deleted and one comment is shortened, the review is submitted, and two review lessons are saved to the project's memory." width="900">
 </p>
 
@@ -131,7 +145,7 @@ Choo Choo is an open-source, community-driven option for people who want to keep
 </p>
 
 <p align="center">
-  <img src="docs/media/gifs/prs-page.gif" alt="The PRs page lists PRs waiting on your review and your own, grouped by repo, with To review, Mine and All filters." width="900">
+  <img src="docs/media/gifs/prs-page.gif" alt="The PRs page lists PRs waiting on your review and your own, grouped by repo, with To review, Mine and All filters. A repo folds away, Author and Review dropdowns narrow the list, and Sort puts the largest changes first." width="900">
 </p>
 
 <p align="center">
@@ -150,17 +164,31 @@ Choo Choo is an open-source, community-driven option for people who want to keep
 
 **Make it yours**
 - **Add-ons.** Claude Code plugins with a Choo Choo manifest add views, buttons and tools. Install them from any git repo, including private ones for your team. See [Writing an add-on](docs/addon-api.md).
-- **Integrations.** Sign in to Notion and start a workspace from a page; agents can search and update it too. MCP servers, plugins and skills are managed in Settings.
+- **Integrations.** Start a workspace from a Slack thread or Notion page link; agents read it with the Slack and Notion connectors you already use in Claude Code, so there's nothing to set up. Sign in to Notion here to search pages too. MCP servers, plugins and skills are managed in Settings.
 - **Appearance.** Themes, accents, fonts, size and density.
 - **Output style.** Pick how Claude writes in every chat: Claude Code's built-in styles, ones from your plugins, or your own prompt. A chat can still pick its own from its model menu.
+- **Suggested next prompts.** After a reply, the message box shows Claude Code's guess at what you'll ask next. Press Tab to use it.
 - **Searchable Settings.** Press ⌘F in Settings and type; Enter jumps to the setting and highlights it.
+- **Ask how it works.** Click ❓ Ask at the bottom right and ask how to do something, or point at any part of the app and ask what it does. Claude answers from the app's own docs with your Claude Code sign-in.
 
 <p align="center">
   <img src="docs/media/gifs/output-style.gif" alt="In Settings, Prompts, Output style is set to Custom and a short prompt is typed: lead with the result, then at most three bullets. In a chat's model menu, the Output style section shows Settings default (Custom) checked, with Default, Proactive, Concise, Explanatory, Learning and Custom to pick from." width="900">
 </p>
 
 <p align="center">
+  <img src="docs/media/gifs/prompt-suggestions.gif" alt="After a reply, the empty message box shows Add tests for the price breakdown in faint text with a Tab key hint. Pressing Tab fills the box and Enter sends it. When that reply finishes, the box suggests Commit this and open a PR." width="900">
+</p>
+
+<p align="center">
   <img src="docs/media/gifs/settings-search.gif" alt="Typing notif in Settings search lists matching settings from General, Reviews and Continue work. Enter opens one and highlights it, then dark mode finds Theme." width="900">
+</p>
+
+<p align="center">
+  <img src="docs/media/gifs/ask.gif" alt="Clicking the Ask bubble at the bottom right opens a box. Asked how to review a coworker's PR with AI comments, Claude answers from the app's docs with the steps. Then Point at something is clicked, the PRs link in the sidebar is clicked, and Claude says what the PRs page is and what can be done there." width="900">
+</p>
+
+<p align="center">
+  <img src="docs/media/gifs/slack-link.gif" alt="In a new workspace, the source menu's Slack tab takes a pasted Slack message link. The workspace starts from it: the agent reads the thread with its own Slack tools, fixes the cart total bug the thread reports and runs the tests." width="900">
 </p>
 
 **Everywhere else**
@@ -174,7 +202,12 @@ Choo Choo is an open-source, community-driven option for people who want to keep
 
 <p align="center">
   <img src="docs/media/gifs/app-updates.gif" alt="An update has downloaded while a chat is running. What's new lists the changes since your version, and Restart when idle waits for the chat to finish before restarting." width="900"><br>
-  <img src="docs/media/gifs/update-dismiss.gif" alt="A downloaded update's Update ready card is dismissed. A small Update button appears in the sidebar footer beside the Settings gear, and clicking it restarts into the new version." width="900">
+  <img src="docs/media/gifs/update-dismiss.gif" alt="The Update available card is dismissed. A small Update button appears in the sidebar footer beside the Settings gear. Clicking it downloads the update with the card still hidden, and clicking it again restarts into the new version." width="900">
+</p>
+
+<p align="center">
+  <img src="docs/media/gifs/whats-new.gif" alt="After an update, a What's new card opens with three highlights, each a looping GIF with a title and a sentence. Next moves through them, the dots go back to the first, and Show me opens Settings, Updates with the Auto-download switch spotlighted." width="900"><br>
+  <sub>After an update, What's new shows each new feature in a short GIF, and Show me points at it.</sub>
 </p>
 
 ## Coming from Conductor

@@ -1,0 +1,23 @@
+{
+  "pr": {
+    "repo": "trailhead/web",
+    "number": 482,
+    "title": "Promo code in the cart",
+    "author": "maya-chen",
+    "viewer": "sam-rivera",
+    "branches": {
+      "apple-pay-button": {
+        "repo": "trailhead/web",
+        "number": 486,
+        "title": "Apple Pay button in checkout",
+        "author": "sam-rivera"
+      },
+      "payment-intent-endpoint": {
+        "repo": "trailhead/api",
+        "number": 241,
+        "title": "Payment intent endpoint",
+        "author": "sam-rivera"
+      }
+    }
+  }
+}

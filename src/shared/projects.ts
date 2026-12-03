@@ -201,6 +201,35 @@ export function projectTree(group: RepoGroup, repos: Repo[], workspaces: Workspa
 /** Fold-key id for a thread node; `none` for work no thread owns. */
 export const threadKey = (n: ThreadNode) => n.thread?.id ?? 'none'
 
+/** Every workspace shown in a project's tree, across its threads and the work no thread owns. */
+export const treeWorkspaces = (tree: ThreadNode[]): Workspace[] => tree.flatMap((n) => n.repos.flatMap((r) => r.workspaces))
+
+/**
+ * A project's Pull requests list, for reviewing: work no thread owns that has a PR (a colleague's
+ * PR opened into the project, say), by repo in the tree's repo order. Those rows move out of the
+ * "No thread" node; it keeps only work without a PR, and drops out once empty. PRs a thread
+ * started stay under that thread only. Returns the trimmed tree alongside the list.
+ */
+export function projectPrs(tree: ThreadNode[], hasPr: (w: Workspace) => boolean): { prs: { repo: Repo; workspaces: Workspace[] }[]; tree: ThreadNode[] } {
+  const prs: { repo: Repo; workspaces: Workspace[] }[] = []
+  const rest: ThreadNode[] = []
+  for (const node of tree) {
+    if (node.thread) {
+      rest.push(node)
+      continue
+    }
+    const repos: ThreadNode['repos'] = []
+    for (const { repo, workspaces } of node.repos) {
+      const withPr = workspaces.filter(hasPr)
+      const without = workspaces.filter((w) => !hasPr(w))
+      if (withPr.length) prs.push({ repo, workspaces: withPr })
+      if (without.length) repos.push({ repo, workspaces: without })
+    }
+    if (repos.length) rest.push({ ...node, repos })
+  }
+  return { prs, tree: rest }
+}
+
 /** Keys in Settings.sidebarCollapsed for folding the Projects section, the Repos list, a project, a thread in it, or a repo in a thread. */
 export const foldKey = {
   section: 'section:projects',
@@ -208,7 +237,10 @@ export const foldKey = {
   repos: 'section:repos',
   project: (groupId: string) => `project:${groupId}`,
   projectThread: (groupId: string, threadId: string) => `project:${groupId}:thread:${threadId}`,
-  projectRepo: (groupId: string, threadId: string, repoId: string) => `project:${groupId}:thread:${threadId}:${repoId}`
+  projectRepo: (groupId: string, threadId: string, repoId: string) => `project:${groupId}:thread:${threadId}:${repoId}`,
+  /** A project's Pull requests list, and a repo in it. */
+  projectPrs: (groupId: string) => `project:${groupId}:prs`,
+  projectPrsRepo: (groupId: string, repoId: string) => `project:${groupId}:prs:${repoId}`
 }
 
 /** Colors a project icon can take. `accent` follows the theme. */

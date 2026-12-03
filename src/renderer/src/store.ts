@@ -11,6 +11,7 @@ import type { Interdiff } from '@shared/reviewUpdates'
 import * as L from '@shared/layout'
 import { diffBase } from '@shared/stack'
 import { DEFAULT_SETTINGS, type BackgroundTask, type Effort, type ModelId, type ModelDetails, type WorkspaceSource, type PermissionRequest, type AppState, type Chat, type ChatItem, type DiffStats, type Repo, type RepoGroup, type PrInfo, type Settings, type Workspace, type Leftover, type StackStatus, type ReviewFinding, type PrComment } from '@shared/types'
+import type { DiscussionTurn } from '@shared/draftDiscussion'
 
 export type Doc = L.Doc
 
@@ -743,7 +744,7 @@ export async function openPrWorkspace(pr: InboxPr, groupId?: string) {
   }
   let repoId = pr.repoId
   if (!repoId || !st.repos.some((r) => r.id === repoId)) repoId = (await window.api.cloneRepo(pr.repo)).id
-  const { workspace, chat } = await window.api.createWorkspace(repoId, { kind: 'pr', number: pr.number })
+  const { workspace, chat } = await window.api.createWorkspace(repoId, { kind: 'pr', number: pr.number }, [], { reuse: true })
   // In a project, the review reads the project's memory (docs/prd/review-memory.md).
   if (groupId) await window.api.setWorkspaceProject(workspace.id, groupId)
   await refreshState()
@@ -1018,6 +1019,10 @@ export interface CodeComment {
   aiText?: string
   /** The AI's one-line gist of the comment, shown in the Review tab's list. Never posted; cleared when the text is edited. */
   tldr?: string
+  /** Talking an AI draft over with the review chat that wrote it: the turns so far. */
+  discussion?: DiscussionTurn[]
+  /** The discussion turn waiting for the review chat's answer. */
+  discussing?: string
   /** The worktree's commit the line numbers belong to; moved along when new commits come in. */
   commit?: string
   /** New commits changed the commented lines: shown for the person to check before it's posted. */

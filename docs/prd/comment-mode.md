@@ -49,7 +49,7 @@ Release:
 5. The first message carries the note, React components, selector, on-screen rect, element text (fenced as data, escaped), the app version and build commit, and how to work (typecheck, test, PRD, PR target). Screenshots are image attachments, not files in the repo.
 6. The element screenshot is always attached to workspace comments and never to GitHub issues. The whole window is a checkbox, on in dev and off in release, because it can show private repos and code.
 7. Not signed in to `gh`: the workspace path fails with a message pointing to `gh auth login` or the issue option.
-8. The 💬 Comment bubble sits at the bottom right in dev and release builds. Settings › General › Comment bubble (on by default, `Settings.commentBubble`) hides it; ⌘⇧K and the Help menu still work, and while comment mode is on or a result is showing the bubble stays so there is a way out (`showCommentBubble` in `src/shared/uiComment.ts`).
+8. The 💬 Comment bubble sits at the bottom right in dev and release builds, with the ❓ Ask button beside it ([Ask PRD](ask.md)). Settings › General › Comment bubble (on by default, `Settings.commentBubble`) hides both; ⌘⇧K and the Help menu still work, and while comment mode is on or a result is showing the bubble stays so there is a way out (`showCommentBubble` in `src/shared/uiComment.ts`).
 9. The build commit is stamped at build time (`__BUILD_COMMIT__` in `electron.vite.config.ts`).
 
 ## Design

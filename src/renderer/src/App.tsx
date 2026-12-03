@@ -12,6 +12,7 @@ import { UsagePage } from './components/UsagePage'
 import { NewWorkspace } from './components/NewWorkspace'
 import { Modals } from './components/Modals'
 import { TitleTips } from './components/Tip'
+import { WhatsNewHost } from './components/WhatsNewCard'
 import { useAppearance } from './appearance'
 import { useShareRefresh } from './components/ShareModals'
 import { IconCollapse } from './icons'
@@ -109,6 +110,8 @@ export function App() {
           return st.set({ modal: 'settings' })
         case 'comment-mode':
           return void window.dispatchEvent(new Event('choo:comment-mode'))
+        case 'ask-mode':
+          return void window.dispatchEvent(new Event('choo:ask-mode'))
         case 'open-share':
           return st.set({ modal: 'open-share' })
         case 'new-workspace':
@@ -201,6 +204,7 @@ export function App() {
         )}
       </div>
       <Modals />
+      <WhatsNewHost />
       <QueueDialog />
       <TitleTips />
       {s.error && (

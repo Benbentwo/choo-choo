@@ -21,6 +21,11 @@ export interface MarkdownInputHandle {
 export interface MarkdownInputProps {
   value: string
   placeholder: string
+  /**
+   * Claude's suggested next prompt. While the box is empty it shows in place of the placeholder, with
+   * a Tab hint; the composer puts it in the box when Tab is pressed.
+   */
+  suggestion?: string
   /** The text changed (typing, paste, undo…). */
   onChange(text: string, caret: number): void
   /** The caret moved without the text changing. `pointer` is true for a click. */
@@ -35,6 +40,20 @@ export interface MarkdownInputProps {
   /** Lines of space before any text is typed. */
   minLines?: number
   testId?: string
+}
+
+/** The placeholder, or the suggested next prompt as ghost text with a Tab hint. */
+function placeholderFor(text: string, suggestion?: string): Extension {
+  if (!suggestion) return placeholderExt(text)
+  const el = document.createElement('span')
+  el.className = 'cm-suggestion'
+  el.dataset.testid = 'composer-suggestion'
+  el.textContent = suggestion
+  const key = document.createElement('kbd')
+  key.className = 'cm-suggestion-key'
+  key.textContent = 'Tab'
+  el.append(' ', key)
+  return placeholderExt(el)
 }
 
 const hidden = Decoration.replace({})
@@ -96,6 +115,15 @@ const theme = EditorView.theme({
   '.cm-cursor': { borderLeftColor: 'var(--color-fg)' },
   '&.cm-focused .cm-selectionBackground, .cm-selectionBackground, ::selection': { background: 'color-mix(in srgb, var(--color-accent) 30%, transparent)' },
   '.cm-placeholder': { color: 'var(--color-faint)' },
+  '.cm-suggestion-key': {
+    fontFamily: 'inherit',
+    fontSize: '10px',
+    marginLeft: '6px',
+    padding: '0 4px',
+    border: '1px solid var(--color-line)',
+    borderRadius: '4px',
+    verticalAlign: '1px'
+  },
   '.cm-md-syntax': { color: 'var(--color-faint)' },
   '.cm-md-code': {
     fontFamily: 'var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace)',
@@ -166,7 +194,7 @@ export const MarkdownInput = forwardRef<MarkdownInputHandle, MarkdownInputProps>
           markdown({ base: markdownLanguage, addKeymap: false }),
           EditorView.lineWrapping,
           EditorView.contentAttributes.of({ spellcheck: 'true', 'aria-label': 'Message', 'data-testid': props.testId ?? 'composer-input' }),
-          ph.current.of(placeholderExt(props.placeholder)),
+          ph.current.of(placeholderFor(props.placeholder, props.suggestion)),
           livePreview,
           atomic,
           theme,
@@ -196,8 +224,8 @@ export const MarkdownInput = forwardRef<MarkdownInputHandle, MarkdownInputProps>
   }, [props.value])
 
   useEffect(() => {
-    view.current?.dispatch({ effects: ph.current.reconfigure(placeholderExt(props.placeholder)) })
-  }, [props.placeholder])
+    view.current?.dispatch({ effects: ph.current.reconfigure(placeholderFor(props.placeholder, props.suggestion)) })
+  }, [props.placeholder, props.suggestion])
 
   useImperativeHandle(ref, () => ({
     focus: () => view.current?.focus(),
