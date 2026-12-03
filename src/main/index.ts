@@ -39,6 +39,8 @@ import * as usageHistory from './usageHistory'
 import { buildDashboard, usageCsv, usageHistorySettings, windowDetail } from '@shared/usageHistory'
 import { listOutputStyles } from './claudeOptions'
 import * as mcp from './mcp'
+import * as mcpServer from './mcpServer'
+import { normalizeRemoteStart, remotePrompt, DEFAULT_REMOTE_START, type RemoteHost, type RemoteWorkspace } from '@shared/remoteStart'
 import * as plugins from './plugins'
 import { resolveTheme, titleBarOverlay } from '@shared/themes'
 import { autoSync, registerShareIpc } from './shareIpc'
@@ -743,6 +745,78 @@ stack.init({
   defaultBranch: (ws) => store.get().repos.find((r) => r.id === ws.repoId)?.defaultBranch ?? ws.baseRef.replace(/^origin\//, ''),
   ignoredCommenters: (ws) => store.get().repos.find((r) => r.id === ws.repoId)?.ignoredCommenters
 })
+
+/** At most this many workspaces started through Remote start run at once. */
+const MAX_REMOTE_RUNNING = 3
+
+function remoteSummary(ws: Workspace): RemoteWorkspace {
+  const s = store.get()
+  const chats = s.chats.filter((c) => c.workspaceId === ws.id)
+  const main = chats.find((c) => !c.review) ?? chats[0]
+  const pending = new Set(agent.pendingPermissions().map((p) => p.chatId))
+  const status = chats.some((c) => pending.has(c.id))
+    ? 'needs-approval'
+    : chats.some((c) => c.status === 'running')
+      ? 'running'
+      : chats.some((c) => c.status === 'error')
+        ? 'error'
+        : 'idle'
+  let last = ''
+  const items = main ? store.chatItems(main.id) : []
+  for (let i = items.length - 1; i >= 0; i--) {
+    const it = items[i]
+    if (it.kind === 'assistant' && it.text) {
+      last = it.text.trim()
+      break
+    }
+  }
+  return {
+    id: ws.id,
+    title: ws.title,
+    repo: s.repos.find((r) => r.id === ws.repoId)?.name ?? '',
+    branch: ws.branch,
+    status,
+    ...(last ? { lastMessage: last.length > 1200 ? `${last.slice(0, 1200)}…` : last } : {})
+  }
+}
+
+/** What Remote start's MCP server may do: list repos, start a workspace, read one it started. */
+const remoteHost: RemoteHost = {
+  repos: () => store.get().repos.filter((r) => existsSync(r.path)).map((r) => ({ id: r.id, name: r.name })),
+  start: async (repoId, req) => {
+    const s = store.get()
+    const running = s.workspaces.filter((w) => w.remoteStarted && !w.archived && s.chats.some((c) => c.workspaceId === w.id && c.status === 'running')).length
+    if (running >= MAX_REMOTE_RUNNING) throw new Error(`${running} remotely started workspaces are already running. Wait for one to finish.`)
+    const { workspace, chat, context } = await createWorkspace(repoId, req.source)
+    workspace.remoteStarted = true
+    if (req.title) {
+      workspace.title = req.title
+      workspace.named = true
+    }
+    if (req.planFirst) chat.planMode = true
+    store.save()
+    send('state:changed')
+    sendToChat(chat, remotePrompt(req.prompt, context))
+    if (s.settings.notifications && Notification.isSupported()) {
+      const n = new Notification({ title: 'Workspace started remotely', body: `${workspace.title}: ${req.prompt.split('\n')[0].slice(0, 120)}` })
+      n.on('click', () => {
+        win?.show()
+        win?.focus()
+      })
+      n.show()
+    }
+    return remoteSummary(workspace)
+  },
+  workspace: (id) => {
+    const ws = store.get().workspaces.find((w) => w.id === id && w.remoteStarted && !w.archived)
+    return ws ? remoteSummary(ws) : undefined
+  }
+}
+
+/** Starts, moves or stops Remote start's listener to match Settings. */
+function startRemoteServer() {
+  mcpServer.applyRemoteStart(() => store.get().settings.remoteStart ?? DEFAULT_REMOTE_START, remoteHost, app.getVersion())
+}
 
 /** What add-on views may ask the app to do; see addonApi.ts for the permission checks in front of it. */
 const addonDeps: addonHost.Deps = {
@@ -1603,7 +1677,9 @@ function registerIpc() {
     s.settings = { ...s.settings, ...patch }
     s.settings.extras = normalizeExtras(s.settings.extras)
     s.settings.telemetry = normalizeTelemetry(s.settings.telemetry)
+    s.settings.remoteStart = normalizeRemoteStart(s.settings.remoteStart, store.newRemoteToken)
     store.save()
+    if ('remoteStart' in patch) startRemoteServer()
     if ('theme' in patch) applyNativeTheme(s.settings)
     if ('archiveRetentionDays' in patch || 'archiveDeleteBranches' in patch) void archive.cleanupArchives()
     updates.onSettingsChanged(Object.keys(patch))
@@ -1759,6 +1835,7 @@ function registerIpc() {
     const key = store.get().settings.anthropicApiKey.trim()
     return { cwd: repo.path, env: key ? { ANTHROPIC_API_KEY: key } : ({} as Record<string, string>) }
   }
+  h('remoteStart:status', () => mcpServer.serverStatus())
   h('mcp:status', (repoId: string) => {
     const r = mcpRepo(repoId)
     return mcp.status(r.cwd, r.env)
@@ -2195,6 +2272,7 @@ app.whenReady().then(async () => {
     sendToChat: (chat, text, images) => sendToChat(chat, text, images)
   })
   registerUiAsk()
+  startRemoteServer()
   buildMenu()
   createWindow()
   automations.init({
@@ -2304,6 +2382,7 @@ app.on('before-quit', () => {
   // Turns cut off here pick up on the next launch (resumeInterrupted).
   if (agent.runningCount()) agent.markInterrupted(updates.isRestartingForUpdate() ? 'update' : 'quit')
   agent.stopAll()
+  mcpServer.stopRemoteStart()
   store.flush()
   pty.killAll()
 })

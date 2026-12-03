@@ -1,6 +1,8 @@
 import { app } from 'electron'
 import { mkdirSync, readFileSync, writeFileSync, renameSync, existsSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
+import { randomBytes } from 'node:crypto'
+import { normalizeRemoteStart } from '@shared/remoteStart'
 import { DEFAULT_SETTINGS, normalizeExtras, normalizeTelemetry, type AppState, type ChatItem } from '@shared/types'
 
 const dir = () => join(app.getPath('userData'), 'data')
@@ -21,6 +23,9 @@ let timer: NodeJS.Timeout | null = null
 let fresh = false
 export const freshInstall = () => fresh
 
+/** A new Remote start token: 32 random bytes, URL-safe (43 characters). */
+export const newRemoteToken = () => randomBytes(32).toString('base64url')
+
 export function load(): AppState {
   mkdirSync(chatDir(), { recursive: true })
   const f = join(dir(), 'state.json')
@@ -29,6 +34,7 @@ export function load(): AppState {
   state.settings = { ...DEFAULT_SETTINGS, ...state.settings }
   state.settings.extras = normalizeExtras(state.settings.extras)
   state.settings.telemetry = normalizeTelemetry(state.settings.telemetry)
+  state.settings.remoteStart = normalizeRemoteStart(state.settings.remoteStart, newRemoteToken)
   // A chat cannot still be running after a restart. One that was is picked up again (shared/restart.ts):
   // a quit marks it first; still running with no mark means the app closed without quitting.
   for (const c of state.chats) {

@@ -89,6 +89,13 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     title: 'Pick up where you left off',
     body: 'Home lists the threads and workspaces you were in lately, with their newest message and PR. Turn on Slack and Notion mentions to start a workspace from a message that needs you.',
     gif: 'home-recent.gif'
+  },
+  {
+    version: '0.4.1',
+    id: 'remote-start',
+    title: 'Start workspaces from Claude',
+    body: 'Settings › Remote start runs an MCP server on your computer. Add it as a connector and Claude or Claude Code can start a workspace here with a task and a Slack or Notion link.',
+    gif: 'remote-start.gif'
   }
 ]
 
