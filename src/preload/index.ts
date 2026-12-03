@@ -238,4 +238,5 @@ const api: Api = {
 contextBridge.exposeInMainWorld('api', api)
 
 // Comment mode (see src/main/uiComment.ts): dev writes to the checkout, packaged builds open a workspace or an issue.
-contextBridge.exposeInMainWorld('uiComment', { info: inv('uiComment:info'), submit: inv('uiComment:submit') })
+// ask: questions about the app answered from its bundled docs (src/main/uiAsk.ts).
+contextBridge.exposeInMainWorld('uiComment', { info: inv('uiComment:info'), submit: inv('uiComment:submit'), ask: inv('uiComment:ask') })

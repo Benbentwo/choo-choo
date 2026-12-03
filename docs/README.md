@@ -29,6 +29,7 @@ Start here when you join the project, human or agent. These docs hold what the c
 | [Extra agents and advisor](prd/extra-agents.md) | Shipped |
 | [Appearance](prd/appearance.md) | Shipped |
 | [Comment mode](prd/comment-mode.md) | Shipped |
+| [Ask how Choo Choo works](prd/ask.md) | In review |
 | [Custom system prompts](prd/system-prompts.md) | Shipped (PR #32) |
 | [Telemetry](prd/telemetry.md) | Shipped (PR #33, #37) |
 | [Review plan](prd/plan-review.md) | Shipped |
