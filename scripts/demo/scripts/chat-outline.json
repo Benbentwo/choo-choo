@@ -1,0 +1,65 @@
+{
+  "titles": [
+    {
+      "match": "packing list",
+      "title": "Add a packing list",
+      "branch": "packing-list"
+    }
+  ],
+  "turns": [
+    {
+      "match": "empty state",
+      "steps": [
+        {
+          "sleep": 500,
+          "text": "Added an empty state to the packing list: when a trip has no items it shows a short note and an **Add item** button instead of a blank panel.\n\n- `PackingList.tsx` renders `EmptyPacking` when `items.length === 0`\n- The button focuses the new-item field\n- A test covers both states\n\nThe copy reads \"Nothing packed yet. Add the first thing you'll need.\""
+        }
+      ]
+    },
+    {
+      "match": "weather",
+      "steps": [
+        {
+          "sleep": 500,
+          "text": "Packing suggestions now use the trip's forecast. Rain on any day adds a rain jacket, and nights under 5\u00b0C add a warm layer.\n\n- `suggestFromForecast()` in `packing/suggest.ts` reads the itinerary's daily forecast\n- Suggestions show greyed out until you tick them\n- Forecasts older than a day are refreshed first\n\nI kept the rules in one table so they're easy to extend."
+        }
+      ]
+    },
+    {
+      "match": "tests",
+      "steps": [
+        {
+          "sleep": 400,
+          "tool": "Bash",
+          "input": {
+            "command": "npm test -- packing",
+            "description": "Run the packing tests"
+          },
+          "result": "18 passed",
+          "wait": 700
+        },
+        {
+          "text": "All 18 packing tests pass, including the new ones for the empty state and the forecast rules.\n\n- empty list shows the note and button\n- rain adds a jacket once, not once per day\n- cold nights add one warm layer"
+        }
+      ]
+    },
+    {
+      "match": "share",
+      "steps": [
+        {
+          "sleep": 500,
+          "text": "Added **Share list**: it copies the packing list as a checklist, with ticked items marked done, ready to paste into a message or notes app.\n\n- `shareList()` builds the Markdown checklist\n- The button sits next to the list title\n- A toast confirms the copy"
+        }
+      ]
+    },
+    {
+      "match": "packing list",
+      "steps": [
+        {
+          "sleep": 500,
+          "text": "Added a packing list to each trip. It sits under the itinerary, with items you can tick off and reorder.\n\n- `PackingList.tsx` with add, tick, reorder and delete\n- Items are saved per trip in `trips/{id}/packing`\n- The itinerary page shows how many items are left\n\nWant suggestions based on the destination next?"
+        }
+      ]
+    }
+  ]
+}
