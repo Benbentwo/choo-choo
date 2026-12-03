@@ -175,6 +175,10 @@ Choo Choo is an open-source, community-driven option for people who want to keep
 </p>
 
 <p align="center">
+  <img src="docs/media/gifs/ask.gif" alt="Clicking the Ask bubble at the bottom right opens a box. Asked how to review a coworker's PR with AI comments, Claude answers from the app's docs with the steps. Then Point at something is clicked, the PRs link in the sidebar is clicked, and Claude says what the PRs page is and what can be done there." width="900">
+</p>
+
+<p align="center">
   <img src="docs/media/gifs/slack-link.gif" alt="In a new workspace, the source menu's Slack tab takes a pasted Slack message link. The workspace starts from it: the agent reads the thread with its own Slack tools, fixes the cart total bug the thread reports and runs the tests." width="900">
 </p>
 

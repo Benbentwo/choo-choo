@@ -1,0 +1,14 @@
+{
+  "titles": [],
+  "turns": [],
+  "oneShots": [
+    {
+      "match": "Their question: What is this and what can I do with it\\?",
+      "reply": "That's the **PRs** page link in the sidebar.\n\nIt lists every open PR waiting on your review, plus your own, grouped by repo. From there:\n\n- **Open** a PR to get a workspace on its branch, ready to review.\n- Narrow the list with the **Repo**, **Author** and **Review** filters.\n- Use **Since your review** to see only what the author changed after you last looked.\n\nWhich repos it watches is behind the cogwheel at the top right."
+    },
+    {
+      "match": "Their question: How do I",
+      "reply": "Open the PR from the **PRs** page (or paste its link), then switch the workspace to **Review** at the top.\n\n1. On the **Review** tab, click **Start** beside *Draft review comments*. Claude drafts line comments, with suggested changes, into **Your GitHub review**.\n2. Edit or delete the drafts, or click a line number in a diff to add your own.\n3. Pick **Comment**, **Approve** or **Request changes** and click **Submit review to GitHub**.\n\nOpen the review in a project and the drafts follow that project's memory."
+    }
+  ]
+}
