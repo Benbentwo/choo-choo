@@ -3,7 +3,7 @@ import { autoUpdater } from 'electron-updater'
 import { exec } from './exec'
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { isNewer, newestVersion, parseVersion, type AppUpdateMethod, type UpdateChannel, type UpdateStatus } from '@shared/updates'
+import { isNewer, newestVersion, parseVersion, shortUpdateError, updateFile, type AppUpdateMethod, type UpdateChannel, type UpdateStatus } from '@shared/updates'
 import { notesBetween, type GithubRelease, type ReleaseNote } from '@shared/releaseNotes'
 import { busyLine } from '@shared/restart'
 import * as store from './store'
@@ -50,6 +50,8 @@ function emit() {
 const setApp = (p: Partial<UpdateStatus['app']>) => (Object.assign(status.app, p), emit())
 const setClaude = (p: Partial<UpdateStatus['claude']>) => (Object.assign(status.claude, p), emit())
 const message = (e: unknown) => (e as Error)?.message ?? String(e)
+/** electron-updater errors hold the whole HTTP response and a stack trace; Settings shows one line. */
+const updateError = (e: unknown) => shortUpdateError(message(e))
 
 export function getStatus(): UpdateStatus {
   return { app: { ...status.app }, claude: { ...status.claude } }
@@ -90,17 +92,25 @@ function updateMethod(): Promise<AppUpdateMethod> {
 
 const channel = (): UpdateChannel => (store.get().settings.updateChannel === 'beta' ? 'beta' : 'stable')
 
-type Release = { tag_name?: string; html_url?: string; draft?: boolean }
+type Release = { tag_name?: string; html_url?: string; draft?: boolean; assets?: { name: string }[] }
 
-/** Stable: the release GitHub marks Latest. Beta: the newest of the recent releases, prereleases included. */
-async function newestRelease(ch: UpdateChannel): Promise<{ latest?: string; url: string }> {
+/** The release checkApp found, so downloadApp fetches that exact release and not whatever GitHub's feed lists first. */
+let foundTag: string | undefined
+
+/**
+ * Stable: the release GitHub marks Latest. Beta: the newest of the recent releases, prereleases included,
+ * skipping any without this platform's update file (a half-uploaded beta would only give a 404).
+ */
+async function newestRelease(ch: UpdateChannel): Promise<{ latest?: string; url: string; tag?: string }> {
   if (ch === 'stable') {
     const rel = await getJson<Release>(LATEST_RELEASE_API)
-    return { latest: parseVersion(rel.tag_name), url: rel.html_url ?? RELEASES }
+    return { latest: parseVersion(rel.tag_name), url: rel.html_url ?? RELEASES, tag: rel.tag_name }
   }
-  const list = (await getJson<Release[]>(RECENT_RELEASES_API)).filter((r) => !r.draft)
+  const file = updateFile(process.platform)
+  const list = (await getJson<Release[]>(RECENT_RELEASES_API)).filter((r) => !r.draft && (!r.assets || r.assets.some((a) => a.name === file)))
   const latest = newestVersion(list.map((r) => parseVersion(r.tag_name)))
-  return { latest, url: list.find((r) => parseVersion(r.tag_name) === latest)?.html_url ?? RELEASES }
+  const rel = list.find((r) => parseVersion(r.tag_name) === latest)
+  return { latest, url: rel?.html_url ?? RELEASES, tag: rel?.tag_name }
 }
 
 let checkingApp: Promise<void> | null = null
@@ -113,12 +123,13 @@ export function checkApp(): Promise<void> {
     const ch = channel()
     setApp({ state: 'checking', error: undefined, channel: ch, method: await updateMethod() })
     try {
-      const { latest, url } = await newestRelease(ch)
+      const { latest, url, tag } = await newestRelease(ch)
+      foundTag = tag
       if (!isNewer(latest, status.app.current)) return setApp({ state: 'up-to-date', latest, url, checkedAt: Date.now() })
       setApp({ state: 'available', latest, url, checkedAt: Date.now() })
       if (status.app.method === 'auto' && store.get().settings.autoDownloadUpdates) await downloadApp()
     } catch (e) {
-      setApp({ state: 'error', error: message(e), checkedAt: Date.now() })
+      setApp({ state: 'error', error: updateError(e), checkedAt: Date.now() })
     }
   })().finally(() => (checkingApp = null)))
 }
@@ -134,11 +145,14 @@ async function downloadApp() {
   // Never downgrade: someone leaving beta stays on their build until a newer stable release.
   autoUpdater.allowPrerelease = channel() === 'beta'
   autoUpdater.allowDowngrade = false
+  // Read the update files from the release checkApp picked. The GitHub provider picks its own from the
+  // releases feed, which can be a newer tag that isn't finished uploading.
+  if (foundTag) autoUpdater.setFeedURL({ provider: 'generic', url: `${RELEASES}/download/${foundTag}` })
   try {
     await autoUpdater.checkForUpdates()
   } catch (e) {
     // Downloading in place failed; the release page still works. (The 'error' event may have done this already.)
-    if ((status.app.state as UpdateStatus['app']['state']) === 'downloading') setApp({ state: 'available', method: 'download', error: message(e) })
+    if ((status.app.state as UpdateStatus['app']['state']) === 'downloading') setApp({ state: 'available', method: 'download', error: updateError(e) })
   }
 }
 
@@ -315,7 +329,7 @@ export function startUpdater(sender: Send, opts: { busy?: () => number } = {}) {
   autoUpdater.on('error', (e) => {
     console.warn('[updater]', message(e))
     // Downloading in place failed; the release page still works.
-    if (status.app.state === 'downloading') setApp({ state: 'available', method: 'download', error: message(e) })
+    if (status.app.state === 'downloading') setApp({ state: 'available', method: 'download', error: updateError(e) })
   })
   setTimeout(scheduled, 5_000)
   setInterval(scheduled, EVERY)
