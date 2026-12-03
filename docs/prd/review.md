@@ -36,8 +36,9 @@ The Review tab had "Start review" and "/code-review" side by side with no word o
   - **Security review** (when the security reviewer is on): drafts comments for security problems into your review the same way.
   - **Claude Code /code-review**: "Claude Code's built-in bug hunt. Lists findings; add the ones you want to your review."
 - **AI review box.** After a run, the top of the tab has "AI review" with Redraft comments, Security review and /code-review, and one line per review: "Drafting comments…", "Drafted 5 comments into your review." or "No issues found.", with Open chat.
-- **Your GitHub review.** Below it, every draft: the AI's (tagged "AI draft" or "AI security", with severity) and the person's own from the diff. Each shows `file:lines` (opens the diff at that line), the comment, and its suggested change as GitHub shows one. On hover: Edit, To agent / To review, and delete (×). Double-click also edits. Edit opens the comment and the suggested change in two boxes; ⌘↵ saves and Esc cancels. Then the summary, Comment, Approve or Request changes (Approve and Request changes only on someone else's PR), Submit review to GitHub and Discard.
-- **In the diff.** AI drafts sit on their lines like hand-written drafts ("AI draft", severity, "Pending in your GitHub review"), with the suggested change, Edit (the same two boxes), Move to agent and remove.
+- **Your GitHub review.** Below it, every draft: the AI's (tagged "AI draft" or "AI security", with severity) and the person's own from the diff. Each shows `file:lines`. An AI draft shows a one-line tl;dr (the AI's, or the comment's first sentence once edited); the person's own show the comment and its suggested change as GitHub shows one. Clicking a draft opens the diff at its line, where the whole comment sits on the code, and marks it as the current draft (highlighted here and in the diff). "Go through in diff" (or "Continue in diff") opens the first or current draft. On hover: Edit, To agent / To review, and delete (×). Edit opens the comment and the suggested change in two boxes; ⌘↵ saves and Esc cancels. Then the summary, Comment, Approve or Request changes (Approve and Request changes only on someone else's PR), Submit review to GitHub and Discard.
+- **In the diff.** AI drafts sit on their lines like hand-written drafts ("AI draft", severity, "Pending in your GitHub review"), with the suggested change, Edit (the same two boxes), Move to agent and remove. Each draft in your GitHub review also shows "Draft 2 of 5" with Previous and Next, which open the next draft on its code, across files, so the person reads and edits each one in place. The last has Ready to submit, which switches the right panel to the Review tab.
+- **Comment counts.** The Changes list (Tree and Flat) shows a comment count on each file, as a GitHub PR's file list does: drafts plus the PR's open line threads.
 - **Running it again.** Redraft comments replaces the AI drafts from the last run that you haven't edited. Edited ones ("AI draft, edited") and your own comments stay.
 - **Lines GitHub won't take.** A draft whose lines aren't in the PR's diff (or with no line) says "Goes in the review's summary", and Submit adds it under the summary with its `file:lines`, its suggestion as plain code. Drafts on code that changed, on files with uncommitted edits, or while the worktree is behind the PR still block Submit until fixed, as before.
 - **A review started on github.com.** If the person has a pending review on github.com, Your GitHub review says Submit will include those comments, and Submit adds the app's drafts to that pending review and submits it.
@@ -45,20 +46,21 @@ The Review tab had "Start review" and "/code-review" side by side with no word o
 
 ## Requirements
 
-1. The review prompts ask for `{file, startLine?, line, severity, message, suggestion?}`, with lines in the new file, `message` written as the comment to the PR author, and `suggestion` as the exact replacement for lines `startLine`..`line` when a concrete change applies.
+1. The review prompts ask for `{file, startLine?, line, severity, tldr, message, suggestion?}`, with `tldr` the gist in under 12 words, with lines in the new file, `message` written as the comment to the PR author, and `suggestion` as the exact replacement for lines `startLine`..`line` when a concrete change applies.
 2. The prompts tell the agent not to post anything to GitHub and not to change files.
 3. Parsing still accepts `fix` and older replies; it also takes `body` for `message` and `start_line`. A `startLine` not before `line` is dropped, and an empty suggestion counts as none.
 4. A finished Draft review comments or Security review becomes drafts once per review chat, when the workspace has an open PR and its diff lines are known. Deleting them all does not bring them back. Review chats from before this feature stay findings.
-5. A draft keeps its suggestion inside its text as a ```` ```suggestion ```` block (a longer fence when the code holds backticks), which is what GitHub stores, so posting, moving and the agent message need nothing extra.
-6. Submit makes one `POST /repos/{owner}/{repo}/pulls/{n}/reviews` pinned to the PR's head commit, or, with a pending review, `addPullRequestReviewThread` per draft and `POST .../reviews/{id}/events`. Every line of a range must be in the PR's diff to go inline.
-7. Nothing is posted until the person presses Submit, through their own `gh` sign-in.
+5. The tl;dr is only shown, never posted, and is not used for review lessons. Editing a draft's text clears it. /code-review findings take theirs from ReportFindings' `short_summary`.
+6. A draft keeps its suggestion inside its text as a ```` ```suggestion ```` block (a longer fence when the code holds backticks), which is what GitHub stores, so posting, moving and the agent message need nothing extra.
+7. Submit makes one `POST /repos/{owner}/{repo}/pulls/{n}/reviews` pinned to the PR's head commit, or, with a pending review, `addPullRequestReviewThread` per draft and `POST .../reviews/{id}/events`. Every line of a range must be in the PR's diff to go inline.
+8. Nothing is posted until the person presses Submit, through their own `gh` sign-in.
 
 ## Design
 
 - `src/shared/types.ts`: `ReviewFinding.startLine` and `.suggestion`; `Chat.reviewKind` adds `'claude'` for /code-review chats (older ones are recognized by their title).
 - `src/shared/prReview.ts`: `suggestionBlock`, `preparedText`, `splitSuggestion`, `findingWhere`, `goesInSummary`, `summaryWith`, `pendingThreadInputs`; `draftProblem` checks every line of a range.
 - `src/renderer/src/review.ts`: prompts, `REVIEW_KINDS`, `kindOf`, parsing, `findingDraft`, `withReviewDrafts` (adds a run's drafts, replacing unedited ones from the last run of the same kind), `useDraftReviewComments` (drafts each finished review once; `draftedReviews` in the store and `localStorage`), `useReview` (findings that didn't become drafts).
-- `src/renderer/src/store.ts`: `CodeComment` adds `reviewChat`, `reviewSource`, `severity` and `edited`.
+- `src/renderer/src/store.ts`: `CodeComment` adds `reviewChat`, `reviewSource`, `severity`, `edited` and `tldr`; `currentDraft` per workspace, `goToDraft`, `editCodeComment`, `gist`, `commentCounts`.
 - Components: `AgentReview.tsx` (`AgentReview` box and `AgentFindings`), `ReviewDrafts.tsx` (Your GitHub review, editable drafts, summary fallback, pending github.com review), `DraftComment.tsx` (`DraftText`, `DraftEditor`), `DiffView.tsx` and `ChatView.tsx` show suggestions.
 - Main: `github.submitReview` looks for the person's pending review (`pendingReview`) and finishes it when there is one.
 

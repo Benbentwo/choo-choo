@@ -68,6 +68,13 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     title: 'Suggest a change in a review comment',
     body: 'Click a line number in a PR’s diff to comment. Suggest change opens the line for editing and previews it as a diff; in your GitHub review it shows as a suggestion the author can apply.',
     gif: 'suggest-change.gif'
+  },
+  {
+    version: '0.4.1',
+    id: 'review-walkthrough',
+    title: 'Go through AI review drafts on their code',
+    body: 'AI drafts in your GitHub review read as one-line summaries. Click one to open it on its lines, or Go through in diff to step through them with Next, then submit.',
+    gif: 'review-walkthrough.gif'
   }
 ]
 
