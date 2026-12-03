@@ -61,6 +61,11 @@ Choo Choo is an open-source, community-driven option for people who want to keep
 </p>
 
 <p align="center">
+  <img src="docs/media/gifs/project-prs.gif" alt="A project's thread starts two workspaces, each with a PR. The project's Pull requests row lists both PRs by repo, above the thread that still shows them too. The row folds and unfolds, and clicking a PR in it opens that workspace." width="900"><br>
+  <sub>Every PR in a project in one list, whichever thread owns it.</sub>
+</p>
+
+<p align="center">
   <img src="docs/media/gifs/thread-names.gif" alt="The Threads panel is dragged wider. A thread is renamed by double-clicking its title, then renamed again from the sidebar's right-click menu with Regenerate name. Expand lists the threads across the whole pane, and picking one goes back to its chat." width="900"><br>
   <sub>Rename a thread, or let Haiku name it from the conversation. Drag the Threads panel wider, or expand it over the pane.</sub>
 </p>
