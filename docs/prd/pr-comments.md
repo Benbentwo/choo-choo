@@ -29,7 +29,7 @@ When reviewers leave comments on a workspace's PR, the person has to copy them f
 
 ## User experience
 
-- When the workspace's PR is open and has new feedback, the PR button reads "Address N comments". The comment count next to the PR number is highlighted in the accent color while any of it is new.
+- When the workspace's PR is open and has new feedback, the PR button reads "Address N comments". The comment count next to the PR number shows when there is no new feedback, and is hidden while the button says how many are new, so the header stays on one line in a narrow panel. "Show comments" in the PR menu is always there.
 - Clicking "Address N comments" (or "Add all comments to chat" in the PR menu) adds the comments to the active chat's composer as chips, showing author, `path:line` (or review/comment) and the start of the text, and switches to that chat. Nothing is sent: the person can remove chips, type a note, and send when ready, also while the agent is running. The chips survive a restart.
 - Sending turns the chips into one message (the same prompt as before), followed by anything typed.
 - Clicking the comment count, or "Show comments" in the PR menu, opens a list of the open feedback: author, where, full text, reply count. Each item has "Add to chat" (or "In chat" once queued), a GitHub link and "Ignore @author". "Add all to chat" queues everything.

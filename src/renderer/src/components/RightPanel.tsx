@@ -97,7 +97,8 @@ export function RightPanel({ ws }: { ws: Workspace }) {
 
   return (
     <RightAside>
-      <div className="drag flex h-11 shrink-0 items-center justify-end gap-2 border-b border-line px-3">
+      {/* Clipped sideways: a long PR button on a narrow panel must not draw over the chat header. */}
+      <div className="drag flex h-11 shrink-0 items-center justify-end gap-2 overflow-x-clip border-b border-line px-3">
         <TitleBarSpacer />
         {split && (
           <span className="mr-auto flex min-w-0 items-center gap-1.5 text-[12.5px]" title="The right panel follows the focused pane">
@@ -511,6 +512,8 @@ function PrButton({ ws, hasChanges }: { ws: Workspace; hasChanges: boolean }) {
     }
   }
   const { mode } = useWorkspaceMode(ws)
+  // The Address button already says how many comments are new; the count would only crowd the header.
+  const addressing = !!pr && mode !== 'review' && action !== 'resolve' && action !== 'fix' && action !== 'merge' && pr.state === 'OPEN' && fresh.length > 0
   const drafts = (s.codeComments[ws.id] ?? []).filter((c) => destOf(c) === 'github').length
   const color = pr?.state === 'MERGED' ? 'text-violet-400' : pr?.state === 'CLOSED' ? 'text-del' : pr?.isDraft ? 'text-muted' : 'text-add'
   // No default while the PR lookup is in flight: the chip and button appear once we know.
@@ -537,7 +540,7 @@ function PrButton({ ws, hasChanges }: { ws: Workspace; hasChanges: boolean }) {
             ))}
         </button>
       )}
-      {pr && pr.state === 'OPEN' && (comments.length > 0 || allComments.length > 0) && (
+      {pr && pr.state === 'OPEN' && !addressing && (comments.length > 0 || allComments.length > 0) && (
         <button
           className={`no-drag flex items-center gap-0.5 rounded-md px-1 py-1 hover:bg-hover ${fresh.length && addedAt ? 'text-accent' : 'text-muted'}`}
           onClick={openViewer}
@@ -664,6 +667,12 @@ function PrCommentsViewer(p: {
   close: () => void
 }) {
   const queued = useStore((s) => s.prQueue)
+  const { close } = p
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && close()
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [close])
   return (
     <div className="no-drag fixed inset-0 z-50" onMouseDown={(e) => e.target === e.currentTarget && p.close()}>
       <div

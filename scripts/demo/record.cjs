@@ -1298,6 +1298,45 @@ const scenes = {
       await d.shot?.('4-ready')
     }),
 
+  // PR feedback goes to the message box as chips, to send with a note; the comment list reads it in the
+  // app and ignores a bot for the repo.
+  'pr-comments': () =>
+    record('pr-comments', { script: 'pr-comments.json', gh: 'pr-comments-gh.json' }, async (d) => {
+      await d.wait(500)
+      await d.menu('toggle-terminal')
+      await startWorkspace(d, 'Add a promo code to the cart summary')
+      await d.page.getByText('Added a ', { exact: false }).first().waitFor({ timeout: 40_000 })
+      const address = d.page.getByRole('button', { name: /Address \d+ comments/ }).first()
+      await address.waitFor({ timeout: 40_000 })
+      await d.wait(800)
+      d.startGif()
+      await d.click(d.page.getByTitle('More PR actions').first())
+      await d.click(d.page.getByRole('button', { name: /Show comments/ }).first())
+      const list = d.page.getByTestId('pr-comments-viewer')
+      await list.waitFor()
+      await d.wait(1400)
+      await d.shot?.('1-list')
+      const bot = list.getByText('@trail-ci[bot]', { exact: true }).first()
+      await d.moveTo(bot)
+      await d.wait(500)
+      await d.click(list.getByRole('button', { name: /Ignore @trail-ci/ }).first())
+      await d.wait(1400)
+      await d.shot?.('2-ignored')
+      await d.page.keyboard.press('Escape')
+      await d.wait(500)
+      await d.click(d.page.getByRole('button', { name: /Address 2 comments/ }).first())
+      await d.page.getByTestId('pr-comment-chips').waitFor()
+      await d.wait(1000)
+      await d.shot?.('3-chips')
+      await d.click(d.page.getByTestId('composer-input').first())
+      await d.type('Leave the Checkout promo field for a follow-up PR.', 24)
+      await d.wait(500)
+      await d.page.keyboard.press('Enter')
+      await d.page.getByText('Done:', { exact: false }).first().waitFor({ timeout: 30_000 })
+      await d.wait(2200)
+      await d.shot?.('4-sent')
+    }),
+
   // A PR review opened in a project: AI drafts follow the project's memory, and what you change in
   // them before submitting comes back to that memory as review lessons.
   // A line comment on a coworker's PR: Markdown as you type, and Suggest change opens the lines in a box
