@@ -5,7 +5,7 @@
 | Status | Shipped (PR #84; pending github.com reviews #187, #189) |
 | Owner | Claude |
 | Requested by | Ben, 2026-11-10 |
-| Last updated | 2026-12-02 |
+| Last updated | 2026-12-03 |
 
 ## Problem
 
@@ -32,6 +32,7 @@ Three cases:
 - Pulling the app's drafts into a pending review on github.com before submit. Drafts live in the app until submitted; Submit review then adds them to that pending review and submits it.
 - Editing or deleting comments after they're posted.
 - Suggested-change blocks written for you. AI draft comments now do this ([AI-drafted review comments](review.md)).
+- A full GitHub-style Write/Preview toggle. The comment box formats Markdown as it's typed instead.
 
 ## User experience
 
@@ -39,6 +40,10 @@ Three cases:
 
 - **Default destination.** In Review mode on an open PR, comments go to your GitHub review; in Build mode they go to the agent. The mode starts as Review on someone else's open PR and can be switched in the header ([Build and Review modes](workspace-modes.md)).
 - **Comment box.** Click or drag line numbers as before. The box has a "Send to: GitHub review | Agent" switch. ⌘↵ sends to the chosen one; ⌘⇧↵ sends to the other. The hint on the right says why the default was picked.
+- **Markdown and suggested changes.** The comment box is the chat's Markdown editor: bold, inline code and code blocks format as they're typed (⌘B, ⌘I, ⌘E). Suggest change (⌘G) adds a ```` ```suggestion ```` block holding the selected lines, as on GitHub, ready to edit into the fix. It's off for removed lines, since a suggestion replaces new-side lines.
+
+  > we should have better support for suggested code diffs natively, + code blocks and github formatting here. (Ben, 2026-12-03)
+- **Comments read as on GitHub.** Drafts, findings, GitHub threads and their replies render as GitHub-flavored Markdown (code blocks, inline code, lists, tables, links). A suggestion block shows as a diff: the lines it replaces in red, the suggested lines in green.
 - **Drafts in the diff.** A saved comment shows on its line tagged "Pending in your GitHub review" or "Queued for the agent", with Edit, Move to the other destination, and remove.
 - **Review tab.** "Your GitHub review" lists the drafts, takes an optional summary and Comment, Approve or Request changes (Approve and Request changes only on someone else's PR), and has Submit review to GitHub and Discard. After posting it shows "Review posted to GitHub" with a link. "Queued for the agent" lists agent comments with Send to agent; the chat box sends them too.
 - **Agent on someone else's PR.** Agent comments and Ask agent tell the agent not to commit or push, and to answer or draft a GitHub suggestion instead.
@@ -76,7 +81,7 @@ Three cases:
 - `src/main/github.ts`: `prReview`, `prDiffLines` (PR files API), `submitReview` (gh api with the body on stdin), `replyToThread`, `resolveThread`. IPC `pr:review`, `pr:diffTarget`, `pr:submitReview`, `pr:replyThread`, `pr:resolveThread`.
 - Following updates: `git.followPrHead` (check, ff-only, or `reset --keep`; fetches `refs/pull/<n>/head`, so forks work), `git.rangeDiffs`, `git.changedSince`; IPC `pr:follow`, `pr:rangeDiffs`, `pr:changedSince`. `remapRange`, `moveComments`, `myOpenThreads`, `threadStatus` and `addressedPrompt` in `src/shared/prReview.ts`. The query also asks for each review's commit (`myReviewCommit`).
 - Renderer: `useFollowPrHead` and `syncPrHead` in `prReview.ts` (state in the store's `prSync`); `PrSyncBanner` and `ReviewFollowUp` in `ReviewFollowUp.tsx`; `CodeComment.commit` and `stale`.
-- Renderer: `CodeComment.dest` in the store; `prReview` per workspace, loaded by the PR button and `usePrReview`; `DiffView.tsx` comment box, drafts and threads; `ReviewDrafts.tsx` at the top of the Review tab; `PrOwnerPill` in `Center.tsx`.
+- Renderer: `CodeComment.dest` in the store; `prReview` per workspace, loaded by the PR button and `usePrReview`; `DiffView.tsx` comment box (`MarkdownInput`, Suggest change), drafts and threads; `CommentBody` and `SuggestionDiff` in `DraftComment.tsx` render comment bodies (react-markdown with remark-gfm), with the replaced lines from `replacedLines` (a draft's code) or `hunkTail` (a thread's diff hunk); `ReviewDrafts.tsx` at the top of the Review tab; `PrOwnerPill` in `Center.tsx`.
 
 ## Compliance, privacy and security
 
@@ -85,7 +90,7 @@ Three cases:
 
 ## Testing
 
-`test/pr-review.test.ts` covers ownership, labels, patch line parsing, the draft checks, the review payload, the thread prompt, moving comments through new commits, thread status and the "which are addressed" prompt. `test/pr-follow.test.ts` runs `followPrHead`, `rangeDiffs` and `changedSince` against real git repos: fast-forward keeping edits, refusing over a force-push, and reset when asked. Checked in the built app against a stand-in `gh`: drafts, finding to review, and the posted payload.
+`test/pr-review.test.ts` covers ownership, labels, patch line parsing, the draft checks, the review payload, the thread prompt, moving comments through new commits, thread status and the "which are addressed" prompt. `test/pr-follow.test.ts` runs `followPrHead`, `rangeDiffs` and `changedSince` against real git repos: fast-forward keeping edits, refusing over a force-push, and reset when asked. `test/suggestion-lines.test.ts` covers `replacedLines` and `hunkTail`; `test/comment-body.test.ts` renders Markdown and a suggestion diff. Checked in the built app against a stand-in `gh`: drafts, finding to review, and the posted payload.
 
 ## Rollout
 

@@ -1,21 +1,68 @@
-import { useState } from 'react'
+import { Children, isValidElement, useMemo, useState, type ComponentProps, type ReactNode } from 'react'
+import ReactMarkdown, { type Components } from 'react-markdown'
+import remarkGfm from 'remark-gfm'
 import { preparedText, splitSuggestion } from '@shared/prReview'
 import { keyLabel, mod } from '../keys'
+import { MARKDOWN_COMPONENTS } from './CodeBlock'
 
-/** A draft review comment as GitHub shows it: the message, then its suggested change, if any. */
-export function DraftText({ text, clamp }: { text: string; clamp?: boolean }) {
-  const { message, suggestion } = splitSuggestion(text)
-  return (
-    <>
-      <div className={`selectable whitespace-pre-wrap ${clamp ? 'line-clamp-3' : ''}`}>{message}</div>
-      {suggestion !== undefined && (
-        <div className="mt-1.5 overflow-hidden rounded-md border border-line" data-testid="suggestion">
-          <div className="border-b border-line bg-raised px-2 py-0.5 text-[11px] text-faint">Suggested change</div>
-          <pre className="selectable overflow-x-auto bg-panel px-2 py-1 font-mono text-[11.5px] text-add">{suggestion || ' '}</pre>
-        </div>
-      )}
-    </>
+/** A ```suggestion block as GitHub shows it: the commented lines in red, then what replaces them in green. */
+export function SuggestionDiff({ code, original }: { code: string; original?: string[] }) {
+  const added = code.replace(/\n$/, '').split('\n')
+  const row = (kind: 'del' | 'add', text: string, i: number) => (
+    <div key={`${kind}${i}`} className={`flex ${kind === 'add' ? 'bg-add/10' : 'bg-del/10'}`}>
+      <span className={`w-5 shrink-0 text-center select-none ${kind === 'add' ? 'text-add' : 'text-del'}`}>{kind === 'add' ? '+' : '-'}</span>
+      <span className="pr-2 whitespace-pre">{text || ' '}</span>
+    </div>
   )
+  return (
+    <div className="my-1.5 overflow-hidden rounded-md border border-line" data-testid="suggestion">
+      <div className="border-b border-line bg-raised px-2 py-0.5 text-[11px] text-faint">Suggested change</div>
+      <div className="selectable overflow-x-auto bg-bg py-0.5 font-mono text-[11.5px] leading-[18px]">
+        {(original ?? []).map((t, i) => row('del', t, i))}
+        {code.trim() || !original?.length ? added.map((t, i) => row('add', t, i)) : <div className="px-2 text-faint italic">Delete these lines</div>}
+      </div>
+    </div>
+  )
+}
+
+/** The text and language of a fenced block's <code> child. */
+function fenced(children: ReactNode): { lang?: string; text: string } | null {
+  const child = Children.toArray(children)[0]
+  if (!isValidElement<{ className?: string; children?: ReactNode }>(child)) return null
+  const lang = child.props.className?.match(/language-(\S+)/)?.[1]
+  return { lang, text: Children.toArray(child.props.children).join('') }
+}
+
+/**
+ * A review comment's body, formatted as GitHub formats it: Markdown with tables, task lists and code
+ * blocks, and a ```suggestion block drawn as a diff against `original`, the lines it replaces.
+ */
+export function CommentBody({ text, original, className = '' }: { text: string; original?: string[]; className?: string }) {
+  const components = useMemo<Components>(
+    () => ({
+      ...MARKDOWN_COMPONENTS,
+      pre: (props: ComponentProps<'pre'> & { node?: unknown }) => {
+        const f = fenced(props.children)
+        if (f?.lang === 'suggestion') return <SuggestionDiff code={f.text} original={original} />
+        const Pre = MARKDOWN_COMPONENTS.pre as (p: ComponentProps<'pre'>) => ReactNode
+        return <Pre {...props} />
+      }
+    }),
+    // Keyed on the lines' text: a new array with the same lines shouldn't remount the code blocks.
+    [original?.join('\n')]
+  )
+  return (
+    <div className={`selectable prose-chat min-w-0 break-words [&>:first-child]:mt-0 [&>:last-child]:mb-0 ${className}`}>
+      <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>
+        {text}
+      </ReactMarkdown>
+    </div>
+  )
+}
+
+/** A draft review comment as GitHub shows it: the formatted message, then its suggested change, if any. */
+export function DraftText({ text, clamp, original }: { text: string; clamp?: boolean; original?: string[] }) {
+  return <CommentBody text={text} original={original} className={clamp ? 'max-h-[4.8em] overflow-hidden' : ''} />
 }
 
 /**

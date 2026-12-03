@@ -304,6 +304,31 @@ export function splitSuggestion(text: string): { message: string; suggestion?: s
   return { message: m[1].trim(), suggestion: m[3] }
 }
 
+/**
+ * The lines a ```suggestion would replace, from a draft's `code` (rows like "+ text", "  text",
+ * "- text"). GitHub suggestions replace the new side, so removed rows are left out.
+ */
+export function replacedLines(code: string | undefined): string[] {
+  if (!code) return []
+  return code
+    .split('\n')
+    .filter((l) => !l.startsWith('-'))
+    .map((l) => l.slice(2))
+}
+
+/**
+ * The lines a GitHub thread is on, from the end of its diff hunk: the last `count` rows that aren't
+ * removals (a thread on the new side covers new-side lines).
+ */
+export function hunkTail(diffHunk: string | undefined, count: number): string[] {
+  if (!diffHunk || count < 1) return []
+  const rows = diffHunk
+    .split('\n')
+    .filter((l) => !l.startsWith('@@') && !l.startsWith('-') && !l.startsWith('\\'))
+    .map((l) => l.slice(1))
+  return rows.slice(-count)
+}
+
 /** `file:12` or `file:10-14`. */
 export function findingWhere(c: Pick<ReviewFinding, 'file' | 'line' | 'startLine'>): string {
   if (!c.line) return c.file
