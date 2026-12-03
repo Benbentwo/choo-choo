@@ -6,7 +6,7 @@ import type { ChatItem } from '../src/shared/types'
 
 describe('draft discussions', () => {
   it('tags the prompt with the draft id and includes the comment, lines and note', () => {
-    const p = discussPrompt({ id: 'd1', where: 'a.ts:3', text: 'Rename this', code: ['const x = 1'], note: 'We use short names here' })
+    const p = discussPrompt({ id: 'd1', turn: 't1', where: 'a.ts:3', text: 'Rename this', code: ['const x = 1'], note: 'We use short names here' })
     expect(isDiscussMessage(p)).toBe(true)
     expect(p).toContain('a.ts:3')
     expect(p).toContain('const x = 1')
@@ -24,16 +24,26 @@ describe('draft discussions', () => {
     expect(parseDraftReply('Hmm\n```draft-comment\nnot json\n```').update).toBeUndefined()
   })
 
-  it('finds the answer to the latest turn about a draft', () => {
+  it('finds the answer to one turn, never an earlier turn\'s', () => {
     const items: ChatItem[] = [
-      { id: '1', kind: 'user', text: '[Draft comment discussion: d1]\nfirst', ts: 1 },
-      { id: '2', kind: 'assistant', text: 'old answer', ts: 2 },
-      { id: '3', kind: 'user', text: '[Draft comment discussion: d1]\nsecond', ts: 3 }
+      { id: '1', kind: 'user', text: discussPrompt({ id: 'd1', turn: 't1', where: 'a.ts:1', text: 'c', note: 'first' }), ts: 1 },
+      { id: '2', kind: 'assistant', text: 'old answer', ts: 2 }
     ]
-    expect(discussionReply(items, 'd1')).toBeNull()
+    // Turn 2 is waiting but its message isn't in the chat yet.
+    expect(discussionReply(items, 'd1', 't2')).toEqual({ sent: false, text: null, followed: false })
+    expect(discussionReply(items, 'd1', 't1')).toEqual({ sent: true, text: 'old answer', followed: true })
+    items.push({ id: '3', kind: 'user', text: discussPrompt({ id: 'd1', turn: 't2', where: 'a.ts:1', text: 'c', note: 'second' }), ts: 3 })
+    expect(discussionReply(items, 'd1', 't2')).toEqual({ sent: true, text: null, followed: false })
     items.push({ id: '4', kind: 'assistant', text: 'new answer', ts: 4 })
-    expect(discussionReply(items, 'd1')).toBe('new answer')
-    expect(discussionReply(items, 'other')).toBeNull()
+    expect(discussionReply(items, 'd1', 't2').text).toBe('new answer')
+  })
+
+  it('tells a turn that ended without an answer from one still starting', () => {
+    const items: ChatItem[] = [
+      { id: '1', kind: 'user', text: discussPrompt({ id: 'd1', turn: 't1', where: 'a.ts:1', text: 'c', note: 'n' }), ts: 1 },
+      { id: '2', kind: 'note', text: 'Stopped', ts: 2 } as ChatItem
+    ]
+    expect(discussionReply(items, 'd1', 't1')).toEqual({ sent: true, text: null, followed: true })
   })
 
   it('passes what the person said to the lessons prompt', () => {

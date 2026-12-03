@@ -12,16 +12,17 @@ export interface DiscussionTurn {
   text: string
 }
 
-const tag = (id: string) => `[Draft comment discussion: ${id}]`
+/** Each turn has its own id, so an earlier turn's answer is never taken for this one's. */
+const tag = (id: string, turn: string) => `[Draft comment discussion: ${id} ${turn}]`
 
 /** Whether a chat message is a draft discussion turn, so it isn't read as a new review. */
 export function isDiscussMessage(text: string): boolean {
   return text.startsWith('[Draft comment discussion: ')
 }
 
-export function discussPrompt(d: { id: string; where: string; text: string; code?: string[]; note: string }): string {
+export function discussPrompt(d: { id: string; turn: string; where: string; text: string; code?: string[]; note: string }): string {
   return [
-    tag(d.id),
+    tag(d.id, d.turn),
     `I want to talk over your draft review comment on ${d.where}.`,
     '',
     'The comment as it stands:',
@@ -59,25 +60,19 @@ export function parseDraftReply(text: string): { reply: string; update?: { messa
 }
 
 /**
- * The review chat's answer to the latest discussion turn about draft `id`: the last assistant text after
- * that message, or null while there's none yet.
+ * Where the review chat is with one discussion turn: its message not in the chat yet (`sent` false), and
+ * once it is, the last assistant text after it (null: none yet) and whether anything at all followed it.
  */
-export function discussionReply(items: ChatItem[], id: string): string | null {
-  const t = tag(id)
-  let from = -1
-  for (let i = items.length - 1; i >= 0; i--) {
-    const it = items[i]
-    if (it.kind === 'user' && it.text.startsWith(t)) {
-      from = i
-      break
-    }
-  }
-  if (from < 0) return null
+export function discussionReply(items: ChatItem[], id: string, turn: string): { sent: boolean; text: string | null; followed: boolean } {
+  const t = tag(id, turn)
+  const from = items.findIndex((it) => it.kind === 'user' && it.text.startsWith(t))
+  if (from < 0) return { sent: false, text: null, followed: false }
   let last: string | null = null
-  for (let i = from + 1; i < items.length; i++) {
+  let i = from + 1
+  for (; i < items.length; i++) {
     const it = items[i]
     if (it.kind === 'user') break
     if (it.kind === 'assistant' && it.text.trim()) last = it.text
   }
-  return last
+  return { sent: true, text: last, followed: i > from + 1 }
 }

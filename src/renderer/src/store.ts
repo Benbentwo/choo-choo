@@ -1013,8 +1013,8 @@ export interface CodeComment {
   aiText?: string
   /** Talking an AI draft over with the review chat that wrote it: the turns so far. */
   discussion?: DiscussionTurn[]
-  /** Waiting for the review chat's answer in that discussion. */
-  discussing?: boolean
+  /** The discussion turn waiting for the review chat's answer. */
+  discussing?: string
   /** The worktree's commit the line numbers belong to; moved along when new commits come in. */
   commit?: string
   /** New commits changed the commented lines: shown for the person to check before it's posted. */

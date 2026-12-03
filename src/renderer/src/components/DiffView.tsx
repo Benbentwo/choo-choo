@@ -3,7 +3,7 @@ import type { PrComment, Workspace } from '@shared/types'
 import { useStore, setCodeComments, removeCodeComment, destOf, reportError, type CodeComment } from '../store'
 import { IconBot, IconGithub, IconUp, IconX } from '../icons'
 import { keyLabel } from '../keys'
-import { discussDraft, findingDraft, useDraftDiscussions, useDraftReviewComments, useReview, type TaggedFinding } from '../review'
+import { discussDraft, findingDraft, stopDiscussing, useDraftDiscussions, useDraftReviewComments, useReview, type TaggedFinding } from '../review'
 import { CommentBody, DraftEditor, DraftText, SuggestionDiff, SuggestionEditor } from './DraftComment'
 import { MarkdownInput, type MarkdownInputHandle } from './MarkdownInput'
 import { pairedSegs } from '../wordDiff'
@@ -438,7 +438,14 @@ export function DiffView({ ws, file, line }: { ws: Workspace; file: string; line
                 <CommentBody text={t.text} />
               </div>
             ))}
-            {c.discussing && <div className="text-[12px] text-faint">The review agent is answering…</div>}
+            {c.discussing && (
+              <div className="flex items-center gap-2 text-[12px] text-faint">
+                The review agent is answering…
+                <button className="hover:text-fg" onClick={() => stopDiscussing(ws.id, c.id)}>
+                  Stop waiting
+                </button>
+              </div>
+            )}
             {discuss === c.id && !c.discussing && (
               <div>
                 <textarea
@@ -501,7 +508,8 @@ export function DiffView({ ws, file, line }: { ws: Workspace; file: string; line
   const shownPending = dest === 'github' ? ghPending : pending
   // GitHub's "Suggest change": the selected lines open as code to edit in place; the edit becomes a
   // ```suggestion block on the comment.
-  const suggestFrom = shownPending && shownPending.side === 'new' ? replacedLines(shownPending.code) : []
+  // Read for the comment's own range: in the Markdown preview a GitHub comment covers only the block's lines in the PR diff.
+  const suggestFrom = shownPending && shownPending.side === 'new' ? (rangeText(shownPending.start, shownPending.end) ?? []) : []
   const canSuggest = suggestFrom.length > 0 && sugg === null
   const insertSuggestion = () => {
     if (canSuggest) setSugg(suggestFrom.join('\n'))
@@ -899,7 +907,7 @@ function Thread({ ws, c, pr, theirs }: { ws: Workspace; c: PrComment; pr: { numb
           <button className={btn} disabled={!c.threadId} onClick={() => setReply('')}>
             Reply
           </button>
-          {original && original.length > 0 && (
+          {original && original.length > 0 && !c.outdated && (
             <button
               className={btn}
               disabled={!c.threadId}

@@ -19,7 +19,7 @@ export function SuggestionDiff({ code, original }: { code: string; original?: st
       <div className="border-b border-line bg-raised px-2 py-0.5 text-[11px] text-faint">Suggested change</div>
       <div className="selectable overflow-x-auto bg-bg py-0.5 font-mono text-[11.5px] leading-[18px]">
         {(original ?? []).map((t, i) => row('del', t, i))}
-        {code.trim() || !original?.length ? added.map((t, i) => row('add', t, i)) : <div className="px-2 text-faint italic">Delete these lines</div>}
+        {added.map((t, i) => row('add', t, i))}
       </div>
     </div>
   )

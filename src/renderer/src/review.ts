@@ -276,13 +276,19 @@ export async function discussDraft(wsId: string, c: CodeComment, note: string, c
   const st = useStore.getState()
   if (!st.items[chatId]) st.setItems(chatId, await window.api.getChatItems(chatId))
   const where = `${c.file}:${c.start === c.end ? c.start : `${c.start}-${c.end}`}`
-  setCodeComments(wsId, (list) => list.map((x) => (x.id === c.id ? { ...x, discussing: true, discussion: [...(x.discussion ?? []), { who: 'you', text: note.trim() }] } : x)))
+  const turn = crypto.randomUUID().slice(0, 8)
+  setCodeComments(wsId, (list) => list.map((x) => (x.id === c.id ? { ...x, discussing: turn, discussion: [...(x.discussion ?? []), { who: 'you', text: note.trim() }] } : x)))
   try {
-    await window.api.sendMessage(chatId, discussPrompt({ id: c.id, where, text: c.text, code, note: note.trim() }))
+    await window.api.sendMessage(chatId, discussPrompt({ id: c.id, turn, where, text: c.text, code, note: note.trim() }))
   } catch (e) {
-    setCodeComments(wsId, (list) => list.map((x) => (x.id === c.id ? { ...x, discussing: false } : x)))
+    stopDiscussing(wsId, c.id)
     throw e
   }
+}
+
+/** Stops waiting for an answer, e.g. when the review chat was stopped or failed. */
+export function stopDiscussing(wsId: string, id: string, said?: string) {
+  setCodeComments(wsId, (list) => list.map((x) => (x.id === id ? { ...x, discussing: undefined, ...(said ? { discussion: [...(x.discussion ?? []), { who: 'agent' as const, text: said }] } : {}) } : x)))
 }
 
 /**
@@ -306,20 +312,25 @@ export function useDraftDiscussions(wsId: string) {
       const chat = s.chats.find((x) => x.id === c.reviewChat)
       const items = s.items[c.reviewChat]
       if (!chat) {
-        setCodeComments(wsId, (list) => list.map((x) => (x.id === c.id ? { ...x, discussing: false } : x)))
+        stopDiscussing(wsId, c.id, 'The review chat is gone, so there was no answer.')
         continue
       }
       if (chat.status === 'running' || !items) continue
-      const text = discussionReply(items, c.id)
-      if (text === null) continue
-      const { reply, update } = parseDraftReply(text)
+      const r = discussionReply(items, c.id, c.discussing)
+      if (!r.sent) continue
+      if (r.text === null) {
+        // The turn ended (something followed the message) without an answer: stopped or failed.
+        if (r.followed) stopDiscussing(wsId, c.id, 'No answer: the review chat stopped. See it in the Review tab.')
+        continue
+      }
+      const { reply, update } = parseDraftReply(r.text)
       setCodeComments(wsId, (list) =>
         list.map((x) => {
           if (x.id !== c.id) return x
           const next = update ? preparedText(update) : x.text
           return {
             ...x,
-            discussing: false,
+            discussing: undefined,
             discussion: [...(x.discussion ?? []), { who: 'agent' as const, text: reply || (update ? 'Updated the comment.' : 'No change.') }],
             ...(next !== x.text ? { text: next, edited: true } : {})
           }
