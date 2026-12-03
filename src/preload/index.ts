@@ -20,6 +20,7 @@ const api: Api = {
   removeRepo: inv('repo:remove') as Api['removeRepo'],
   setRepoHidden: inv('repo:hidden') as Api['setRepoHidden'],
   setRepoPrompt: inv('repo:prompt') as Api['setRepoPrompt'],
+  setRepoIgnoredCommenters: inv('repo:ignoredCommenters') as Api['setRepoIgnoredCommenters'],
   setRepoBaseBranch: inv('repo:base') as Api['setRepoBaseBranch'],
   createWorkspace: inv('ws:create') as Api['createWorkspace'],
   openOrchestrator: inv('ws:orchestrator') as Api['openOrchestrator'],

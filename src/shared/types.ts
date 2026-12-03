@@ -28,6 +28,8 @@ export interface Repo {
   scripts?: Scripts
   /** Extra or replacement system prompt for agents in this repo. */
   systemPrompt?: PromptCustom
+  /** GitHub logins (often bots) whose PR comments are left out of "Address comments" and the comment list. */
+  ignoredCommenters?: string[]
 }
 
 /**
@@ -1051,6 +1053,8 @@ export interface Api {
   removeRepo(repoId: string): Promise<void>
   setRepoHidden(repoId: string, hidden: boolean): Promise<void>
   setRepoPrompt(repoId: string, prompt: PromptCustom | undefined): Promise<void>
+  /** PR commenters (often bots) this repo ignores. */
+  setRepoIgnoredCommenters(repoId: string, logins: string[]): Promise<void>
   /** The branch new workspaces start from (and PRs target) in this repo. */
   setRepoBaseBranch(repoId: string, branch: string): Promise<void>
   /** `folders` are extra directories the first chat may read and edit (linked workspaces, added folders). */
@@ -1398,6 +1402,8 @@ export interface ReviewFinding {
   severity: 'high' | 'medium' | 'low'
   /** What is wrong; for Choo Choo's own review, written as the comment to the PR author. */
   message: string
+  /** A one-line gist of the message, for lists. */
+  tldr?: string
   fix?: string
   /** The exact code to replace lines startLine..line with, posted as a GitHub suggestion. */
   suggestion?: string

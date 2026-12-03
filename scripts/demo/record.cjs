@@ -22,6 +22,8 @@ if (process.platform === 'darwin') {
 const W = 1280
 const H = 800
 
+const DEMO_NOW = Date.now()
+
 async function launch(world, script, video, ghData, update, whatsNew) {
   const env = {
     ...process.env,
@@ -31,6 +33,8 @@ async function launch(world, script, video, ghData, update, whatsNew) {
     PATH: `${__dirname}/bin:${process.env.PATH}`,
     CHOO_DEMO_SCRIPT: script ? join(__dirname, 'scripts', script) : '',
     CHOO_DEMO_GH: ghData ? join(__dirname, 'scripts', ghData) : '',
+    // One clock for the whole run: the stand-in gh dates its comments from it (bin/gh).
+    CHOO_DEMO_NOW: String(DEMO_NOW),
     // A made-up downloaded update and its release notes (src/main/updater.ts).
     CHOO_DEMO_UPDATE: update ? join(__dirname, 'scripts', update) : '',
     // Show this version's What's new highlights on launch, saving nothing (src/main/whatsNew.ts).
@@ -1223,7 +1227,7 @@ const scenes = {
   // A GitHub-style review: AI drafts comments with suggested changes into your review, you edit one,
   // see them on their lines, then submit the review with Request changes.
   'ai-review': () =>
-    record('ai-review', { script: 'ai-review.json', gh: 'ai-review-gh.json', settings: { reviews: { syncViewed: false } } }, async (d) => {
+    record('ai-review', { script: 'ai-review.json', gh: 'ai-review-gh.json', settings: { reviews: { syncViewed: false } }, opts: { fps: 6 } }, async (d) => {
       await d.wait(500)
       await d.menu('toggle-terminal')
       await startWorkspace(d, 'Add a promo code to the cart summary')
@@ -1264,6 +1268,77 @@ const scenes = {
       await d.page.getByText('Review posted to GitHub.').waitFor({ timeout: 15_000 })
       await d.wait(900)
       await d.shot?.('6-posted')
+    }),
+
+  // AI drafts read as one-line tl;drs in the Review tab; Go through in diff walks them on their code, one by one.
+  'review-walkthrough': () =>
+    record('review-walkthrough', { script: 'ai-review.json', gh: 'ai-review-gh.json', settings: { reviews: { syncViewed: false } } }, async (d) => {
+      await d.wait(500)
+      await d.menu('toggle-terminal')
+      await startWorkspace(d, 'Add a promo code to the cart summary')
+      await d.page.getByText('Added a ', { exact: false }).first().waitFor({ timeout: 40_000 })
+      await d.page.getByRole('button', { name: 'Review', exact: true }).first().waitFor({ timeout: 40_000 })
+      await d.click(d.page.getByRole('button', { name: 'Review', exact: true }).first())
+      await d.page.getByText('Draft review comments').first().waitFor({ timeout: 40_000 })
+      await d.click(d.page.getByRole('button', { name: 'Start', exact: true }).first())
+      await d.page.getByText(/Drafted 3 comments/).waitFor({ timeout: 40_000 })
+      await d.wait(800)
+      d.startGif()
+      await d.moveTo(d.page.getByTestId('draft-tldr').first())
+      await d.wait(1600)
+      await d.shot?.('1-tldrs')
+      await d.click(d.page.getByRole('button', { name: 'Go through in diff' }))
+      await d.wait(1800)
+      await d.shot?.('2-first')
+      // Each draft in the diff has its own Previous / Next; use the one on the current draft.
+      const nav = (n) => d.page.getByTestId('draft-nav').filter({ hasText: `Draft ${n} of 3` }).first()
+      for (const n of [1, 2]) {
+        await d.click(nav(n).getByRole('button', { name: /Next/ }))
+        await d.wait(1800)
+      }
+      await d.shot?.('3-last')
+      await d.click(nav(3).getByRole('button', { name: /Ready to submit/ }))
+      await d.wait(1800)
+      await d.shot?.('4-ready')
+    }),
+
+  // PR feedback goes to the message box as chips, to send with a note; the comment list reads it in the
+  // app and ignores a bot for the repo.
+  'pr-comments': () =>
+    record('pr-comments', { script: 'pr-comments.json', gh: 'pr-comments-gh.json' }, async (d) => {
+      await d.wait(500)
+      await d.menu('toggle-terminal')
+      await startWorkspace(d, 'Add a promo code to the cart summary')
+      await d.page.getByText('Added a ', { exact: false }).first().waitFor({ timeout: 40_000 })
+      const address = d.page.getByRole('button', { name: /Address \d+ comments/ }).first()
+      await address.waitFor({ timeout: 40_000 })
+      await d.wait(800)
+      d.startGif()
+      await d.click(d.page.getByTitle('More PR actions').first())
+      await d.click(d.page.getByRole('button', { name: /Show comments/ }).first())
+      const list = d.page.getByTestId('pr-comments-viewer')
+      await list.waitFor()
+      await d.wait(1400)
+      await d.shot?.('1-list')
+      const bot = list.getByText('@trail-ci[bot]', { exact: true }).first()
+      await d.moveTo(bot)
+      await d.wait(500)
+      await d.click(list.getByRole('button', { name: /Ignore @trail-ci/ }).first())
+      await d.wait(1400)
+      await d.shot?.('2-ignored')
+      await d.page.keyboard.press('Escape')
+      await d.wait(500)
+      await d.click(d.page.getByRole('button', { name: /Address 2 comments/ }).first())
+      await d.page.getByTestId('pr-comment-chips').waitFor()
+      await d.wait(1000)
+      await d.shot?.('3-chips')
+      await d.click(d.page.getByTestId('composer-input').first())
+      await d.type('Leave the Checkout promo field for a follow-up PR.', 24)
+      await d.wait(500)
+      await d.page.keyboard.press('Enter')
+      await d.page.getByText('Done:', { exact: false }).first().waitFor({ timeout: 30_000 })
+      await d.wait(2200)
+      await d.shot?.('4-sent')
     }),
 
   // A PR review opened in a project: AI drafts follow the project's memory, and what you change in
