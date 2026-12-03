@@ -87,3 +87,29 @@ export function buttonLabel(name: string, values: string[], opts?: Option[]): st
   const label = opts?.find((o) => o.id === v)?.label ?? v
   return `${name}: ${label}`
 }
+
+/** How the PRs page orders its list. Repos follow their first PR in this order. Remembered on this computer. */
+export interface SortOption {
+  id: string
+  label: string
+  compare: (a: InboxPr, b: InboxPr) => number
+}
+
+const time = (p: InboxPr) => Date.parse(p.updatedAt) || 0
+const size = (p: InboxPr) => p.additions + p.deletions
+export const SORTS: SortOption[] = [
+  { id: 'updated', label: 'Recently updated', compare: (a, b) => time(b) - time(a) },
+  { id: 'stale', label: 'Least recently updated', compare: (a, b) => time(a) - time(b) },
+  { id: 'newest', label: 'Newest', compare: (a, b) => b.number - a.number },
+  { id: 'oldest', label: 'Oldest', compare: (a, b) => a.number - b.number },
+  { id: 'largest', label: 'Largest change', compare: (a, b) => size(b) - size(a) },
+  { id: 'smallest', label: 'Smallest change', compare: (a, b) => size(a) - size(b) },
+  { id: 'title', label: 'Title', compare: (a, b) => a.title.localeCompare(b.title) }
+]
+export const DEFAULT_SORT = SORTS[0].id
+
+/** A sorted copy; unknown ids fall back to the default. Ties keep their loaded order. */
+export function sortPrs(prs: InboxPr[], id: string): InboxPr[] {
+  const sort = SORTS.find((s) => s.id === id) ?? SORTS[0]
+  return [...prs].sort(sort.compare)
+}

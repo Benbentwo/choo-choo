@@ -3,13 +3,14 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { TitleBarSpacer } from './TitleBarSpacer'
 import { groupByRepo, isReviewing, matchesFilter, orgsAndRepos, visiblePrs, type InboxPr, type PrFilter } from '@shared/prInbox'
 import { createPortal } from 'react-dom'
-import { NO_FILTERS, REVIEW, STATUS, UPDATED, activeCount, applyPrFilters, buttonLabel, toggleValue, valuesWithCounts, type Option, type PrFilters } from '@shared/prFilters'
+import { DEFAULT_SORT, NO_FILTERS, REVIEW, SORTS, STATUS, UPDATED, activeCount, applyPrFilters, buttonLabel, sortPrs, toggleValue, valuesWithCounts, type Option, type PrFilters } from '@shared/prFilters'
 import { useStore, refreshPrInbox, openPrWorkspace, reportError, setPrReposCollapsed } from '../store'
 import { IconDown, IconGear, IconGithub, IconPR, IconRight, IconSidebar } from '../icons'
 import { Menu, type MenuItem } from './Menu'
 import { ProjectIcon } from './ProjectIcon'
 
 const FILTER_KEY = 'prs-filter'
+const SORT_KEY = 'prs-sort'
 const FILTERS: { id: PrFilter; label: string }[] = [
   { id: 'review', label: 'To review' },
   { id: 'updated', label: 'Updated for you' },
@@ -27,6 +28,13 @@ export function PrInboxPage() {
       return 'review'
     }
   })
+  const [sort, setSort] = useState<string>(() => {
+    try {
+      return localStorage.getItem(SORT_KEY) || DEFAULT_SORT
+    } catch {
+      return DEFAULT_SORT
+    }
+  })
   const [selected, setSelected] = useState<string | null>(null)
   const [opening, setOpening] = useState<string | null>(null)
   const allPrs = s.prInbox?.prs ?? []
@@ -36,7 +44,7 @@ export function PrInboxPage() {
   const prs = useMemo(() => applyPrFilters(shown, filters), [shown, filters])
   const setFilters = (next: Partial<PrFilters>) => s.set({ prsFilters: { ...useStore.getState().prsFilters, ...next } })
   const filtering = activeCount(filters) > 0
-  const groups = useMemo(() => groupByRepo(prs, filter), [prs, filter])
+  const groups = useMemo(() => groupByRepo(sortPrs(prs, sort), filter), [prs, filter, sort])
   const collapsed = s.settings.prsCollapsed ?? []
   const flat = groups.filter((g) => !collapsed.includes(g.repo)).flatMap((g) => g.prs)
   const folded = (repo: string) => collapsed.includes(repo)
@@ -60,6 +68,15 @@ export function PrInboxPage() {
     setFilter(f)
     try {
       localStorage.setItem(FILTER_KEY, f)
+    } catch {
+      /* storage unavailable */
+    }
+  }
+
+  const pickSort = (id: string) => {
+    setSort(id)
+    try {
+      localStorage.setItem(SORT_KEY, id)
     } catch {
       /* storage unavailable */
     }
@@ -121,7 +138,7 @@ export function PrInboxPage() {
           </button>
           <WatchSettings prs={allPrs} hidden={hidden} />
         </div>
-        <FilterRow prs={shown} filters={filters} setFilters={setFilters} />
+        <FilterRow prs={shown} filters={filters} setFilters={setFilters} sort={sort} setSort={pickSort} />
         {s.prInboxError && (
           <div className="selectable mb-3 rounded-lg border border-del/40 px-3 py-2 text-[12px] text-muted">
             {s.prInboxError}
@@ -431,11 +448,12 @@ function WatchSettings({ prs, hidden }: { prs: InboxPr[]; hidden: string[] }) {
   )
 }
 
-/** The row of temporary filter dropdowns under the title, with Reset when any is set. */
-function FilterRow({ prs, filters, setFilters }: { prs: InboxPr[]; filters: PrFilters; setFilters: (f: Partial<PrFilters>) => void }) {
+/** The row of temporary filter dropdowns under the title, with Reset when any is set, and the remembered Sort on the right. */
+function FilterRow({ prs, filters, setFilters, sort, setSort }: { prs: InboxPr[]; filters: PrFilters; setFilters: (f: Partial<PrFilters>) => void; sort: string; setSort: (id: string) => void }) {
   const repos = useMemo(() => valuesWithCounts(prs, (p) => p.repo), [prs])
   const authors = useMemo(() => valuesWithCounts(prs, (p) => p.author), [prs])
   const count = (o: Option) => prs.filter((p) => o.test(p, Date.now())).length
+  const current = SORTS.find((o) => o.id === sort) ?? SORTS[0]
   return (
     <div className="mb-3 flex flex-wrap items-center gap-1.5 text-[12px]">
       <Dropdown label={buttonLabel('Repo', filters.repos)} active={filters.repos.length > 0}>
@@ -470,11 +488,29 @@ function FilterRow({ prs, filters, setFilters }: { prs: InboxPr[]; filters: PrFi
           Reset
         </button>
       )}
+      <div className="ml-auto">
+        <Dropdown label={`Sort: ${current.label}`} active={false} align="right">
+          {(_q: string, close: () => void) =>
+            SORTS.map((o) => (
+              <Check
+                key={o.id}
+                radio
+                on={current.id === o.id}
+                label={o.label}
+                onClick={() => {
+                  setSort(o.id)
+                  close()
+                }}
+              />
+            ))
+          }
+        </Dropdown>
+      </div>
     </div>
   )
 }
 
-function Dropdown({ label, active, search, children }: { label: string; active: boolean; search?: boolean; children: React.ReactNode | ((q: string) => React.ReactNode) }) {
+function Dropdown({ label, active, search, align, children }: { label: string; active: boolean; search?: boolean; align?: 'left' | 'right'; children: React.ReactNode | ((q: string, close: () => void) => React.ReactNode) }) {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null)
   const [q, setQ] = useState('')
   return (
@@ -490,10 +526,10 @@ function Dropdown({ label, active, search, children }: { label: string; active: 
         <IconDown width={12} height={12} className="opacity-70" />
       </button>
       {anchor && (
-        <Popover anchor={anchor} onClose={() => setAnchor(null)}>
+        <Popover anchor={anchor} align={align} onClose={() => setAnchor(null)}>
           <div className="max-h-[50vh] w-60 overflow-y-auto p-1 text-[12px]">
             {search && <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a person…" className="mb-1 w-full rounded border border-line bg-transparent px-2 py-1 outline-none placeholder:text-faint focus:border-muted" />}
-            {typeof children === 'function' ? children(q) : children}
+            {typeof children === 'function' ? children(q, () => setAnchor(null)) : children}
           </div>
         </Popover>
       )}
@@ -501,12 +537,12 @@ function Dropdown({ label, active, search, children }: { label: string; active: 
   )
 }
 
-function Check({ on, label, count, radio, onClick }: { on: boolean; label: string; count: number; radio?: boolean; onClick: () => void }) {
+function Check({ on, label, count, radio, onClick }: { on: boolean; label: string; count?: number; radio?: boolean; onClick: () => void }) {
   return (
     <button className="flex w-full items-center gap-2 rounded px-2 py-1 text-left hover:bg-hover" onClick={onClick}>
       <span className={`flex h-3.5 w-3.5 shrink-0 items-center justify-center border text-[10px] ${radio ? 'rounded-full' : 'rounded-[3px]'} ${on ? 'border-accent bg-accent text-bg' : 'border-line'}`}>{on ? (radio ? '•' : '✓') : ''}</span>
       <span className={`flex-1 truncate ${on ? 'text-fg' : 'text-muted'}`}>{label}</span>
-      <span className="text-faint">{count}</span>
+      {count !== undefined && <span className="text-faint">{count}</span>}
     </button>
   )
 }

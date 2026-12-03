@@ -78,8 +78,7 @@ export function ChatView({ chat }: { chat: Chat }) {
   const outline = useMemo(() => chatOutline(clearAt >= 0 && showEarlier ? items : current), [items, current, clearAt, showEarlier])
 
   return (
-    <div className="@container flex min-h-0 flex-1">
-      {outline.length > 1 && <ChatOutline key={chat.id} entries={outline} scroller={ref} onPick={() => (stick.current = false)} />}
+    <div className="flex min-h-0 flex-1">
       <div className="relative flex min-w-0 flex-1">
         <div
           ref={ref}
@@ -125,6 +124,7 @@ export function ChatView({ chat }: { chat: Chat }) {
             )}
           </div>
         </div>
+        {outline.length > 1 && <ChatOutline key={chat.id} entries={outline} scroller={ref} onPick={() => (stick.current = false)} />}
         <JumpToLatest key={chat.id} scroller={ref} onJump={() => (stick.current = true)} />
       </div>
     </div>
@@ -180,8 +180,9 @@ function JumpToLatest({ scroller, onJump }: { scroller: RefObject<HTMLDivElement
 }
 
 /**
- * A table of contents beside the chat: one line per message the person sent. Clicking a line
- * scrolls to that message. Hidden when the pane is too narrow to fit it beside the messages.
+ * A table of contents on the chat's right edge: a short tick per message the person sent, the one
+ * being read in the accent colour. Hovering (or tabbing into) the rail opens the list of messages by
+ * their first line; clicking a tick or a line scrolls to that message. Slim enough to fit any pane.
  */
 function ChatOutline({ entries, scroller, onPick }: { entries: OutlineEntry[]; scroller: RefObject<HTMLDivElement | null>; onPick: () => void }) {
   const nav = useRef<HTMLElement>(null)
@@ -206,24 +207,39 @@ function ChatOutline({ entries, scroller, onPick }: { entries: OutlineEntry[]; s
     [entries]
   )
   const current = active ?? entries.at(-1)?.id
+  const jump = (id: string) => {
+    const a = anchor(id)
+    if (!a) return
+    onPick()
+    a.scrollIntoView({ block: 'start', behavior: 'smooth' })
+    // The list stays open while focus is inside it (for keyboard use); let it close once the pointer leaves.
+    if (nav.current?.contains(document.activeElement)) (document.activeElement as HTMLElement).blur()
+  }
   return (
-    <nav ref={nav} className="hidden w-52 shrink-0 flex-col overflow-y-auto border-r border-line py-4 @5xl:flex" aria-label="Chat outline" data-testid="chat-outline">
-      <div className="px-4 pb-2 text-[11px] font-medium text-faint">In this chat</div>
-      {entries.map((e) => (
-        <button
-          key={e.id}
-          className={`truncate border-l-2 px-4 py-1 text-left text-[12px] ${e.id === current ? 'border-accent text-fg' : 'border-transparent text-muted hover:text-fg'}`}
-          title={e.label}
-          onClick={() => {
-            const a = anchor(e.id)
-            if (!a) return
-            onPick()
-            a.scrollIntoView({ block: 'start', behavior: 'smooth' })
-          }}
-        >
-          {e.label}
-        </button>
-      ))}
+    <nav ref={nav} className="group absolute top-1/2 right-2 z-10 -translate-y-1/2" aria-label="Chat outline" data-testid="chat-outline">
+      {/* The list opens to the left of the rail; its padding keeps the hover unbroken between the two. */}
+      <div className="absolute top-1/2 right-full hidden -translate-y-1/2 pr-2 group-focus-within:block group-hover:block">
+        <div className="flex max-h-[60vh] w-64 flex-col overflow-y-auto rounded-lg border border-line bg-panel py-2 shadow-lg" data-testid="chat-outline-list">
+          <div className="px-3 pb-1 text-[11px] font-medium text-faint">In this chat</div>
+          {entries.map((e) => (
+            <button
+              key={e.id}
+              className={`truncate px-3 py-1 text-left text-[12px] hover:bg-hover ${e.id === current ? 'text-fg' : 'text-muted hover:text-fg'}`}
+              title={e.label}
+              onClick={() => jump(e.id)}
+            >
+              {e.label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="flex max-h-[60vh] flex-col items-end overflow-hidden py-1">
+        {entries.map((e) => (
+          <button key={e.id} className="py-[3px] pl-2" aria-label={e.label} onClick={() => jump(e.id)}>
+            <span className={`block h-[2px] rounded-full ${e.id === current ? 'w-3 bg-accent' : 'w-2 bg-faint group-hover:bg-muted'}`} />
+          </button>
+        ))}
+      </div>
     </nav>
   )
 }

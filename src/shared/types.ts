@@ -1042,7 +1042,7 @@ export interface Api {
   /** The branch new workspaces start from (and PRs target) in this repo. */
   setRepoBaseBranch(repoId: string, branch: string): Promise<void>
   /** `folders` are extra directories the first chat may read and edit (linked workspaces, added folders). */
-  createWorkspace(repoId: string, source?: WorkspaceSource, folders?: string[]): Promise<{ workspace: Workspace; chat: Chat; context?: string }>
+  createWorkspace(repoId: string, source?: WorkspaceSource, folders?: string[], opts?: { reuse?: boolean }): Promise<{ workspace: Workspace; chat: Chat; context?: string }>
   listSources(repoId: string, kind: WorkspaceSource['kind'], query: string): Promise<SourceOption[]>
   listIntegrations(): Promise<IntegrationStatus[]>
   /** Opens the service's sign-in page in the browser and resolves once the app has a token. */
