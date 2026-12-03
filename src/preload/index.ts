@@ -221,6 +221,8 @@ const api: Api = {
   cancelRestart: inv('updates:cancel-restart') as Api['cancelRestart'],
   releaseNotes: inv('updates:notes') as Api['releaseNotes'],
   updateClaude: inv('updates:update-claude') as Api['updateClaude'],
+  whatsNew: inv('whats-new:get') as Api['whatsNew'],
+  whatsNewSeen: inv('whats-new:seen') as Api['whatsNewSeen'],
   onUpdateStatus: (cb) => on<[UpdateStatus]>('updates:changed', cb),
   shareStatus: inv('share:status') as Api['shareStatus'],
   shareWorkspace: inv('share:create') as Api['shareWorkspace'],

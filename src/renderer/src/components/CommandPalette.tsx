@@ -5,6 +5,7 @@ import { ACTION_ICON } from './Addons'
 import { keyLabel } from '../keys'
 import { useStore, runAddonAction, ago, archiveWorkspace, goToNextUnread, newChatTab, newWorkspace, openDoc, openOrchestrator, openGroupOrchestrator, editGroup, openPalette, restoreWorkspace, reportError, type PaletteMode } from '../store'
 import { rank } from '../autocomplete'
+import { openWhatsNew } from './WhatsNewCard'
 import { IconArchive, IconCheck, IconFile, IconFileDiff, IconFileSearch, IconFolder, IconGear, IconHome, IconOrchestrator, IconPlus, IconRefresh, IconRepo, IconSearch, IconTerminal } from '../icons'
 
 type Tab = 'all' | 'workspaces' | 'projects' | 'actions' | 'settings'
@@ -163,6 +164,7 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
     out.push({ id: 'settings', tab: 'settings', section: st, label: 'Open settings', icon: <IconGear />, hint: '⌘,', run: () => useStore.getState().set({ modal: 'settings' }) })
     out.push({ id: 'appearance', tab: 'settings', section: st, label: 'Appearance', keywords: 'theme accent font size density', icon: <IconGear />, run: () => useStore.getState().set({ modal: 'settings', settingsTab: 'appearance' }) })
     out.push({ id: 'updates', tab: 'settings', section: st, label: 'Updates', keywords: 'update version upgrade claude code release brew', icon: <IconGear />, run: () => useStore.getState().set({ modal: 'settings', settingsTab: 'updates' }) })
+    out.push({ id: 'whats-new', tab: 'settings', section: st, label: 'What’s new', keywords: 'whats new highlights features release tour', icon: <IconGear />, run: openWhatsNew })
     out.push({ id: 'telemetry', tab: 'settings', section: st, label: 'Telemetry', keywords: 'observability opentelemetry otel otlp traces metrics', icon: <IconGear />, run: () => useStore.getState().set({ modal: 'settings', settingsTab: 'telemetry' }) })
     {
       const st2 = useStore.getState()

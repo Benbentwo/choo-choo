@@ -283,6 +283,12 @@ function SettingsModal({ onClose }: { onClose: () => void }) {
   const base = { model: settings.defaultModel, effort: settings.defaultEffort }
   const [tab, setTab] = useState<SettingsTab>(() => useStore.getState().settingsTab)
   useEffect(() => () => useStore.getState().set({ settingsTab: 'general' }), [])
+  // What's new "Show me" switches section while Settings is open.
+  useEffect(() => {
+    const go = (e: Event) => setTab((e as CustomEvent<SettingsTab>).detail)
+    window.addEventListener('choo:settings-tab', go)
+    return () => window.removeEventListener('choo:settings-tab', go)
+  }, [])
   const current = SETTINGS_SECTIONS.find((x) => x.id === tab) ?? SETTINGS_SECTIONS[0]
   const [query, setQuery] = useState('')
   const [picked, setPicked] = useState(0)

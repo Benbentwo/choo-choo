@@ -29,6 +29,7 @@ import * as stack from './stack'
 import { startPrWatch } from './prWatch'
 import { suggestName, suggestTitleFromChats } from './naming'
 import * as updates from './updater'
+import * as whatsNew from './whatsNew'
 import { registerUiComment } from './uiComment'
 import * as conductor from './conductorImport'
 import { cliOutputStyles, modelDetails } from './models'
@@ -1828,6 +1829,8 @@ function registerIpc() {
   h('updates:cancel-restart', () => updates.cancelRestart())
   h('updates:notes', () => updates.releaseNotes())
   h('updates:update-claude', () => updates.updateClaude())
+  h('whats-new:get', () => whatsNew.whatsNew())
+  h('whats-new:seen', (ids: string[]) => whatsNew.seen(ids))
   h('shell:open', (url: string) => {
     if (/^https?:\/\//.test(url)) return shell.openExternal(url)
   })
@@ -2108,6 +2111,8 @@ app.whenReady().then(async () => {
   // Packaged builds get the icon from the .icns; in dev, show the brand icon in the Dock too.
   if (!app.isPackaged && process.platform === 'darwin') app.dock?.setIcon(join(app.getAppPath(), 'resources/icon.png'))
   store.load()
+  // Before anything saves state, so a fresh install is still told apart from an update.
+  whatsNew.whatsNew()
   initLimitsHistory(join(app.getPath('userData'), 'data'))
   usageHistory.initUsageHistory(join(app.getPath('userData'), 'data'), usageHistorySettings(store.get().settings.usageHistory))
   // Copy new transcript lines now and then, so history outlives Claude Code's 30-day cleanup.

@@ -43,6 +43,7 @@ Start here when you join the project, human or agent. These docs hold what the c
 | [Show more of the file around a diff](prd/diff-context.md) | Shipped (PR #185) |
 | [Remote sessions (phone, cloud and Claude desktop)](prd/remote-sessions.md) | Shipped |
 | [Update checks](prd/update-checks.md) | Shipped |
+| [What's new after an update](prd/whats-new.md) | In review |
 | [Claude Code session controls](prd/claude-code-controls.md) | Shipped (PR #49) |
 | [MCP servers](prd/mcp-servers.md) | Shipped (PR #50) |
 | [Plugins and skills](prd/plugins.md) | Shipped (PR #51) |

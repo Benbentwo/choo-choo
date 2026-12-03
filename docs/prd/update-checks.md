@@ -43,7 +43,7 @@ Settings > Updates has an **Update channel** menu (Stable or Beta, Stable by def
 
 ![The update card while a chat runs](../media/updates/1-update-ready-while-running.png)
 
-**What's new.** Next to the install button, on the sidebar card and in Settings, a **What's new** button opens the release notes of every version after yours up to the update, newest first, each with its date and a link to its release page. The notes are the GitHub release bodies cut down for people using the app: no download steps, PR numbers, authors, docs-only or CI changes, and dependency bumps are left out except a new bundled Claude Code ("Updated the bundled Claude Code"). A change listed in a newer release isn't repeated in an older one.
+**What's new.** (Release notes before updating. The highlights card shown *after* an update is a separate feature: [whats-new.md](whats-new.md).) Next to the install button, on the sidebar card and in Settings, a **What's new** button opens the release notes of every version after yours up to the update, newest first, each with its date and a link to its release page. The notes are the GitHub release bodies cut down for people using the app: no download steps, PR numbers, authors, docs-only or CI changes, and dependency bumps are left out except a new bundled Claude Code ("Updated the bundled Claude Code"). A change listed in a newer release isn't repeated in an older one.
 
 ![What's new](../media/updates/2-whats-new.png)
 

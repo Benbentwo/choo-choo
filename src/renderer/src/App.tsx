@@ -12,6 +12,7 @@ import { UsagePage } from './components/UsagePage'
 import { NewWorkspace } from './components/NewWorkspace'
 import { Modals } from './components/Modals'
 import { TitleTips } from './components/Tip'
+import { WhatsNewHost } from './components/WhatsNewCard'
 import { useAppearance } from './appearance'
 import { useShareRefresh } from './components/ShareModals'
 import { IconCollapse } from './icons'
@@ -201,6 +202,7 @@ export function App() {
         )}
       </div>
       <Modals />
+      <WhatsNewHost />
       <QueueDialog />
       <TitleTips />
       {s.error && (
