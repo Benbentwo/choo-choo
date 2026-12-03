@@ -46,6 +46,21 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     title: 'Start from a Slack thread',
     body: 'Paste a Slack message link (or a Notion page link) as a new workspace’s source. The agent reads it with the Slack or Notion tools you already use in Claude Code, so there’s nothing to set up here.',
     gif: 'slack-links.gif'
+  },
+  {
+    version: '0.4.1',
+    id: 'ask',
+    title: 'Ask how Choo Choo works',
+    body: 'Click ❓ Ask at the bottom right and ask how to do something, or click Point at something and pick any part of the app to ask what it does. Claude answers from the app’s own docs.',
+    gif: 'ask.gif',
+    target: 'ask'
+  },
+  {
+    version: '0.4.1',
+    id: 'suggest-change',
+    title: 'Suggest changes in review comments',
+    body: 'Line comments format Markdown as you type. Suggest change opens the selected lines to edit, and suggestions show as a red and green diff, as on GitHub.',
+    gif: 'suggest-change.gif'
   }
 ]
 
