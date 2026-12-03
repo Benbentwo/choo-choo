@@ -17,11 +17,15 @@ const items = new Map<string, ChatItem[]>()
 const dirty = new Set<string>()
 let stateDirty = false
 let timer: NodeJS.Timeout | null = null
+/** No state.json on this launch: a fresh install (What's new shows nothing the first time). */
+let fresh = false
+export const freshInstall = () => fresh
 
 export function load(): AppState {
   mkdirSync(chatDir(), { recursive: true })
   const f = join(dir(), 'state.json')
-  if (existsSync(f)) state = { ...state, ...JSON.parse(readFileSync(f, 'utf8')) }
+  fresh = !existsSync(f)
+  if (!fresh) state = { ...state, ...JSON.parse(readFileSync(f, 'utf8')) }
   state.settings = { ...DEFAULT_SETTINGS, ...state.settings }
   state.settings.extras = normalizeExtras(state.settings.extras)
   state.settings.telemetry = normalizeTelemetry(state.settings.telemetry)

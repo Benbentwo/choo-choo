@@ -14,6 +14,7 @@ import type { LinkContext } from './linkHref'
 import type { LinkPreview } from './githubLink'
 import type { ChatInterrupt } from './restart'
 import type { ReleaseNote } from './releaseNotes'
+import type { WhatsNewEntry, WhatsNewSeen } from './whatsNew'
 export interface Repo {
   id: string
   name: string
@@ -638,6 +639,8 @@ export interface Settings extends AppearanceSettings {
   checkClaudeUpdates: boolean
   /** On launch, continue chats whose turn a restart, quit or crash cut off. */
   resumeAfterRestart: boolean
+  /** After an update, the first launch shows the What's new card with that release's highlights (shared/whatsNew.ts). */
+  showWhatsNew: boolean
   /** Optional agents and features, adapted from oh-my-pi. All off by default. */
   extras: Extras
   /** Give agents Notion's MCP tools when Notion is connected. */
@@ -810,6 +813,7 @@ export const DEFAULT_SETTINGS: Settings = {
   updateChannel: 'stable',
   checkClaudeUpdates: true,
   resumeAfterRestart: true,
+  showWhatsNew: true,
   extras: DEFAULT_EXTRAS,
   notionAgentTools: true,
   telemetry: DEFAULT_TELEMETRY,
@@ -817,7 +821,7 @@ export const DEFAULT_SETTINGS: Settings = {
   ...DEFAULT_APPEARANCE
 }
 
-export interface AppState {
+export interface AppState extends WhatsNewSeen {
   repos: Repo[]
   workspaces: Workspace[]
   chats: Chat[]
@@ -1351,6 +1355,13 @@ export interface Api {
   cancelRestart(): Promise<void>
   /** Release notes for every version between the running one and the update, newest first. */
   releaseNotes(): Promise<ReleaseNote[]>
+  /**
+   * What's new after an update: `pending` is what the card shows on this launch (empty for none), `recent`
+   * the newest release's highlights, for reopening it from the command palette or Settings.
+   */
+  whatsNew(): Promise<{ pending: WhatsNewEntry[]; recent: WhatsNewEntry[] }>
+  /** The card was dismissed or finished: its highlights won't show again. */
+  whatsNewSeen(ids: string[]): Promise<void>
   /** Runs `claude update` on your installed Claude Code. */
   updateClaude(): Promise<UpdateStatus>
   onUpdateStatus(cb: (status: UpdateStatus) => void): () => void

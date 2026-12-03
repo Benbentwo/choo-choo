@@ -5,6 +5,7 @@ import { isNewer, type UpdateStatus } from '@shared/updates'
 import { changeCount, type ReleaseNote } from '@shared/releaseNotes'
 import { busyLine, waitingLine } from '@shared/restart'
 import { reportError } from '../store'
+import { openWhatsNew } from './WhatsNewCard'
 
 /** Live update status from the main process. */
 export function useUpdateStatus(): UpdateStatus | null {
@@ -103,6 +104,7 @@ export function UpdatesSettings({ settings, save }: { settings: Settings; save: 
         <input
           type="checkbox"
           aria-label="Auto-download new updates"
+          data-tour="auto-download"
           checked={settings.autoDownloadUpdates}
           onChange={(e) => save({ autoDownloadUpdates: e.target.checked })}
         />
@@ -141,6 +143,12 @@ export function UpdatesSettings({ settings, save }: { settings: Settings; save: 
         <button className={btn} disabled={a.state === 'checking' || a.state === 'downloading' || a.state === 'installing'} onClick={() => check('app')}>
           Check now
         </button>
+      </Row>
+      <Row label="Show highlights after updates" hint="After Choo Choo updates, the first launch shows what’s new, with a short GIF of each feature.">
+        <button className={`${btn} text-[12px]`} onClick={openWhatsNew}>
+          See highlights
+        </button>
+        <input type="checkbox" aria-label="Show highlights after updates" checked={settings.showWhatsNew} onChange={(e) => save({ showWhatsNew: e.target.checked })} />
       </Row>
       <Row
         label="Pick up interrupted chats after a restart"

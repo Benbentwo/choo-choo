@@ -191,6 +191,11 @@ Choo Choo is an open-source, community-driven option for people who want to keep
   <img src="docs/media/gifs/update-dismiss.gif" alt="The Update available card is dismissed. A small Update button appears in the sidebar footer beside the Settings gear. Clicking it downloads the update with the card still hidden, and clicking it again restarts into the new version." width="900">
 </p>
 
+<p align="center">
+  <img src="docs/media/gifs/whats-new.gif" alt="After an update, a What's new card opens with three highlights, each a looping GIF with a title and a sentence. Next moves through them, the dots go back to the first, and Show me opens Settings, Updates with the Auto-download switch spotlighted." width="900"><br>
+  <sub>After an update, What's new shows each new feature in a short GIF, and Show me points at it.</sub>
+</p>
+
 ## Coming from Conductor
 
 | | Conductor | Choo Choo |
