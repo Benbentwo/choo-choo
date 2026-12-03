@@ -148,30 +148,42 @@ describe('forwarding the person\'s words', () => {
 })
 
 describe('projectPrs', () => {
-  it('lists work with a PR across threads and no-thread work, by repo, newest first, without moving it', () => {
+  it('lists only PRs no thread owns, by repo, newest first, and moves them out of No thread', () => {
     const chats = [chat('r'), chat('t1', { thread: true, createdAt: 1 }), chat('t2', { thread: true, createdAt: 2 })]
     const wss = [
       ws('a', 'api', { orchestratorId: 'g', threadId: 't1', createdAt: 1 }),
       ws('b', 'api', { orchestratorId: 'g', threadId: 't2', createdAt: 3 }),
-      ws('c', 'web', { orchestratorId: 'g', threadId: 't2', createdAt: 2 }),
       ws('d', 'api', { orchestratorId: 'g', createdAt: 4 }),
-      ws('e', 'docs', { orchestratorId: 'g', threadId: 't1', createdAt: 5 })
+      ws('f', 'api', { orchestratorId: 'g', createdAt: 6 }),
+      ws('c', 'web', { orchestratorId: 'g', createdAt: 2 }),
+      ws('e', 'docs', { orchestratorId: 'g', createdAt: 5 })
     ]
-    const tree = projectTree(group, ['api', 'web', 'docs'].map(repo), wss, chats, 'orch')
-    const withPr = new Set(['a', 'b', 'c', 'd'])
-    const prs = projectPrs(tree, (id) => withPr.has(id))
+    const full = projectTree(group, ['api', 'web', 'docs'].map(repo), wss, chats, 'orch')
+    const withPr = new Set(['a', 'b', 'c', 'd', 'f'])
+    const { prs, tree } = projectPrs(full, (w) => withPr.has(w.id))
     expect(prs.map((r) => [r.repo.id, r.workspaces.map((w) => w.id)])).toEqual([
-      ['api', ['d', 'b', 'a']],
+      ['api', ['f', 'd']],
       ['web', ['c']]
     ])
-    // Still under their threads too.
-    expect(treeWorkspaces(tree).map((w) => w.id).sort()).toEqual(['a', 'b', 'c', 'd', 'e'])
+    // Thread PRs stay under their threads; No thread keeps only work without a PR.
+    expect(tree.map((n) => [n.thread?.id ?? null, n.repos.map((r) => [r.repo.id, r.workspaces.map((w) => w.id)])])).toEqual([
+      ['t2', [['api', ['b']]]],
+      ['t1', [['api', ['a']]]],
+      [null, [['docs', ['e']]]]
+    ])
+  })
+
+  it('drops the No thread node once all its work has a PR', () => {
+    const tree = projectTree(group, [repo('api')], [ws('a', 'api', { orchestratorId: 'g' })], [chat('r')], 'orch')
+    const split = projectPrs(tree, () => true)
+    expect(split.tree).toEqual([])
+    expect(split.prs.map((r) => [r.repo.id, r.workspaces.map((w) => w.id)])).toEqual([['api', ['a']]])
   })
 
   it('leaves out work under resolved threads', () => {
     const chats = [chat('r'), chat('t1', { thread: true, resolved: true })]
     const tree = projectTree(group, [repo('api')], [ws('a', 'api', { orchestratorId: 'g', threadId: 't1' })], chats, 'orch')
-    expect(projectPrs(tree, () => true)).toEqual([])
+    expect(projectPrs(tree, () => true).prs).toEqual([])
   })
 
   it('folds apart from thread keys', () => {

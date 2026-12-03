@@ -903,33 +903,43 @@ const scenes = {
   // A project's Pull requests row lists every PR in its work, whichever thread owns it; each PR also
   // stays under its thread.
   'project-prs': () =>
-    record('project-prs', { script: 'projects.json', gh: 'project-prs-gh.json' }, async (d) => {
+    record('project-prs', { script: 'project-prs.json', gh: 'project-prs-gh.json' }, async (d) => {
       await d.wait(400)
       await d.menu('toggle-terminal')
+      // A colleague's PR, opened here to review: it has no thread, so it goes in the Pull requests row.
+      await startWorkspace(d, 'Add a promo code to the cart summary')
+      await d.page.getByText('Added a ', { exact: false }).first().waitFor({ timeout: 40_000 })
+      await d.page.getByRole('button', { name: 'Review', exact: true }).first().waitFor({ timeout: 40_000 })
+      await d.click(d.page.getByRole('button', { name: 'Review', exact: true }).first())
+      await d.click(d.page.getByTestId('review-project').first())
+      await d.click(d.page.getByRole('button', { name: 'Trip checkout' }).last())
+      await d.page.getByTestId('review-memory').getByText('Trip checkout project').first().waitFor({ timeout: 10_000 })
+      // The project's own thread starts work with PRs of its own; those stay under the thread.
       await d.click(d.side('Trip checkout'))
-      await d.page.getByTestId('close-right').click()
+      await d.page.getByTestId('close-right').click().catch(() => {})
       await d.click(d.page.getByTestId('composer-input').first())
       await d.type('Add Apple Pay to checkout: a button in the web app, and an endpoint in the API for the payment intent.', 4)
       await d.page.keyboard.press('Enter')
-      // The row shows once the thread's workspaces have PRs; open the thread after that, so the row doesn't move under the click.
       const row = d.page.getByTestId('project-prs').first()
       await row.waitFor({ timeout: 40_000 })
-      await d.wait(1000)
       await d.click(d.side('Apple Pay at checkout'))
       await d.page.getByText('Want me to open the PRs?').first().waitFor({ timeout: 40_000 })
       await d.wait(1200)
       d.startGif()
-      await d.moveTo(row.getByText('Pull requests', { exact: true }))
+      await d.moveTo(row.getByText('Promo code in the cart').first())
       await d.wait(1600)
       await d.shot?.('1-pull-requests-row')
-      await d.click(row.getByText('Pull requests', { exact: true }))
+      await d.moveTo(d.side('Payment intent endpoint'))
       await d.wait(1400)
-      await d.shot?.('2-row-folded')
+      await d.shot?.('2-thread-prs')
       await d.click(row.getByText('Pull requests', { exact: true }))
       await d.wait(1200)
-      await d.click(row.getByText('Payment intent endpoint').first())
+      await d.shot?.('3-row-folded')
+      await d.click(row.getByText('Pull requests', { exact: true }))
+      await d.wait(1000)
+      await d.click(row.getByText('Promo code in the cart').first())
       await d.wait(2200)
-      await d.shot?.('3-opened')
+      await d.shot?.('4-opened')
     }),
 
   'resolve-threads': () =>

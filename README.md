@@ -61,8 +61,8 @@ Choo Choo is an open-source, community-driven option for people who want to keep
 </p>
 
 <p align="center">
-  <img src="docs/media/gifs/project-prs.gif" alt="A project's thread starts two workspaces, each with a PR. The project's Pull requests row lists both PRs by repo, above the thread that still shows them too. The row folds and unfolds, and clicking a PR in it opens that workspace." width="900"><br>
-  <sub>Every PR in a project in one list, whichever thread owns it.</sub>
+  <img src="docs/media/gifs/project-prs.gif" alt="A colleague's PR, Promo code in the cart, has been opened into the Trip checkout project to review, and the project's thread has started two workspaces with PRs of their own. The Pull requests row lists only the colleague's PR; the thread's two PRs stay under the thread. The row folds and unfolds, and clicking the PR opens its review." width="900"><br>
+  <sub>PRs you opened into a project to review get their own list; PRs a thread started stay under that thread.</sub>
 </p>
 
 <p align="center">

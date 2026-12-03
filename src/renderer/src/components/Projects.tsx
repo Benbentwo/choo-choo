@@ -91,11 +91,12 @@ function ProjectNode({ group, folded, onDragStart, onDragEnd }: { group: RepoGro
   const unread = chats.some((c) => c.unread)
   const router = orch ? routerChat(s.chats, orch.id) : undefined
   const active = !!orch && s.selectedWs === orch.id && (s.activeChat[orch.id] ?? router?.id) === router?.id
-  const tree = projectTree(group, s.repos, s.workspaces, s.chats, orch?.id, { keep: onScreen })
-  const count = tree.reduce((n, t) => n + t.repos.reduce((m, r) => m + r.workspaces.length, 0), 0)
+  const fullTree = projectTree(group, s.repos, s.workspaces, s.chats, orch?.id, { keep: onScreen })
+  const count = fullTree.reduce((n, t) => n + t.repos.reduce((m, r) => m + r.workspaces.length, 0), 0)
   // Folded projects show no rows, so they don't look PRs up.
-  const prs = useWorkPrs(folded(foldKey.project(group.id)) ? [] : treeWorkspaces(tree))
-  const prRepos = projectPrs(tree, (id) => !!prs[id])
+  const prs = useWorkPrs(folded(foldKey.project(group.id)) ? [] : treeWorkspaces(fullTree))
+  // Work opened from a PR counts before its lookup lands, so it doesn't flash under "No thread".
+  const { prs: prRepos, tree } = projectPrs(fullTree, (w) => !!prs[w.id] || !!w.prNumber)
   const isFolded = folded(foldKey.project(group.id))
   const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null)
   return (
@@ -214,7 +215,7 @@ function ProjectNode({ group, folded, onDragStart, onDragEnd }: { group: RepoGro
   )
 }
 
-/** A project's Pull requests list: every PR in its work, whichever thread owns it, by repo. Clicking folds it. */
+/** A project's Pull requests list: PRs in work no thread owns (to review), by repo. Clicking folds it. */
 function ProjectPrsNode({ group, repos, folded }: { group: RepoGroup; repos: { repo: Repo; workspaces: Workspace[] }[]; folded: (key: string) => boolean }) {
   const key = foldKey.projectPrs(group.id)
   const isFolded = folded(key)
@@ -228,7 +229,7 @@ function ProjectPrsNode({ group, repos, folded }: { group: RepoGroup; repos: { r
         className="group flex h-8 cursor-pointer items-center gap-1.5 rounded-md pr-2 pl-5 text-muted hover:bg-hover hover:text-fg"
         onClick={toggle}
         onKeyDown={(e) => e.key === 'Enter' && toggle()}
-        title="Every PR in this project, whichever thread owns it. Each also stays under its thread."
+        title="PRs in this project that no thread started, such as a colleague's PR opened here to review. PRs a thread started stay under that thread."
       >
         <span className="rounded p-0.5 text-faint">
           <IconDown width={11} height={11} className={isFolded ? '-rotate-90' : ''} />
