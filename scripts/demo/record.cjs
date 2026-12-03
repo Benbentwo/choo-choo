@@ -22,6 +22,8 @@ if (process.platform === 'darwin') {
 const W = 1280
 const H = 800
 
+const DEMO_NOW = Date.now()
+
 async function launch(world, script, video, ghData, update, whatsNew) {
   const env = {
     ...process.env,
@@ -31,6 +33,8 @@ async function launch(world, script, video, ghData, update, whatsNew) {
     PATH: `${__dirname}/bin:${process.env.PATH}`,
     CHOO_DEMO_SCRIPT: script ? join(__dirname, 'scripts', script) : '',
     CHOO_DEMO_GH: ghData ? join(__dirname, 'scripts', ghData) : '',
+    // One clock for the whole run: the stand-in gh dates its comments from it (bin/gh).
+    CHOO_DEMO_NOW: String(DEMO_NOW),
     // A made-up downloaded update and its release notes (src/main/updater.ts).
     CHOO_DEMO_UPDATE: update ? join(__dirname, 'scripts', update) : '',
     // Show this version's What's new highlights on launch, saving nothing (src/main/whatsNew.ts).
