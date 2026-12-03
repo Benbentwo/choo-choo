@@ -212,6 +212,8 @@ function ChatOutline({ entries, scroller, onPick }: { entries: OutlineEntry[]; s
     if (!a) return
     onPick()
     a.scrollIntoView({ block: 'start', behavior: 'smooth' })
+    // The list stays open while focus is inside it (for keyboard use); let it close once the pointer leaves.
+    if (nav.current?.contains(document.activeElement)) (document.activeElement as HTMLElement).blur()
   }
   return (
     <nav ref={nav} className="group absolute top-1/2 right-2 z-10 -translate-y-1/2" aria-label="Chat outline" data-testid="chat-outline">

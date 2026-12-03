@@ -25,7 +25,7 @@ Long chats (project threads especially) run to many screens of replies and tool 
 
 ## User experience
 
-- **Outline.** A slim rail on the chat's right edge, vertically centred, with a short tick for each message you sent. The tick for the message you're reading is longer and in the accent colour; at the bottom of the chat that's the latest one. Hovering the rail (or tabbing into it) opens a floating list to its left, headed "In this chat", naming each message by its first line (cut at 80 characters). Clicking a tick or a line scrolls that message to the top. The rail and list are capped at 60% of the window height.
+- **Outline.** A slim rail on the chat's right edge, vertically centred, with a short tick for each message you sent. The tick for the message you're reading is longer and in the accent colour; at the bottom of the chat that's the latest one. Hovering the rail (or tabbing into it) opens a floating list to its left, headed "In this chat", naming each message by its first line (cut at 80 characters). Clicking a tick or a line scrolls that message to the top, and the list closes once the pointer leaves. The rail and list are capped at 60% of the window height.
   - Button prompts show the button's name (Review code, Create PR…), and a message with only images shows "Image".
   - Messages the app sent on its own are left out: Choo Choo's automatic updates to an orchestrator, advisor messages, and the message that resumes a chat after a restart. They aren't chapters you wrote, and a busy orchestrator's updates used to bury your own messages.
   - Shown when the chat has two or more messages. It's narrow enough for any pane, including a split one, so it no longer needs a wide window.
