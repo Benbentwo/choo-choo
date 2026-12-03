@@ -163,10 +163,15 @@ Choo Choo is an open-source, community-driven option for people who want to keep
 - **Integrations.** Start a workspace from a Slack thread or Notion page link; agents read it with the Slack and Notion connectors you already use in Claude Code, so there's nothing to set up. Sign in to Notion here to search pages too. MCP servers, plugins and skills are managed in Settings.
 - **Appearance.** Themes, accents, fonts, size and density.
 - **Output style.** Pick how Claude writes in every chat: Claude Code's built-in styles, ones from your plugins, or your own prompt. A chat can still pick its own from its model menu.
+- **Suggested next prompts.** After a reply, the message box shows Claude Code's guess at what you'll ask next. Press Tab to use it.
 - **Searchable Settings.** Press ⌘F in Settings and type; Enter jumps to the setting and highlights it.
 
 <p align="center">
   <img src="docs/media/gifs/output-style.gif" alt="In Settings, Prompts, Output style is set to Custom and a short prompt is typed: lead with the result, then at most three bullets. In a chat's model menu, the Output style section shows Settings default (Custom) checked, with Default, Proactive, Concise, Explanatory, Learning and Custom to pick from." width="900">
+</p>
+
+<p align="center">
+  <img src="docs/media/gifs/prompt-suggestions.gif" alt="After a reply, the empty message box shows Add tests for the price breakdown in faint text with a Tab key hint. Pressing Tab fills the box and Enter sends it. When that reply finishes, the box suggests Commit this and open a PR." width="900">
 </p>
 
 <p align="center">

@@ -20,6 +20,7 @@ import { limitFromEvent, limitFromText, type ChatPause } from '@shared/continueW
 import type { InterruptReason } from '@shared/restart'
 import { killLeftovers, killTree, snapshotTree, type Proc } from './processTree'
 import { stoppedText } from '@shared/stop'
+import { SUGGESTION_WAIT_MS, cleanSuggestion, waitsForSuggestion } from '@shared/promptSuggestion'
 import { applyTaskEvent, budgetFor, chatSettings, goalCommand, goalFrom, permissionMode, questionReply, runningTasks } from './claudeOptions'
 
 type Emit = (chatId: string, payload: { item?: ChatItem; chat?: Chat; permission?: PermissionRequest; permissionDone?: string; tasks?: BackgroundTask[]; compacting?: number | null; draft?: string }) => void
@@ -40,6 +41,12 @@ interface Running {
   done: Promise<void>
   /** Ends the turn now, whatever the process is doing: the last step of a stop. */
   forceEnd: () => void
+  /**
+   * Set once the turn has ended and Claude Code is only working out a suggested next prompt. The chat
+   * reads as idle; a new message or Stop closes the process with `endLinger` instead of waiting.
+   */
+  lingering?: boolean
+  endLinger?: () => void
 }
 
 /**
@@ -254,12 +261,13 @@ function stringifyResult(content: unknown): string {
 }
 
 export function isRunning(chatId: string) {
-  return running.has(chatId)
+  const r = running.get(chatId)
+  return !!r && !r.lingering
 }
 
 /** How many chats have a turn running, for "Restart to update" to wait on. */
 export function runningCount() {
-  return running.size
+  return [...running.values()].filter((r) => !r.lingering).length
 }
 
 /** Set as the app quits, so the stopped turns say why and pick up on the next launch. */
@@ -296,6 +304,11 @@ export async function stop(chatId: string, opts: { force?: boolean; by?: string 
   reviewingPlans.get(chatId)?.abort()
   const r = running.get(chatId)
   if (!r) return
+  // The turn already ended; only its suggested next prompt was still coming.
+  if (r.lingering) {
+    r.endLinger?.()
+    return r.done
+  }
   if (r.stopping) {
     if (opts.force) await forceStop(r)
     return r.done
@@ -403,6 +416,12 @@ export async function send(
   extraOptions?: (sdk: Awaited<ReturnType<typeof loadSdk>>) => Record<string, unknown>,
   opts: { fromAdvisor?: boolean; afterRestart?: boolean } = {}
 ) {
+  // A finished turn still waiting on its suggested next prompt gives way to the new message.
+  const prev = running.get(chat.id)
+  if (prev?.lingering) {
+    prev.endLinger?.()
+    await prev.done
+  }
   if (running.has(chat.id)) throw new Error('Agent is already running in this chat')
   if (chat.remote)
     throw new Error(
@@ -434,6 +453,7 @@ export async function send(
   chat.advisorBlocker = false
   chat.interrupted = undefined
   chat.stopping = undefined
+  chat.suggestion = undefined
   stoppedChats.delete(chat.id)
   // A new turn ends a pause; if this one stops on the limit too, it counts as a retry.
   const prevPause = chat.paused
@@ -477,6 +497,7 @@ export async function send(
     emit(chat.id, { item })
   }
   let turnOk = false
+  let lingerTimer: ReturnType<typeof setTimeout> | undefined
 
   try {
     if (chat.model === 'codex') {
@@ -553,6 +574,7 @@ export async function send(
     }
     const session = chatSettings(chat, extras, style.style)
     const budget = budgetFor(chat, settings)
+    const suggest = settings.promptSuggestions !== false
     const tasks = new Map<string, BackgroundTask>()
     const mcpServers: Record<string, unknown> = { ...(extra.mcpServers as Record<string, unknown> | undefined) }
     if (store.get().settings.notionAgentTools) {
@@ -588,6 +610,8 @@ export async function send(
         // Claude Code advisor, fast mode and output style for this chat.
         ...(session.settings ? { settings: session.settings } : {}),
         ...(budget ? { maxBudgetUsd: budget } : {}),
+        // Claude Code's suggested next prompt, sent after each turn's result (shared/promptSuggestion.ts).
+        ...(suggest ? { promptSuggestions: true } : {}),
         // Spawned here rather than by the SDK so a stop that hangs can kill the process and what it started.
         spawnClaudeCodeProcess: (o: { command: string; args: string[]; cwd?: string; env: NodeJS.ProcessEnv; signal: AbortSignal }) => {
           // The same call the SDK makes itself: the Claude Code binary by absolute path (or node/bun for a
@@ -738,9 +762,20 @@ export async function send(
           }
           // The next queued message starts now; the rest still wait.
           r.queued = (queuedLeft > 0 ? r.queued.slice(-queuedLeft) : r.queued).slice(1)
-          // A message queued while this turn ran gets its own turn and result; keep the input open for it.
-          if (!(queuedLeft > 0)) endTurn()
           turnOk = msg.subtype === 'success' && !msg.is_error
+          // A message queued while this turn ran gets its own turn and result; keep the input open for it.
+          if (waitsForSuggestion({ enabled: suggest, resumed: !!resume, ok: turnOk, planMode: !!chat.planMode, stopping: false, queued: queuedLeft > 0 })) {
+            // Closing the input now would cancel the suggested next prompt that follows the result. The
+            // turn is over for everyone else: the chat reads as idle and a new message takes over.
+            r.lingering = true
+            r.push = () => false
+            r.endLinger = () => {
+              clearTimeout(lingerTimer)
+              endTurn()
+            }
+            lingerTimer = setTimeout(r.endLinger, SUGGESTION_WAIT_MS)
+            chat.status = 'idle'
+          } else if (!(queuedLeft > 0)) endTurn()
           // Claude Code only ends a turn under an active /goal once the goal is met or cleared.
           if (turnOk && chat.goal) chat.goal = undefined
           if (!turnOk) {
@@ -766,6 +801,22 @@ export async function send(
             const main = usage.find(([k]) => k.includes(chat.model)) ?? usage.sort((a, b) => (b[1].outputTokens ?? 0) - (a[1].outputTokens ?? 0))[0]
             if (main?.[1].contextWindow) chat.contextWindow = main[1].contextWindow
           }
+          if (r.lingering) {
+            chat.unread = true
+            store.save()
+            emit(chat.id, { chat })
+          }
+          break
+        }
+        case 'prompt_suggestion': {
+          const s = cleanSuggestion(msg.suggestion)
+          if (s && !msg.parent_tool_use_id) {
+            chat.suggestion = s
+            store.save()
+            emit(chat.id, { chat })
+          }
+          // Nothing else comes after it: let the process go.
+          if (r.lingering) r.endLinger?.()
           break
         }
       }
@@ -789,6 +840,7 @@ export async function send(
       })
     }
   } finally {
+    clearTimeout(lingerTimer)
     endTurn()
     const stopped = r.stopping
     if (stopped) chat.status = 'idle'
