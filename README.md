@@ -89,6 +89,11 @@ Choo Choo is an open-source, community-driven option for people who want to keep
 </p>
 
 <p align="center">
+  <img src="docs/media/gifs/chat-outline.gif" alt="A chat with five messages. Hovering the slim rail of ticks on the chat's right edge lists the messages by their first line; clicking the first one scrolls back to it, and clicking a tick jumps to another." width="900"><br>
+  <sub>Long chats get an outline: one tick per message you sent, on the chat's edge.</sub>
+</p>
+
+<p align="center">
   <img src="docs/media/gifs/check-in.gif" alt="Claude waits on a CI run. The line under the chat reads Waiting on run 48213 with a running timer. Check in adds a card explaining what it's waiting on and what comes next; typing How's it going? gets another quick answer while the run keeps going." width="900">
 </p>
 
@@ -136,7 +141,7 @@ Choo Choo is an open-source, community-driven option for people who want to keep
 </p>
 
 <p align="center">
-  <img src="docs/media/gifs/prs-page.gif" alt="The PRs page lists PRs waiting on your review and your own, grouped by repo, with To review, Mine and All filters." width="900">
+  <img src="docs/media/gifs/prs-page.gif" alt="The PRs page lists PRs waiting on your review and your own, grouped by repo, with To review, Mine and All filters. A repo folds away, Author and Review dropdowns narrow the list, and Sort puts the largest changes first." width="900">
 </p>
 
 <p align="center">
