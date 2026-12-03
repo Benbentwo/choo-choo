@@ -26,12 +26,12 @@ export interface WhatsNewEntry {
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
     version: '0.4.1',
-    id: 'update-channel',
-    title: 'Pick your update channel',
-    body: 'Settings › Updates now has a Beta channel with a signed build of every merged change, and can download updates in the background while you pick when to restart.',
+    id: 'auto-download',
+    title: 'Updates on your schedule',
+    body: 'Choose in Settings › Updates whether new versions download in the background. A downloaded update’s card can be dismissed; the Update button next to the version restarts into it when you’re ready.',
     // Placeholder until a real recording replaces it (see docs/prd/whats-new.md, "Recording a GIF").
-    gif: 'placeholder-update-channel.gif',
-    target: 'update-channel',
+    gif: 'placeholder-auto-download.gif',
+    target: 'auto-download',
     action: { kind: 'settings', tab: 'updates' }
   }
 ]

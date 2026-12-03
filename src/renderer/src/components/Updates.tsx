@@ -104,6 +104,7 @@ export function UpdatesSettings({ settings, save }: { settings: Settings; save: 
         <input
           type="checkbox"
           aria-label="Auto-download new updates"
+          data-tour="auto-download"
           checked={settings.autoDownloadUpdates}
           onChange={(e) => save({ autoDownloadUpdates: e.target.checked })}
         />
@@ -120,7 +121,6 @@ export function UpdatesSettings({ settings, save }: { settings: Settings; save: 
       >
         <select
           aria-label="Update channel"
-          data-tour="update-channel"
           className="rounded-md border border-line bg-bg px-2 py-1 outline-none"
           value={settings.updateChannel}
           onChange={(e) => save({ updateChannel: e.target.value as Settings['updateChannel'] })}

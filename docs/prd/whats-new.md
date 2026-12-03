@@ -103,7 +103,7 @@ The README GIF tooling ([demo-gifs.md](../demo-gifs.md)) records scripted scenes
 
 On by default (`showWhatsNew`). Existing installs have a `state.json` without `lastSeenVersion`, so the first update with this feature shows its highlights; installs after that remember from then on.
 
-The first entry, `update-channel` for 0.4.1, uses a placeholder GIF (`placeholder-update-channel.gif`) until someone records the real one.
+The first entry, `auto-download` for 0.4.1, uses a placeholder GIF (`placeholder-auto-download.gif`) until someone records the real one.
 
 ## Open questions
 
