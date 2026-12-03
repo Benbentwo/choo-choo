@@ -64,9 +64,9 @@ Settings > Updates has an **Update channel** menu (Stable or Beta, Stable by def
 3. Unsigned builds offer `brew upgrade --cask choo-choo` (then relaunch) when Homebrew installed the app, otherwise the release page.
 4. The Claude Code version comes from the SDK's `claudeCodeVersion` (bundled) or `claude --version` (installed), compared with `@anthropic-ai/claude-code` on npm.
 5. An installed `claude` updates with `claude update`. A bundled one that's behind offers switching to the installed `claude` when one exists.
-6. On Beta, the app checks the newest of the recent releases, prereleases included, and the updater may download prereleases. On Stable, only the release marked Latest.
+6. On Beta, the app checks the newest of the recent releases, prereleases included, skipping any that lack this platform's update file (`latest-mac.yml`, `latest.yml`, `latest-linux.yml`), and the updater may download prereleases. On Stable, only the release marked Latest. The updater downloads from exactly the release the check found, not whichever tag GitHub's feed lists first.
 7. Never downgrade. Switching from Beta to Stable keeps the beta build until a stable release is newer than it.
-8. Every merge to main that changes more than docs publishes a signed, notarized prerelease `v<next>-beta.<run>`, where `<next>` is Release Drafter's next version. It's a draft until all files are uploaded. Only the 10 newest betas are kept.
+8. Every merge to main that changes more than docs publishes a signed, notarized prerelease `v<next>-beta.<run>`, where `<next>` is Release Drafter's next version. It's a draft until all files are uploaded, and it isn't published unless the Mac, Windows and Linux update files are all there. `<next>` comes from Release Drafter's stable draft only, never a leftover beta draft. Only the 10 newest betas are kept, and beta drafts left by cancelled runs are removed.
 9. Prereleases never go to Homebrew and never trigger the Release workflow. There's no beta cask: Homebrew users install the stable cask and switch to Beta in Settings, since signed builds update themselves.
 10. Each stable release points `Casks/choo-choo.rb` in `Benbentwo/homebrew-tap` at its dmgs (the Homebrew cask workflow, called by Release and runnable by hand). Signed releases get `auto_updates true`.
 11. What's new lists every non-draft release after the running version up to the update, newest first; Stable shows only stable releases. On Beta, a stable release in the range stands in for the betas older than it. Each change appears once, under the newest release that lists it.
@@ -74,6 +74,7 @@ Settings > Updates has an **Update channel** menu (Stable or Beta, Stable by def
 13. Quitting while turns run marks those chats as interrupted (with the reason: update or quit) before stopping them. A chat still saved as running at launch, with no mark, was cut off by a crash or a killed process.
 14. On launch, each interrupted chat whose workspace still exists, isn't archived and isn't continuing elsewhere (phone, cloud, Claude desktop) gets the resume message as a new turn in its own session (`resume` with its session id; Codex chats resume their thread). Out of usage, it joins the top of Up next instead. With the setting off, it gets a note.
 15. Beta release notes list every PR merged since the previous beta, since a newer merge cancels a beta build in progress and docs-only merges don't build. Path labels (`docs`, `ci`, `dependencies`, `tests`) only go on PRs that change nothing else, so a feature that touches a workflow or `package.json` stays out of the Maintenance section of the stable notes.
+16. A failed in-app download shows one short line (for example "The release is missing latest-mac.yml") and offers the release page; it never claims the build is unsigned.
 
 ## Design
 
@@ -86,7 +87,7 @@ Settings > Updates has an **Update channel** menu (Stable or Beta, Stable by def
 - [`src/shared/restart.ts`](../../src/shared/restart.ts): `Chat.interrupted`, the resume message, which chats to resume, and the card's wording. Why resume the session rather than keep the process alive: [decision 0021](../decisions/0021-restart-waits-then-resumes.md).
 - `src/main/updater.ts` takes a `busy` count from `agent.runningCount()`; `installAppUpdate({ now })` and `cancelRestart()` drive the wait. `agent.markInterrupted()` runs in `before-quit`; `resumeInterrupted()` in `src/main/index.ts` runs 3 seconds after launch. `store.load()` marks chats still saved as running.
 - `AppUpdateStatus.running` and `restartWhenIdle` carry the wait to the UI.
-- [`.github/workflows/beta.yml`](../../.github/workflows/beta.yml): runs after Release Drafter on each push to main, creates a draft prerelease, builds with `-c.publish.releaseType=prerelease` (electron-builder writes `beta-mac.yml`), checks signing, publishes, prunes old betas. Manual runs are dry runs by default. Why prereleases and not drafts: [decision 0015](../decisions/0015-beta-channel-uses-prereleases.md).
+- [`.github/workflows/beta.yml`](../../.github/workflows/beta.yml): runs after Release Drafter on each push to main, creates a draft prerelease, builds with `--publish never` and uploads the dmg, zips, blockmaps and `latest-mac.yml` with `gh` under hyphenated names (GitHub would turn the space in `Choo Choo-…zip` into a dot, and the yml names `Choo-Choo-…zip`) (electron-builder's own publishing once made a second, published release under the same tag with half the files), checks signing, publishes once every update file, and every file those list, is there, prunes old betas and stray beta drafts. Manual runs are dry runs by default. Why prereleases and not drafts: [decision 0015](../decisions/0015-beta-channel-uses-prereleases.md).
 - Dependabot opens a PR for each new Agent SDK; merging it and releasing ships the newer bundled Claude Code.
 
 ## Compliance, privacy and security
@@ -98,7 +99,7 @@ Settings > Updates has an **Update channel** menu (Stable or Beta, Stable by def
 
 ## Testing
 
-`test/updates.test.ts` covers version parsing and comparison, including numeric beta ordering (`beta.10` after `beta.9`). `test/release-notes.test.ts` covers cleaning release bodies (stable and both beta formats) and picking releases per channel. `test/restart.test.ts` covers which chats resume. Install paths need a packaged build to try by hand.
+`test/updates.test.ts` covers version parsing and comparison, including numeric beta ordering (`beta.10` after `beta.9`), and shortening updater errors. `test/release-notes.test.ts` covers cleaning release bodies (stable and both beta formats) and picking releases per channel. `test/restart.test.ts` covers which chats resume. Install paths need a packaged build to try by hand.
 
 The screenshots come from the real app with the demo stand-ins (`node scripts/demo/record.cjs app-updates resume-after-restart` with `CHOO_DEMO_SHOTS`): `CHOO_DEMO_UPDATE` gives a source build a made-up downloaded update and release list, and the resume scene really quits the app mid-turn and opens it again.
 

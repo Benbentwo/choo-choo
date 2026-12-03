@@ -65,8 +65,10 @@ jobs:
         if: steps.gate.outputs.build == 'true'
         run: |
           # Next stable version: Release Drafter's draft, else one patch past the latest release, else package.json.
-          next=$(gh api "repos/$GITHUB_REPOSITORY/releases" --jq '[.[] | select(.draft)][0].tag_name // ""')
+          # Only Release Drafter's stable draft counts. A beta draft left by a cancelled run gave 0.4.1-beta.94-beta.95.
+          next=$(gh api "repos/$GITHUB_REPOSITORY/releases" --jq '[.[] | select(.draft and (.prerelease | not))][0].tag_name // ""')
           next=${next#v}
+          next=${next%%-*}
           if [ -z "$next" ]; then
             stable=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name 2>/dev/null || true)
             stable=${stable#v}
@@ -126,11 +128,28 @@ jobs:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           VERSION: ${{ steps.ver.outputs.version }}
         run: |
-          publish=always
-          [ "$DRY_RUN" = "true" ] && publish=never
           npx electron-vite build
-          # Uploads the dmg, zip and beta-mac.yml (read by the updater) into the draft prerelease.
-          npx electron-builder --mac --publish "$publish" -c.extraMetadata.version="$VERSION" -c.publish.releaseType=prerelease
+          # Build only. electron-builder's own publishing made a second, published release under the same tag
+          # (v0.4.1-beta.94 went out with one dmg and no latest-mac.yml), so the files go up with gh below.
+          npx electron-builder --mac --publish never -c.extraMetadata.version="$VERSION"
+          ls dist
+      - name: Upload to the prerelease
+        if: steps.gate.outputs.build == 'true' && env.DRY_RUN != 'true'
+        env:
+          TAG: ${{ steps.ver.outputs.tag }}
+        run: |
+          # latest-mac.yml is what the updater reads; it lists the zips.
+          test -f dist/latest-mac.yml || { echo "::error::No latest-mac.yml was built."; exit 1; }
+          # GitHub turns spaces in asset names into dots ("Choo.Choo-…zip"), but latest-mac.yml names the zips
+          # "Choo-Choo-…zip" (v0.4.1-beta.97 404'd on that). Upload under hyphenated names, which also gives
+          # the blockmap the name the updater asks for (the zip's URL + .blockmap).
+          mkdir -p upload
+          for f in dist/*.dmg dist/*.zip dist/*.blockmap dist/latest-mac.yml; do cp "$f" "upload/$(basename "$f" | tr ' ' '-')"; done
+          # Every file the updater will ask for must be there.
+          for u in $(grep -E '^ *(- )?url: ' upload/latest-mac.yml | sed -E 's/.*url: *//'); do
+            test -f "upload/$u" || { echo "::error::latest-mac.yml names $u, which wasn't built."; ls upload; exit 1; }
+          done
+          gh release upload "$TAG" upload/* --clobber
       - name: Check signing and notarization
         if: steps.gate.outputs.build == 'true'
         run: |
@@ -147,8 +166,9 @@ jobs:
         env:
           TAG: ${{ steps.ver.outputs.tag }}
         run: |
-          draft=$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null || echo false)
-          if [ "$draft" = "true" ]; then gh release delete "$TAG" --yes; fi
+          # Every draft under this tag. Only the publish job publishes, so anything still a draft is unfinished.
+          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq ".[] | select(.draft and .tag_name == \"$TAG\") | .id" \
+            | while read -r id; do gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/$id"; done
       - uses: actions/upload-artifact@v4
         if: steps.gate.outputs.build == 'true' && env.DRY_RUN == 'true'
         with:
@@ -256,16 +276,31 @@ jobs:
     steps:
       - name: Publish the prerelease
         if: needs.linux.result == 'success' && needs.windows.result == 'success'
-        run: gh release edit "$TAG" --draft=false --prerelease --latest=false
-      - name: Remove the draft if the Linux or Windows build failed or was cancelled
-        if: needs.linux.result != 'success' || needs.windows.result != 'success'
         run: |
-          draft=$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null || echo false)
-          if [ "$draft" = "true" ]; then gh release delete "$TAG" --yes; fi
+          # The updater reads these; never publish a beta that would send people to a 404.
+          assets=$(gh release view "$TAG" --json assets --jq '.assets[].name')
+          for f in latest-mac.yml latest-linux.yml latest.yml; do
+            grep -qx "$f" <<< "$assets" || { echo "::error::$TAG is missing $f."; exit 1; }
+          done
+          # And every file those list, under the exact name the updater asks for.
+          for f in latest-mac.yml latest-linux.yml latest.yml; do
+            gh release download "$TAG" -p "$f" -O - | grep -E '^ *(- )?(url|path): ' | sed -E 's/.*(url|path): *//' | sort -u \
+              | while read -r u; do grep -qxF "$u" <<< "$assets" || { echo "::error::$f names $u, which $TAG doesn't have."; exit 1; }; done
+          done
+          gh release edit "$TAG" --draft=false --prerelease --latest=false
+      - name: Remove the draft if the Linux or Windows build failed or was cancelled
+        if: failure() || needs.linux.result != 'success' || needs.windows.result != 'success'
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq ".[] | select(.draft and .tag_name == \"$TAG\") | .id" \
+            | while read -r id; do gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/$id"; done
           exit 1
       - name: Keep only the newest betas
         if: needs.linux.result == 'success' && needs.windows.result == 'success'
         run: |
+          # Beta drafts left behind by runs that were cancelled before they could clean up.
+          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+            --jq ".[] | select(.draft and .prerelease and (.tag_name | contains(\"-beta.\")) and .tag_name != \"$TAG\") | .id" \
+            | while read -r id; do echo "Removing draft $id"; gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/$id"; done
           # Published prereleases whose tag has -beta., newest first; delete all but KEEP_BETAS, tags too.
           gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
             --jq '.[] | select(.prerelease and (.draft | not) and (.tag_name | test("-beta\\."))) | [.created_at, .tag_name] | @tsv' \

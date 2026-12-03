@@ -39,6 +39,8 @@ function appLine(a: UpdateStatus['app']): string {
     case 'up-to-date':
       return `Up to date · ${ago(a.checkedAt)}`
     case 'available':
+      // An error here means downloading in place failed, not that the build is unsigned.
+      if (a.method === 'download' && a.error) return `${a.latest} is available. It couldn’t download in the app, so Download opens the release page.`
       return `${a.latest} is available${a.method === 'download' ? '. This build isn’t signed, so it can’t update itself.' : ''}`
     case 'downloading':
       return `Downloading ${a.latest}…`
