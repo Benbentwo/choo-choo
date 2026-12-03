@@ -4,7 +4,7 @@
 |---|---|
 | Status | Shipped (PR #79), on by default since 2026-11-20 ([0023](../decisions/0023-projects-on-by-default.md)). Automations are their own feature: [automations.md](automations.md) |
 | Requested by | Ben, 2026-11-10 |
-| Last updated | 2026-11-21 (forwarded messages carry the person's own words; memory saves can't overwrite another thread's) |
+| Last updated | 2026-12-02 (Pull requests row at the top of each project) |
 
 ## Problem
 
@@ -32,6 +32,7 @@ Projects are on by default. Settings › Projects › Project threads turns them
 ![Orchestrator chat](../media/projects/orchestrator-chat.png)
 
 - **Sidebar:** a Projects section above the repos. Each project folds. Under it, every thread, newest first (`# Signup flow rework`; clicking one opens it, with a dot while it runs or has unread replies). Under each thread, the repos it has work in, and under each repo that thread's workspaces: `#418 Verify endpoint` once a PR exists, else the workspace's name with a "no PR" tag. Work no thread owns (started before threads, or its thread was deleted) comes last under *No thread*. Workspaces that belong to a project leave the plain repo list below. A thread with no open work still shows, with no fold arrow, so it can be opened from the sidebar (Ben, 2026-11-13), until it is resolved (below).
+- **Pull requests** (Ben, 2026-12-02: "Make PRs attached to a project a first class citizen. have a pull requests thread"): the first row under a project, above its threads, is *Pull requests* with a count. It lists every piece of the project's work that has a PR (open, merged or closed, until archived), whichever thread owns it or none, by repo, newest first, using the same rows as under a thread. It is a second view, not a move: each PR still sits under the thread that owns it. Work under resolved threads is left out, as in the rest of the tree. The row shows once at least one PR has loaded, and it and each repo in it fold.
 - **Reordering projects** (Ben, 2026-11-16): drag a project row up or down the Projects section; a line shows where it will land. The order is saved and kept after a restart. The same drag dropped on Up next still queues the project.
 
 ![Dragging projects into a new order](../media/gifs/reorder-projects.gif)

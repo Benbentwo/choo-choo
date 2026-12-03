@@ -4,10 +4,10 @@ import { PanelEdge } from './PanelEdge'
 import { PaneClose } from './PaneToggle'
 import { prMenuItems } from '../prState'
 import { keyLabel, mod } from '../keys'
-import type { Chat, PrInfo, RepoGroup, Workspace } from '@shared/types'
-import { foldKey, parseAutoUpdate, projectArchived, projectThreads, projectTree, resolvedThreads, routerChat, stripRouted, threadKey, type ThreadNode } from '@shared/projects'
+import type { Chat, PrInfo, Repo, RepoGroup, Workspace } from '@shared/types'
+import { foldKey, parseAutoUpdate, projectArchived, projectPrs, projectThreads, projectTree, resolvedThreads, routerChat, stripRouted, threadKey, treeWorkspaces, type ThreadNode } from '@shared/projects'
 import { useStore, setProjectWorkSort, openGroupOrchestrator, editGroup, setRepoCollapsed, newChatTab, archiveWorkspace, restoreWorkspace, resolveThread, renameThread, regenerateThreadName, savePanelWidth, showView, viewFor, ago, reportError } from '../store'
-import { IconArchive, IconBranch, IconCheck, IconCollapse, IconDown, IconExpand, IconPlus, IconSearch, IconSort, IconX } from '../icons'
+import { IconArchive, IconBranch, IconCheck, IconCollapse, IconDown, IconExpand, IconPlus, IconPR, IconSearch, IconSort, IconX } from '../icons'
 import { Menu, type MenuItem } from './Menu'
 import { ProjectIcon } from './ProjectIcon'
 import { moveId, sortProjectWork, type ProjectWorkSort } from '@shared/sidebarOrder'
@@ -93,6 +93,8 @@ function ProjectNode({ group, folded, onDragStart, onDragEnd }: { group: RepoGro
   const active = !!orch && s.selectedWs === orch.id && (s.activeChat[orch.id] ?? router?.id) === router?.id
   const tree = projectTree(group, s.repos, s.workspaces, s.chats, orch?.id, { keep: onScreen })
   const count = tree.reduce((n, t) => n + t.repos.reduce((m, r) => m + r.workspaces.length, 0), 0)
+  const prs = useWorkPrs(treeWorkspaces(tree))
+  const prRepos = projectPrs(tree, (id) => !!prs[id])
   const isFolded = folded(foldKey.project(group.id))
   const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null)
   return (
@@ -153,6 +155,7 @@ function ProjectNode({ group, folded, onDragStart, onDragEnd }: { group: RepoGro
       </div>
       {!isFolded && (
         <div>
+          {prRepos.length > 0 && <ProjectPrsNode group={group} repos={prRepos} folded={folded} />}
           {tree.map((node) => (
             <ThreadNodeView key={threadKey(node)} group={group} node={node} orchId={orch?.id} folded={folded} />
           ))}
@@ -206,6 +209,38 @@ function ProjectNode({ group, folded, onDragStart, onDragEnd }: { group: RepoGro
             ))}
         </div>
       )}
+    </div>
+  )
+}
+
+/** A project's Pull requests list: every PR in its work, whichever thread owns it, by repo. Clicking folds it. */
+function ProjectPrsNode({ group, repos, folded }: { group: RepoGroup; repos: { repo: Repo; workspaces: Workspace[] }[]; folded: (key: string) => boolean }) {
+  const key = foldKey.projectPrs(group.id)
+  const isFolded = folded(key)
+  const count = repos.reduce((n, r) => n + r.workspaces.length, 0)
+  const toggle = () => setRepoCollapsed(key, !isFolded)
+  return (
+    <div data-testid="project-prs">
+      <div
+        role="button"
+        tabIndex={0}
+        className="group flex h-8 cursor-pointer items-center gap-1.5 rounded-md pr-2 pl-5 text-muted hover:bg-hover hover:text-fg"
+        onClick={toggle}
+        onKeyDown={(e) => e.key === 'Enter' && toggle()}
+        title="Every PR in this project, whichever thread owns it. Each also stays under its thread."
+      >
+        <span className="rounded p-0.5 text-faint">
+          <IconDown width={11} height={11} className={isFolded ? '-rotate-90' : ''} />
+        </span>
+        <IconPR width={12} height={12} className="w-3 shrink-0 text-faint" />
+        <span className="flex-1 truncate">Pull requests</span>
+        <span className="text-[11px] text-faint">{count}</span>
+      </div>
+      {!isFolded &&
+        repos.map(({ repo, workspaces }) => {
+          const k = foldKey.projectPrsRepo(group.id, repo.id)
+          return <ProjectRepoWork key={repo.id} name={repo.name} workspaces={workspaces} folded={folded(k)} onFold={(f) => setRepoCollapsed(k, f)} />
+        })}
     </div>
   )
 }

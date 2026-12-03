@@ -201,6 +201,24 @@ export function projectTree(group: RepoGroup, repos: Repo[], workspaces: Workspa
 /** Fold-key id for a thread node; `none` for work no thread owns. */
 export const threadKey = (n: ThreadNode) => n.thread?.id ?? 'none'
 
+/** Every workspace shown in a project's tree, across its threads and the work no thread owns. */
+export const treeWorkspaces = (tree: ThreadNode[]): Workspace[] => tree.flatMap((n) => n.repos.flatMap((r) => r.workspaces))
+
+/**
+ * A project's Pull requests list: the work in its tree that has a PR, by repo in the tree's repo
+ * order. Rows also stay under the thread that owns them; this is a second view, not a move.
+ */
+export function projectPrs(tree: ThreadNode[], hasPr: (wsId: string) => boolean): { repo: Repo; workspaces: Workspace[] }[] {
+  const byId = new Map<string, { repo: Repo; workspaces: Workspace[] }>()
+  for (const { repo, workspaces } of tree.flatMap((n) => n.repos)) {
+    const withPr = workspaces.filter((w) => hasPr(w.id))
+    if (!withPr.length) continue
+    const cur = byId.get(repo.id)
+    byId.set(repo.id, { repo, workspaces: [...(cur?.workspaces ?? []), ...withPr] })
+  }
+  return [...byId.values()].map((r) => ({ ...r, workspaces: r.workspaces.sort((a, b) => b.createdAt - a.createdAt) }))
+}
+
 /** Keys in Settings.sidebarCollapsed for folding the Projects section, the Repos list, a project, a thread in it, or a repo in a thread. */
 export const foldKey = {
   section: 'section:projects',
@@ -208,7 +226,10 @@ export const foldKey = {
   repos: 'section:repos',
   project: (groupId: string) => `project:${groupId}`,
   projectThread: (groupId: string, threadId: string) => `project:${groupId}:thread:${threadId}`,
-  projectRepo: (groupId: string, threadId: string, repoId: string) => `project:${groupId}:thread:${threadId}:${repoId}`
+  projectRepo: (groupId: string, threadId: string, repoId: string) => `project:${groupId}:thread:${threadId}:${repoId}`,
+  /** A project's Pull requests list, and a repo in it. */
+  projectPrs: (groupId: string) => `project:${groupId}:prs`,
+  projectPrsRepo: (groupId: string, repoId: string) => `project:${groupId}:prs:${repoId}`
 }
 
 /** Colors a project icon can take. `accent` follows the theme. */
