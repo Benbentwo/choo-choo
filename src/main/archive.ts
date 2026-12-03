@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, rmSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { ChatItem, Workspace, WorkspacePreview } from '@shared/types'
+import type { ChatActivity } from '@shared/homeRecent'
 import * as store from './store'
 import * as git from './git'
 import * as gh from './github'
@@ -147,6 +148,26 @@ export function activity(): Record<string, number> {
     const list = store.chatItems(c.id)
     const ts = list.length ? list[list.length - 1].ts : c.createdAt
     out[c.workspaceId] = Math.max(out[c.workspaceId] ?? 0, ts)
+  }
+  return out
+}
+
+/** Each chat's newest message, for Home's "Pick up where you left off": when, its start, and who wrote it. */
+export function chatActivity(): Record<string, ChatActivity> {
+  const out: Record<string, ChatActivity> = {}
+  for (const c of store.get().chats) {
+    const list = store.chatItems(c.id)
+    if (!list.length) continue
+    let text: ChatItem | null = null
+    for (let i = list.length - 1; i >= 0; i--) {
+      const it = list[i]
+      if ((it.kind === 'assistant' || (it.kind === 'user' && !it.fromAdvisor)) && it.text.trim()) {
+        text = it
+        break
+      }
+    }
+    const snippet = text && (text.kind === 'assistant' || text.kind === 'user') ? plain(text.text).slice(0, 200) : ''
+    out[c.id] = { ts: list[list.length - 1].ts, snippet, from: text?.kind === 'user' ? 'you' : 'claude' }
   }
   return out
 }

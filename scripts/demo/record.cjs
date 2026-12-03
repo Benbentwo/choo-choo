@@ -977,6 +977,46 @@ const scenes = {
       await d.shot?.('4-opened')
     }),
 
+  // Home's "Pick up where you left off": the threads and workspaces you were in most recently, with
+  // their last message and PR. Then the opt-in Slack and Notion row, and Start workspace from a mention.
+  'home-recent': () =>
+    record('home-recent', { script: 'home-recent.json', gh: 'home-recent-gh.json' }, async (d) => {
+      const home = async () => {
+        await d.click(d.side('Home'))
+        await d.wait(900)
+      }
+      await d.wait(400)
+      await d.menu('toggle-terminal')
+      await d.click(d.side('Trip checkout'))
+      await d.page.getByTestId('close-right').click()
+      await d.click(d.page.getByTestId('composer-input').first())
+      await d.type('Add Apple Pay to checkout: a button in the web app, and an endpoint in the API for the payment intent.', 4)
+      await d.page.keyboard.press('Enter')
+      await d.page.getByText('Want me to open the PRs?').first().waitFor({ timeout: 40_000 })
+      await startWorkspace(d, 'Add a dark mode toggle to the header')
+      await d.page.getByText('Added a ', { exact: false }).first().waitFor({ timeout: 40_000 })
+      await startWorkspace(d, 'Fix the flaky orders test')
+      await d.wait(1500)
+      await home()
+      d.startGif()
+      await d.page.getByTestId('recent-row').nth(2).waitFor({ timeout: 10_000 })
+      await d.wait(2500)
+      await d.shot?.('1-pick-up')
+      await d.moveTo(d.page.getByTestId('recent-row').nth(1), 500)
+      await d.wait(900)
+      await d.click(d.page.getByText('Also show Slack and Notion mentions…'))
+      await d.page.getByTestId('mention-row').first().waitFor({ timeout: 20_000 })
+      await d.wait(1500)
+      await d.shot?.('2-mentions')
+      await d.click(d.page.getByTestId('mention-row').first().getByRole('button', { name: 'Start workspace' }))
+      await d.wait(1800)
+      await d.shot?.('3-start-from-mention')
+      await d.click(d.page.getByTestId('new-workspace-input').first())
+      await d.type('Find why it fails on CI and fix it', 26)
+      await d.wait(900)
+      await d.shot?.('4-composer')
+    }),
+
   'resolve-threads': () =>
     record('resolve-threads', { script: 'projects.json' }, async (d) => {
       const archiveRow = (title) => d.side(title).locator('xpath=ancestor::div[@role="button"][1]').locator('button[title="Archive workspace"]')

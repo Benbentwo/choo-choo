@@ -51,6 +51,7 @@ import * as reflection from './reflect'
 import { isReflectTarget, type ReflectProposal } from '@shared/reflect'
 import { onModelPicked } from '@shared/modelSwitch'
 import * as archive from './archive'
+import * as mentions from './mentions'
 import * as remote from './remote'
 import * as desktop from './desktop'
 import * as checkIn from './checkIn'
@@ -1302,6 +1303,14 @@ function registerIpc() {
   })
   h('ws:preview', (id: string) => archive.preview(findWs(id)))
   h('ws:activity', () => archive.activity())
+  h('home:chatActivity', () => archive.chatActivity())
+  h('home:mentions', (force?: boolean) => {
+    const settings = store.get().settings
+    if (!settings.homeMentions) return { items: [], sources: [], at: Date.now() }
+    const env: Record<string, string> = { ...agentShellEnv() }
+    if (settings.anthropicApiKey.trim()) env.ANTHROPIC_API_KEY = settings.anthropicApiKey.trim()
+    return mentions.mentions(env, !!force)
+  })
   h('ws:grep', (id: string, q: string) => git.grep(findWs(id).path, q))
   h('archive:cleanup', () => archive.cleanupArchives())
   h('ws:rename', (id: string, title: string) => {
