@@ -60,6 +60,8 @@ describe('parseMentions', () => {
           { source: 'notion', title: 'Launch v2 onboarding', url: 'https://www.notion.so/acme/Launch-v2-123', where: 'Roadmap', at: '2026-12-02T10:00:00Z' },
           { source: 'slack', title: 'Can you review the checkout PR?', url: 'https://example.slack.com/archives/C1/p123', who: 'maya-chen', at: '2026-12-03T09:00:00Z' },
           { source: 'slack', title: 'Wrong host', url: 'https://evil.example.com/slack' },
+          { source: 'slack', title: 'Lookalike host', url: 'https://evilslack.com/archives/C1/p1' },
+          { source: 'notion', title: 'Lookalike notion', url: 'https://notnotion.so/page' },
           { source: 'notion', title: 'Not https', url: 'http://notion.so/x' },
           { source: 'jira', title: 'Other', url: 'https://x.atlassian.net/1' },
           { source: 'slack', title: '', url: 'https://example.slack.com/archives/C1/p1' },

@@ -124,8 +124,10 @@ export function parseMentions(json: unknown, now = Date.now()): { items: Mention
     } catch {
       continue
     }
-    if (source === 'slack' && !host.endsWith('slack.com')) continue
-    if (source === 'notion' && !(host.endsWith('notion.so') || host.endsWith('notion.site'))) continue
+    // The domain itself or a subdomain of it: evilslack.com is not slack.com.
+    const on = (...domains: string[]) => domains.some((d) => host === d || host.endsWith(`.${d}`))
+    if (source === 'slack' && !on('slack.com')) continue
+    if (source === 'notion' && !on('notion.so', 'notion.site')) continue
     const at = typeof r.at === 'string' ? Date.parse(r.at) : typeof r.at === 'number' ? r.at : NaN
     items.push({
       source,
