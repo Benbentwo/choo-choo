@@ -658,7 +658,7 @@ const scenes = {
 
   // The PRs page: PRs waiting on your review and your own, grouped by repo, with filters.
   'prs-page': () =>
-    record('prs-page', { gh: 'prs.json' }, async (d) => {
+    record('prs-page', { gh: 'prs.json', opts: { fps: 7 } }, async (d) => {
       await d.wait(600)
       await d.click(d.side('PRs'))
       await d.wait(1800)
@@ -703,7 +703,15 @@ const scenes = {
       await d.page.keyboard.press('Escape')
       await d.wait(500)
       await d.click(d.page.getByRole('button', { name: 'Reset' }))
-      await d.wait(2000)
+      await d.wait(1600)
+      // Sort, remembered on this computer: the biggest changes first, repos following their first PR.
+      await d.click(d.page.getByRole('button', { name: /^Sort:/ }))
+      await d.wait(800)
+      await d.shot?.('prs-sort-menu')
+      await d.click(d.page.locator('.fixed.z-50').getByRole('button', { name: 'Largest change' }))
+      await d.moveTo(d.page.getByText('Offline trail maps'))
+      await d.wait(1800)
+      await d.shot?.('prs-sorted')
     }),
 
   // GitHub links in a reply turn into short pills with a state dot; hovering one shows a small card.

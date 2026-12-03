@@ -131,7 +131,7 @@ Choo Choo is an open-source, community-driven option for people who want to keep
 </p>
 
 <p align="center">
-  <img src="docs/media/gifs/prs-page.gif" alt="The PRs page lists PRs waiting on your review and your own, grouped by repo, with To review, Mine and All filters." width="900">
+  <img src="docs/media/gifs/prs-page.gif" alt="The PRs page lists PRs waiting on your review and your own, grouped by repo, with To review, Mine and All filters. A repo folds away, Author and Review dropdowns narrow the list, and Sort puts the largest changes first." width="900">
 </p>
 
 <p align="center">
