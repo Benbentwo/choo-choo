@@ -7,7 +7,7 @@ import { normalizeReviewSettings } from '@shared/reviewUpdates'
 import { usePrDiffTarget, usePrReview, sendToAgent, useWorkspaceMode } from '../prReview'
 import { IconBot, IconGithub, IconX } from '../icons'
 import { SEVERITY_STYLE } from './RightTabs'
-import { DraftEditor, DraftText } from './DraftComment'
+import { CommentBody, DraftEditor, DraftText } from './DraftComment'
 
 const EVENTS: { id: ReviewEvent; label: string; theirsOnly?: boolean }[] = [
   { id: 'COMMENT', label: 'Comment' },
@@ -133,7 +133,7 @@ export function ReviewDrafts({ ws }: { ws: Workspace }) {
           ) : (
             // An AI draft shows its gist; the whole comment and its suggested change are in the diff, a click away.
             <button className="block w-full text-left" onClick={() => goToDraft(ws.id, c)} title="Open it in the diff">
-              {c.reviewChat ? <div className="line-clamp-2" data-testid="draft-tldr">{gist(c)}</div> : <DraftText text={c.text} clamp={d === 'agent'} />}
+              {c.reviewChat ? <div data-testid="draft-tldr"><CommentBody className="line-clamp-2" text={gist(c)} /></div> : <DraftText text={c.text} clamp={d === 'agent'} />}
             </button>
           )}
           {d === 'github' && outside.has(c.id) && <div className="mt-0.5 text-[11.5px] text-faint">Goes in the review's summary: GitHub only takes line comments on lines in the PR's diff.</div>}

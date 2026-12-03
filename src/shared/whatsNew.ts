@@ -46,6 +46,13 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     title: 'Start from a Slack thread',
     body: 'Paste a Slack message link (or a Notion page link) as a new workspace’s source. The agent reads it with the Slack or Notion tools you already use in Claude Code, so there’s nothing to set up here.',
     gif: 'slack-links.gif'
+  },
+  {
+    version: '0.4.1',
+    id: 'review-walkthrough',
+    title: 'Go through AI review drafts on their code',
+    body: 'AI drafts in your GitHub review read as one-line summaries. Click one to open it on its lines, or Go through in diff to step through them with Next, then submit.',
+    gif: 'review-walkthrough.gif'
   }
 ]
 
