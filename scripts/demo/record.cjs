@@ -1263,6 +1263,45 @@ const scenes = {
 
   // A PR review opened in a project: AI drafts follow the project's memory, and what you change in
   // them before submitting comes back to that memory as review lessons.
+  // A line comment on a coworker's PR: Markdown as you type, and Suggest change opens the lines in a box
+  // to edit, previewed as a diff. In the review it reads like GitHub: the old line red, the suggestion green.
+  'suggest-change': () =>
+    record('suggest-change', { script: 'ai-review.json', gh: 'ai-review-gh.json', settings: { reviews: { syncViewed: false } } }, async (d) => {
+      await d.wait(500)
+      await d.menu('toggle-terminal')
+      await startWorkspace(d, 'Add a promo code to the cart summary')
+      await d.page.getByText('Added a ', { exact: false }).first().waitFor({ timeout: 40_000 })
+      await d.page.getByRole('button', { name: 'Review', exact: true }).first().waitFor({ timeout: 40_000 })
+      await d.click(d.page.getByRole('button', { name: 'Review', exact: true }).first())
+      await d.page.getByText('Draft review comments').first().waitFor({ timeout: 40_000 })
+      await d.click(d.page.getByRole('button', { name: /^Files/ }).first())
+      await d.click(d.page.getByText('CartSummary.tsx').last())
+      const row = d.page.locator('tr').filter({ hasText: "promo == 'TRAIL10'" }).first()
+      await row.waitFor({ timeout: 20_000 })
+      await d.wait(800)
+      d.startGif()
+      await d.click(row.locator('td[title^="Comment on this line"]').first())
+      await d.wait(600)
+      await d.type('Use `===` here, so a number never matches the code.', 26)
+      await d.wait(500)
+      await d.click(d.page.getByRole('button', { name: /Suggest change/ }))
+      await d.wait(900)
+      await d.shot?.('1-suggestion-block')
+      // Rewrite the suggested line in its own box; the preview below follows.
+      const lines = d.page.getByTestId('suggestion-editor').locator('textarea').first()
+      await d.click(lines)
+      await lines.press('ControlOrMeta+a')
+      await d.type("  const discount = promo === 'TRAIL10' ? subtotal * 0.1 : 0", 18)
+      await d.wait(900)
+      await d.shot?.('2-edited')
+      await d.page.keyboard.press('ControlOrMeta+Enter')
+      await d.page.getByTestId('suggestion').first().waitFor({ timeout: 10_000 })
+      await d.wait(600)
+      await d.moveTo(d.page.getByTestId('suggestion').first())
+      await d.wait(2400)
+      await d.shot?.('3-in-review')
+    }),
+
   'review-memory': () =>
     record(
       'review-memory',

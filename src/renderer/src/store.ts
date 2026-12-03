@@ -11,6 +11,7 @@ import type { Interdiff } from '@shared/reviewUpdates'
 import * as L from '@shared/layout'
 import { diffBase } from '@shared/stack'
 import { DEFAULT_SETTINGS, type BackgroundTask, type Effort, type ModelId, type ModelDetails, type WorkspaceSource, type PermissionRequest, type AppState, type Chat, type ChatItem, type DiffStats, type Repo, type RepoGroup, type PrInfo, type Settings, type Workspace, type Leftover, type StackStatus, type ReviewFinding } from '@shared/types'
+import type { DiscussionTurn } from '@shared/draftDiscussion'
 
 export type Doc = L.Doc
 
@@ -1010,6 +1011,10 @@ export interface CodeComment {
   edited?: boolean
   /** What the AI first wrote, so submitting can tell what the person changed (review lessons). */
   aiText?: string
+  /** Talking an AI draft over with the review chat that wrote it: the turns so far. */
+  discussion?: DiscussionTurn[]
+  /** The discussion turn waiting for the review chat's answer. */
+  discussing?: string
   /** The worktree's commit the line numbers belong to; moved along when new commits come in. */
   commit?: string
   /** New commits changed the commented lines: shown for the person to check before it's posted. */

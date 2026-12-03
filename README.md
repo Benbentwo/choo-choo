@@ -121,6 +121,10 @@ Choo Choo is an open-source, community-driven option for people who want to keep
 </p>
 
 <p align="center">
+  <img src="docs/media/gifs/suggest-change.gif" alt="On a coworker's PR, a line number in the diff is clicked and a comment is typed; its inline code formats as it's typed. Suggest change opens the line in its own box, previewed as a diff, and it's rewritten to use ===. Added to the GitHub review, the comment shows the old line in red and the suggested line in green, as GitHub does." width="900">
+</p>
+
+<p align="center">
   <img src="docs/media/gifs/review-memory.gif" alt="A PR's Review tab says its AI review follows the repo's memory. Open in project picks Trip checkout, the workspace moves under that project in the sidebar, and the line now reads Trip checkout project, 1 lesson. Draft review comments drafts four comments that follow the project's conventions. One nit is deleted and one comment is shortened, the review is submitted, and two review lessons are saved to the project's memory." width="900">
 </p>
 

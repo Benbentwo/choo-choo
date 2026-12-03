@@ -35,7 +35,7 @@ export async function learnFromReview(
 ): Promise<{ lessons: string[]; memory: ReviewMemory | null }> {
   const s = reviewScope(ws, state)
   if (!s || !changes.length) return { lessons: [], memory: s ? reviewMemory(ws, state) : null }
-  const clean = changes.map((c) => (c.kind === 'edited' ? { ...c, before: redactSecrets(c.before), after: redactSecrets(c.after) } : { ...c, before: redactSecrets(c.before) }))
+  const clean = changes.map((c) => (c.kind === 'edited' ? { ...c, before: redactSecrets(c.before), after: redactSecrets(c.after), ...(c.said ? { said: c.said.map(redactSecrets) } : {}) } : { ...c, before: redactSecrets(c.before) }))
   const known = lessonsIn(readMemory(s.scope))
   const lessons = parseLessons(await ask(lessonsPrompt(clean, kept, known)))
   if (lessons.length) {
