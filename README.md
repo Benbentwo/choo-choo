@@ -117,7 +117,11 @@ Choo Choo is an open-source, community-driven option for people who want to keep
 - **GitHub link previews.** GitHub links in chat show as short pills like `web#488` with a state dot. Hover one for a small card with its title, state, checks, review and size, and open it in a workspace from there.
 
 <p align="center">
-  <img src="docs/media/gifs/ai-review.gif" alt="On a coworker's PR, the Review tab's Draft review comments runs an AI review. Three comments land in Your GitHub review, two with suggested changes. One is reworded in place, the diff shows the drafts on their lines with their suggestions, and the review is submitted with Request changes; the comment on a line outside the diff goes in the summary." width="900">
+  <img src="docs/media/gifs/ai-review.gif" alt="On a coworker's PR, the Review tab's Draft review comments runs an AI review. Three comments land in Your GitHub review as one-line summaries, two with suggested changes. One is reworded in place, the diff shows the drafts on their lines with their suggestions, and the review is submitted with Request changes; the comment on a line outside the diff goes in the summary." width="900">
+</p>
+
+<p align="center">
+  <img src="docs/media/gifs/review-walkthrough.gif" alt="After Draft review comments, Your GitHub review lists three AI drafts as one-line summaries. Go through in diff opens the first draft on its line in the diff, marked Draft 1 of 3; Next steps to the second and third, the review list's highlight following along, and Ready to submit returns to the Review tab." width="900">
 </p>
 
 <p align="center">
@@ -206,8 +210,8 @@ Choo Choo is an open-source, community-driven option for people who want to keep
 </p>
 
 <p align="center">
-  <img src="docs/media/gifs/whats-new.gif" alt="After an update, a What's new card opens with three highlights, each a looping GIF with a title and a sentence. Next moves through them, the dots go back to the first, and Show me opens Settings, Updates with the Auto-download switch spotlighted." width="900"><br>
-  <sub>After an update, What's new shows each new feature in a short GIF, and Show me points at it.</sub>
+  <img src="docs/media/gifs/whats-new.gif" alt="After an update, a What's new card opens with six highlights, each a looping GIF with a title and a sentence. Next moves to the second. All highlights lists every highlight so far by release; picking Ask how Choo Choo works opens the card at it, and Show me spotlights the Ask button." width="900"><br>
+  <sub>After an update, What's new shows each new feature in a short GIF, All highlights lists every one so far, and Show me points at it.</sub>
 </p>
 
 ## Coming from Conductor

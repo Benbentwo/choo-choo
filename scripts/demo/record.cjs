@@ -492,9 +492,10 @@ const scenes = {
       await d.shot?.('4-restarting')
     }),
 
-  // After an update, the first launch shows that release's highlights, a GIF each; Show me spotlights one.
+  // After an update, the first launch shows that release's highlights, a GIF each. All highlights lists
+  // every one so far; picking one opens it, and Show me spotlights it.
   'whats-new': () =>
-    record('whats-new', { whatsNew: '0.4.1' }, async (d) => {
+    record('whats-new', { whatsNew: '0.4.1', opts: { bubbles: true } }, async (d) => {
       const card = d.page.getByTestId('whats-new-card')
       await card.waitFor({ timeout: 20_000 })
       await d.wait(2500)
@@ -502,13 +503,17 @@ const scenes = {
       await d.click(card.getByRole('button', { name: 'Next', exact: true }))
       await d.wait(3500)
       await d.shot?.('2-second')
-      await d.click(card.getByRole('button', { name: 'Next', exact: true }))
+      await d.click(card.getByRole('button', { name: 'All highlights' }))
+      const list = d.page.getByTestId('whats-new-history')
+      await list.waitFor()
+      await d.wait(2500)
+      await d.shot?.('3-history')
+      await d.click(list.getByRole('button', { name: /Ask how Choo Choo works/ }))
       await d.wait(3500)
-      await d.click(card.getByRole('button', { name: 'Highlight 1' }))
-      await d.wait(1500)
+      await d.shot?.('4-picked')
       await d.click(card.getByRole('button', { name: 'Show me' }))
       await d.wait(2500)
-      await d.shot?.('3-show-me')
+      await d.shot?.('5-show-me')
       await d.page.keyboard.press('Escape')
       await d.wait(800)
     }),
@@ -1218,7 +1223,7 @@ const scenes = {
   // A GitHub-style review: AI drafts comments with suggested changes into your review, you edit one,
   // see them on their lines, then submit the review with Request changes.
   'ai-review': () =>
-    record('ai-review', { script: 'ai-review.json', gh: 'ai-review-gh.json', settings: { reviews: { syncViewed: false } } }, async (d) => {
+    record('ai-review', { script: 'ai-review.json', gh: 'ai-review-gh.json', settings: { reviews: { syncViewed: false } }, opts: { fps: 6 } }, async (d) => {
       await d.wait(500)
       await d.menu('toggle-terminal')
       await startWorkspace(d, 'Add a promo code to the cart summary')
@@ -1259,6 +1264,38 @@ const scenes = {
       await d.page.getByText('Review posted to GitHub.').waitFor({ timeout: 15_000 })
       await d.wait(900)
       await d.shot?.('6-posted')
+    }),
+
+  // AI drafts read as one-line tl;drs in the Review tab; Go through in diff walks them on their code, one by one.
+  'review-walkthrough': () =>
+    record('review-walkthrough', { script: 'ai-review.json', gh: 'ai-review-gh.json', settings: { reviews: { syncViewed: false } } }, async (d) => {
+      await d.wait(500)
+      await d.menu('toggle-terminal')
+      await startWorkspace(d, 'Add a promo code to the cart summary')
+      await d.page.getByText('Added a ', { exact: false }).first().waitFor({ timeout: 40_000 })
+      await d.page.getByRole('button', { name: 'Review', exact: true }).first().waitFor({ timeout: 40_000 })
+      await d.click(d.page.getByRole('button', { name: 'Review', exact: true }).first())
+      await d.page.getByText('Draft review comments').first().waitFor({ timeout: 40_000 })
+      await d.click(d.page.getByRole('button', { name: 'Start', exact: true }).first())
+      await d.page.getByText(/Drafted 3 comments/).waitFor({ timeout: 40_000 })
+      await d.wait(800)
+      d.startGif()
+      await d.moveTo(d.page.getByTestId('draft-tldr').first())
+      await d.wait(1600)
+      await d.shot?.('1-tldrs')
+      await d.click(d.page.getByRole('button', { name: 'Go through in diff' }))
+      await d.wait(1800)
+      await d.shot?.('2-first')
+      // Each draft in the diff has its own Previous / Next; use the one on the current draft.
+      const nav = (n) => d.page.getByTestId('draft-nav').filter({ hasText: `Draft ${n} of 3` }).first()
+      for (const n of [1, 2]) {
+        await d.click(nav(n).getByRole('button', { name: /Next/ }))
+        await d.wait(1800)
+      }
+      await d.shot?.('3-last')
+      await d.click(nav(3).getByRole('button', { name: /Ready to submit/ }))
+      await d.wait(1800)
+      await d.shot?.('4-ready')
     }),
 
   // A PR review opened in a project: AI drafts follow the project's memory, and what you change in

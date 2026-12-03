@@ -5,7 +5,7 @@
 | Status | Shipped (PR #194) |
 | Owner | Claude |
 | Requested by | Ben, 2026-12-02 |
-| Last updated | 2026-12-02 |
+| Last updated | 2026-12-03 |
 
 ## Problem
 
@@ -18,7 +18,8 @@ The request: after the app updates and restarts, the first launch shows a card w
 - The first launch after an update shows that update's highlights, each with a short looping GIF, a title and a sentence or two.
 - "Show me" takes you to the feature and spotlights it.
 - A fresh install, or an update with no highlights, shows nothing.
-- You can reopen the card later, and turn it off.
+- You can reopen the card later, see every highlight so far, and turn it off.
+- Every new user-facing feature ships with a highlight, so every update that brings one shows the card.
 
 ## Non-goals
 
@@ -37,7 +38,7 @@ Skip, Esc, a click outside the card, or Got it on the last slide closes the card
 
 **Show me** closes the card, opens the place the feature lives (for example Settings › Updates), dims the window except the feature and puts a small popover beside it with the title and Got it. Clicking anywhere or Esc ends it. If the feature isn't on screen (say it needs an open workspace), the card just closes.
 
-**Later.** The command palette has **What's new**, and Settings › Updates has **See highlights** next to the **Show highlights after updates** toggle (on by default). Both show the newest release's highlights that this build has. With the toggle off, updates mark their highlights seen without showing them, so turning it back on doesn't bring a backlog.
+**Later.** The command palette has **What's new**, and Settings › Updates has **See highlights** next to the **Show highlights after updates** toggle (on by default). Both show the newest release's highlights that this build has. **All highlights** (in the card's header, next to See highlights in Settings › Updates, and **What's new: all highlights** in the command palette) lists every highlight this build has, grouped by release, newest first, each with a small GIF, its title and description. Clicking one opens the card at it, with the rest of that release's highlights around it. With the toggle off, updates mark their highlights seen without showing them, so turning it back on doesn't bring a backlog.
 
 **Which highlights.** Every highlight for a version after the last one you opened, up to the running version, oldest first. Betas count as the release they lead up to: 0.4.1-beta.98 shows the 0.4.1 highlights. A highlight added later in the beta cycle shows on the next beta, and the stable 0.4.1 doesn't repeat any you've seen.
 
@@ -57,12 +58,14 @@ Skip, Esc, a click outside the card, or Got it on the last slide closes the card
 6. "Show me" runs the action, then looks for `[data-tour="<target>"]` for up to 1.5 s, scrolls it into view and spotlights it. If it never appears, or disappears, the spotlight goes away. No new dependencies.
 7. The card and spotlight render through `createPortal(..., document.body)` with `no-drag`, above Settings. Esc closes only the top layer.
 8. The command palette's **What's new** and Settings › Updates **See highlights** reopen the card with the newest release's highlights (`latestHighlights`), without changing what's seen.
+9. **All highlights** lists every highlight up to the running release (`highlightHistory`), newest release first, in the order they're listed within one. Picking one opens the card at it, without changing what's seen.
+10. Every PR that adds a user-visible feature adds its highlight (CLAUDE.md). The test checks that every `target` exists as a `data-tour` in the renderer.
 
 ## Design
 
 - [`src/shared/whatsNew.ts`](../../src/shared/whatsNew.ts): the entries, and pure functions: `whatsNewOnLaunch` (what to show and what to save on launch), `markSeen`, `latestHighlights`, `availableHighlights`. Version comparison reuses `compareVersions` from [`shared/updates.ts`](../../src/shared/updates.ts).
 - [`src/main/whatsNew.ts`](../../src/main/whatsNew.ts): runs `whatsNewOnLaunch` once, right after `store.load()` (which notes whether `state.json` existed, `store.freshInstall()`), and serves it.
-- `Api`: `whatsNew()` returns `{ pending, recent }`; `whatsNewSeen(ids)`. The renderer asks on mount, so there's no race with the window loading.
+- `Api`: `whatsNew()` returns `{ pending, recent, all }`; `whatsNewSeen(ids)`. The renderer asks on mount, so there's no race with the window loading.
 - `AppState`: `lastSeenVersion`, `seenHighlights`. `Settings.showWhatsNew` (default on).
 - [`src/renderer/src/components/WhatsNewCard.tsx`](../../src/renderer/src/components/WhatsNewCard.tsx): `WhatsNewHost` (mounted in `App.tsx`), the card, `Spotlight` and `openWhatsNew()`. GIFs are found by file name with `import.meta.glob`, so Vite fingerprints them into the build. A Settings action sends `choo:settings-tab`, so it switches section even when Settings is already open.
 - Why highlights are remembered by id and betas count as their release: an entry keyed `0.4.1` sorts above every `0.4.1-beta.N` by semver, so a strict `lastSeen < version <= current` range would hide it from beta users until the stable release, and keying by beta number would show it again at the release.
@@ -103,13 +106,13 @@ The README GIF tooling ([demo-gifs.md](../demo-gifs.md)) records scripted scenes
 
 ## Testing
 
-`test/whats-new.test.ts` covers fresh installs (stable and beta), the version range, several highlights across skipped versions in one card (and Skip clearing them all), betas counting as their release, beta to stable without repeats, versions with no highlights, downgrades, installs from before this feature, the setting off, and that every bundled GIF exists and is under 2 MB. By hand: `CHOO_WHATS_NEW=0.4.1 npm run dev`, then Show me, Esc, and both reopen paths. To try several slides, temporarily add entries for the same version.
+`test/whats-new.test.ts` covers fresh installs (stable and beta), the version range, several highlights across skipped versions in one card (and Skip clearing them all), betas counting as their release, beta to stable without repeats, versions with no highlights, downgrades, installs from before this feature, the setting off, the All highlights grouping, that every bundled GIF exists and is under 2 MB, and that every Show me target is a `data-tour` in the renderer. By hand: `CHOO_WHATS_NEW=0.4.1 npm run dev`, then Show me, Esc, and both reopen paths. To try several slides, temporarily add entries for the same version.
 
 ## Rollout
 
 On by default (`showWhatsNew`). Existing installs have a `state.json` without `lastSeenVersion`, so the first update with this feature shows its highlights; installs after that remember from then on.
 
-The first release with highlights, 0.4.1, has three: `auto-download`, `chat-outline` and `slack-links`. Their GIFs are cropped from the README recordings (`scripts/demo/record.cjs` scenes `update-dismiss`, `chat-outline` and `slack-link`), which is another way to make one: crop the scene's video to a 16:9 region with the same ffmpeg filter.
+The first release with highlights, 0.4.1, has six: `auto-download`, `chat-outline`, `slack-links`, `ask-button`, `prompt-suggestions` and `suggest-change`. The last three were added after beta 112 updated with no card: those features had shipped without highlights, which is why every new feature now adds one. Their GIFs are cropped from the README recordings (`scripts/demo/record.cjs` scenes `update-dismiss`, `chat-outline`, `slack-link`, `ask`, `prompt-suggestions` and `suggest-change`), which is another way to make one: crop the scene's video to a 16:9 region with the same ffmpeg filter.
 
 ## Open questions
 
