@@ -25,7 +25,7 @@ When reviewers leave comments on a workspace's PR, the person has to copy them f
 
 ## User experience
 
-- When the workspace's PR is open and has feedback, a comment button appears left of the PR status in the right panel header. It shows the count, and is highlighted in the accent color while any of it is new. After a hand-off it shows "N new" when more feedback arrives.
+- When the workspace's PR is open and has feedback, a comment button appears left of the PR status in the right panel header. It shows the count, and is highlighted in the accent color while any of it is new. After a hand-off it shows "N new" when more feedback arrives. While the PR button itself reads "Address N comments", the status chip drops its comment count so the number isn't shown twice; the chip's tooltip still lists it.
 - Clicking it (or "Add all comments to chat" in the PR menu) sends one message to the active chat and switches to it. Disabled while the agent is running.
 - No PR, a merged or closed PR, or no feedback: no button.
 

@@ -478,6 +478,8 @@ function PrButton({ ws, hasChanges }: { ws: Workspace; hasChanges: boolean }) {
   }
   const { mode } = useWorkspaceMode(ws)
   const drafts = (s.codeComments[ws.id] ?? []).filter((c) => destOf(c) === 'github').length
+  // The main button offers "Address N comments": the chip then leaves the count to it.
+  const addressing = !!pr && mode !== 'review' && pr.state === 'OPEN' && fresh.length > 0 && action !== 'resolve' && action !== 'fix' && action !== 'merge'
   const color = pr?.state === 'MERGED' ? 'text-violet-400' : pr?.state === 'CLOSED' ? 'text-del' : pr?.isDraft ? 'text-muted' : 'text-add'
   // No default while the PR lookup is in flight: the chip and button appear once we know.
   if (loaded?.wsId !== ws.id) return null
@@ -501,7 +503,7 @@ function PrButton({ ws, hasChanges }: { ws: Workspace; hasChanges: boolean }) {
             ) : (
               <span className={`h-2 w-2 rounded-full ${sum.failed.length ? 'bg-del' : 'bg-add'}`} />
             ))}
-          {pr.state === 'OPEN' && comments.length > 0 && (
+          {pr.state === 'OPEN' && comments.length > 0 && !addressing && (
             <span className={`flex items-center gap-0.5 ${fresh.length && addedAt ? 'text-accent' : 'text-muted'}`}>
               <IconComment width={12} height={12} /> {comments.length}
             </span>
@@ -526,7 +528,7 @@ function PrButton({ ws, hasChanges }: { ws: Workspace; hasChanges: boolean }) {
           <button className="flex items-center gap-1.5 px-2.5 py-1 text-del hover:bg-hover disabled:opacity-40" disabled={agentBusy} onClick={() => void ask(fixChecksPrompt(pr, sum.failed))} title="Ask the agent to fix the failing checks">
             <IconPR /> Fix checks
           </button>
-        ) : pr && pr.state === 'OPEN' && fresh.length > 0 && action !== 'merge' ? (
+        ) : pr && addressing ? (
           <button className="flex items-center gap-1.5 bg-accent/15 px-2.5 py-1 text-accent hover:bg-accent/25 disabled:opacity-40" disabled={agentBusy} onClick={() => void addComments()} title="Hand the open review comments to the agent">
             <IconComment /> Address {fresh.length} comment{fresh.length === 1 ? '' : 's'}
           </button>
