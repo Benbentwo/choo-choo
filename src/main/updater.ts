@@ -141,6 +141,8 @@ export function checkApp(): Promise<void> {
 async function downloadApp() {
   if (status.app.method !== 'auto' || status.app.state !== 'available') return
   setApp({ state: 'downloading', error: undefined })
+  // The demo update (CHOO_DEMO_UPDATE, source builds only) downloads in a moment, from nowhere.
+  if (demoReleases) return void setTimeout(() => setApp({ state: 'ready' }), 2500)
   // The updater turns prereleases on by itself when the running build is one, so set both every time.
   // Never downgrade: someone leaving beta stays on their build until a newer stable release.
   autoUpdater.allowPrerelease = channel() === 'beta'
@@ -315,9 +317,10 @@ export function startUpdater(sender: Send, opts: { busy?: () => number } = {}) {
   send = sender
   if (opts.busy) busy = opts.busy
   if (DEMO_FILE) {
-    const demo = JSON.parse(readFileSync(DEMO_FILE, 'utf8')) as { current: string; latest: string; releases: GithubRelease[] }
+    // `state: 'available'` plays an update that still has to download (the Download button and its progress).
+    const demo = JSON.parse(readFileSync(DEMO_FILE, 'utf8')) as { current: string; latest: string; state?: 'available' | 'ready'; releases: GithubRelease[] }
     demoReleases = demo.releases
-    Object.assign(status.app, { current: demo.current, latest: demo.latest, state: 'ready', method: 'auto' })
+    Object.assign(status.app, { current: demo.current, latest: demo.latest, state: demo.state ?? 'ready', method: 'auto' })
   }
   setInterval(watchBusy, 2_000).unref?.()
   status.app.channel = channel()
