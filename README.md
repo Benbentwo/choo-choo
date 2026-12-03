@@ -121,7 +121,7 @@ Choo Choo is an open-source, community-driven option for people who want to keep
 </p>
 
 <p align="center">
-  <img src="docs/media/gifs/suggest-change.gif" alt="On a coworker's PR, a line number in the diff is clicked and a comment is typed; its inline code formats as it's typed. Suggest change adds a suggestion block holding the line, which is rewritten to use ===. Added to the GitHub review, the comment shows the old line in red and the suggested line in green, as GitHub does." width="900">
+  <img src="docs/media/gifs/suggest-change.gif" alt="On a coworker's PR, a line number in the diff is clicked and a comment is typed; its inline code formats as it's typed. Suggest change opens the line in its own box, previewed as a diff, and it's rewritten to use ===. Added to the GitHub review, the comment shows the old line in red and the suggested line in green, as GitHub does." width="900">
 </p>
 
 <p align="center">

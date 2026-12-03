@@ -1198,8 +1198,8 @@ const scenes = {
 
   // A PR review opened in a project: AI drafts follow the project's memory, and what you change in
   // them before submitting comes back to that memory as review lessons.
-  // A line comment on a coworker's PR: Markdown as you type, and Suggest change drops the lines into a
-  // ```suggestion block to edit. In the review it reads like GitHub: the old line red, the suggestion green.
+  // A line comment on a coworker's PR: Markdown as you type, and Suggest change opens the lines in a box
+  // to edit, previewed as a diff. In the review it reads like GitHub: the old line red, the suggestion green.
   'suggest-change': () =>
     record('suggest-change', { script: 'ai-review.json', gh: 'ai-review-gh.json', settings: { reviews: { syncViewed: false } } }, async (d) => {
       await d.wait(500)
@@ -1222,12 +1222,11 @@ const scenes = {
       await d.click(d.page.getByRole('button', { name: /Suggest change/ }))
       await d.wait(900)
       await d.shot?.('1-suggestion-block')
-      // Rewrite the suggested line.
-      await d.page.keyboard.press('ControlOrMeta+End')
-      await d.page.keyboard.press('ArrowUp')
-      await d.page.keyboard.press('End')
-      await d.page.keyboard.press('Shift+Home')
-      await d.type("const discount = promo === 'TRAIL10' ? subtotal * 0.1 : 0", 18)
+      // Rewrite the suggested line in its own box; the preview below follows.
+      const lines = d.page.getByTestId('suggestion-editor').locator('textarea').first()
+      await d.click(lines)
+      await lines.press('ControlOrMeta+a')
+      await d.type("  const discount = promo === 'TRAIL10' ? subtotal * 0.1 : 0", 18)
       await d.wait(900)
       await d.shot?.('2-edited')
       await d.page.keyboard.press('ControlOrMeta+Enter')
