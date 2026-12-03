@@ -66,6 +66,7 @@ const api: Api = {
   mcpToggle: inv('mcp:toggle') as Api['mcpToggle'],
   mcpReconnect: inv('mcp:reconnect') as Api['mcpReconnect'],
   mcpSignIn: inv('mcp:signIn') as Api['mcpSignIn'],
+  remoteStartStatus: inv('remoteStart:status') as Api['remoteStartStatus'],
   pluginsInstalled: inv('plugins:installed') as Api['pluginsInstalled'],
   pluginsAvailable: inv('plugins:available') as Api['pluginsAvailable'],
   pluginMarketplaces: inv('plugins:marketplaces') as Api['pluginMarketplaces'],

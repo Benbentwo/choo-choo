@@ -4,6 +4,7 @@ import { ContinueSettingsSection } from './ContinueWork'
 import type { ExtraAgentId, Extras, GithubRepo, ImportPreview, ImportResult, ModelId, OutputStyleInfo, PromptCustom, Settings, Telemetry } from '@shared/types'
 import { CUSTOM_OUTPUT_STYLE, DEFAULT_OUTPUT_STYLE, outputStyleLabel } from '@shared/outputStyle'
 import { usageHistorySettings } from '@shared/usageHistory'
+import { connectorUrl, DEFAULT_REMOTE_START, type RemoteStart, type RemoteStartStatus } from '@shared/remoteStart'
 import { IconFolder, IconLock } from '../icons'
 import { useStore, openGroupOrchestrator, addRepository, newWorkspace, newChatTab, refreshState, reportError, goToNextUnread, modelLabel } from '../store'
 import { EFFORT_LABEL, EFFORTS, MODELS, PERMISSIONS } from './Composer'
@@ -233,6 +234,7 @@ const SETTINGS_SECTIONS: { id: SettingsTab; label: string; hint: string }[] = [
   { id: 'plugins', label: 'Plugins', hint: 'Claude Code plugins, marketplaces and your own skills.' },
   { id: 'addons', label: 'Add-ons', hint: 'Views, orchestrator tools and agent skills from git repos you can read.' },
   { id: 'integrations', label: 'Integrations', hint: 'Sign in to Linear, Notion and other services.' },
+  { id: 'remote', label: 'Remote start', hint: 'An MCP server that lets Claude or another MCP client start workspaces on this machine.' },
   { id: 'updates', label: 'Updates', hint: 'Choo Choo and Claude Code versions and update checks.' },
   { id: 'telemetry', label: 'Telemetry', hint: 'Export traces and metrics with OpenTelemetry.' },
 ]
@@ -480,6 +482,8 @@ function SettingsModal({ onClose }: { onClose: () => void }) {
             <OutputStyleSetting settings={settings} save={(patch) => void save(patch)} />
             <PromptsSection global={settings.systemPrompt} saveGlobal={(systemPrompt) => void save({ systemPrompt })} />
           </>
+        ) : tab === 'remote' ? (
+          <RemoteStartSection r={settings.remoteStart ?? DEFAULT_REMOTE_START} save={(patch) => void save({ remoteStart: { ...(settings.remoteStart ?? DEFAULT_REMOTE_START), ...patch } })} />
         ) : tab === 'telemetry' ? (
           <TelemetrySection t={settings.telemetry} save={(patch) => void save({ telemetry: { ...settings.telemetry, ...patch } })} />
         ) : tab === 'agents' ? (
@@ -762,6 +766,88 @@ function PromptsSection({ global, saveGlobal }: { global?: PromptCustom; saveGlo
         )}
       </div>
       {repo ? <PromptEditor key={repo.id} value={repo.systemPrompt} save={saveRepo} scope="repo" /> : <div className="px-5 py-3.5 text-faint">Add a repository first.</div>}
+    </>
+  )
+}
+
+function RemoteStartSection({ r, save }: { r: RemoteStart; save: (patch: Partial<RemoteStart>) => void }) {
+  const [status, setStatus] = useState<RemoteStartStatus | null>(null)
+  const [shown, setShown] = useState(false)
+  const [copied, setCopied] = useState('')
+  useEffect(() => {
+    let live = true
+    const poll = () => void window.api.remoteStartStatus().then((s) => live && setStatus(s)).catch(() => {})
+    poll()
+    const t = setInterval(poll, 2000)
+    return () => {
+      live = false
+      clearInterval(t)
+    }
+  }, [r.enabled, r.port])
+  const local = `http://127.0.0.1:${r.port}`
+  const copy = (what: string, text: string) =>
+    void navigator.clipboard.writeText(text).then(() => {
+      setCopied(what)
+      setTimeout(() => setCopied(''), 1500)
+    })
+  const button = 'rounded-md border border-line px-2 py-1 text-[12px] hover:bg-hover'
+  return (
+    <>
+      <div className="border-b border-line px-5 py-2.5 text-[12px] text-faint">
+        Lets Claude (as a claude.ai custom connector), Claude Code or another MCP client start a workspace here with a task and an optional Slack or Notion link. The agent reads the link with its own Slack or Notion tools. The server listens only on this Mac; to reach it from claude.ai, forward an HTTPS address to the port with a tunnel such as Cloudflare Tunnel, Tailscale Funnel or ngrok. Anyone with the URL can start workspaces, so keep it secret.
+      </div>
+      <Row label="Remote start" hint="Off by default. Runs only while Choo Choo is open.">
+        <input type="checkbox" checked={r.enabled} onChange={(e) => save({ enabled: e.target.checked })} />
+      </Row>
+      {r.enabled && (
+        <>
+          <div className="border-b border-line px-5 py-2.5 text-[12px]">
+            {status?.listening ? (
+              <span className="text-muted">Listening on {local}</span>
+            ) : status?.error ? (
+              <span className="text-del">{status.error}</span>
+            ) : (
+              <span className="text-faint">Starting…</span>
+            )}
+          </div>
+          <Row label="Port" hint="Loopback port your tunnel forwards to. 1024 to 65535.">
+            <input
+              key={`p${r.port}`}
+              className="w-24 rounded-md border border-line bg-bg px-2 py-1 outline-none"
+              defaultValue={r.port}
+              inputMode="numeric"
+              onBlur={(e) => {
+                const port = Number(e.target.value)
+                if (port !== r.port) save({ port })
+              }}
+            />
+          </Row>
+          <Row label="Start in plan mode" hint="Remote workspaces propose a plan and wait for you before editing. A caller can still ask for either.">
+            <input type="checkbox" checked={r.planFirst} onChange={(e) => save({ planFirst: e.target.checked })} />
+          </Row>
+          <Row label="Connector URL" hint="Replace the host with your tunnel's HTTPS address, then add it in Claude under Settings > Connectors > Add custom connector. For Claude Code on this Mac, the local URL works as is.">
+            <div className="flex flex-col items-end gap-1.5">
+              <code className="max-w-72 truncate text-[12px] text-muted">{connectorUrl('https://<your-tunnel-host>', shown ? r.token : '•'.repeat(12))}</code>
+              <div className="flex gap-1.5">
+                <button className={button} onClick={() => setShown((x) => !x)}>
+                  {shown ? 'Hide' : 'Show'}
+                </button>
+                <button className={button} onClick={() => copy('local', connectorUrl(local, r.token))}>
+                  {copied === 'local' ? 'Copied' : 'Copy local URL'}
+                </button>
+                <button className={button} onClick={() => copy('path', connectorUrl('', r.token))}>
+                  {copied === 'path' ? 'Copied' : 'Copy path'}
+                </button>
+              </div>
+            </div>
+          </Row>
+          <Row label="Token" hint="Makes a new secret. Clients using the old URL stop working until you give them the new one.">
+            <button className={button} onClick={() => save({ token: '' })}>
+              New token
+            </button>
+          </Row>
+        </>
+      )}
     </>
   )
 }

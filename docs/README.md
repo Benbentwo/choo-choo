@@ -43,6 +43,7 @@ Start here when you join the project, human or agent. These docs hold what the c
 | [Image diffs (PNG and SVG)](prd/image-diff.md) | Shipped (PR #141) |
 | [Show more of the file around a diff](prd/diff-context.md) | Shipped (PR #185) |
 | [Remote sessions (phone, cloud and Claude desktop)](prd/remote-sessions.md) | Shipped |
+| [Remote start (start workspaces over MCP)](prd/remote-start.md) | In review |
 | [Update checks](prd/update-checks.md) | Shipped |
 | [What's new after an update](prd/whats-new.md) | Shipped (PR #194) |
 | [Claude Code session controls](prd/claude-code-controls.md) | Shipped (PR #49) |
@@ -103,6 +104,7 @@ New feature? Copy [prd/TEMPLATE.md](prd/TEMPLATE.md) to `prd/<feature>.md` and a
 | [0024](decisions/0024-issue-prs-are-sandboxed-and-reviewed.md) | PRs from `claude`-labeled issues come from a sandboxed, read-only Claude job and are never auto-merged |
 | [0025](decisions/0025-linux-appimage-deb-unsigned.md) | Linux ships AppImage + deb, unsigned |
 | [0026](decisions/0026-windows-nsis-unsigned.md) | Windows ships an NSIS installer, unsigned until Azure Artifact Signing |
+| [0027](decisions/0027-remote-start-local-mcp-server.md) | Remote start is an opt-in MCP server on 127.0.0.1 behind a secret URL; the person brings their own tunnel |
 
 New decision? Copy [decisions/TEMPLATE.md](decisions/TEMPLATE.md) to the next number.
 
