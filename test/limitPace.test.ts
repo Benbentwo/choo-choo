@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { expireWindow, pace, paceText } from '../src/shared/limitPace'
+import { expireWindow, graphedWindow, pace, paceText } from '../src/shared/limitPace'
 import type { LimitWindow } from '../src/shared/types'
 
 const H = 3600_000
@@ -41,5 +41,33 @@ describe('expireWindow', () => {
     expect(e.history).toEqual([])
     expect(e.resetsAt).toBeUndefined()
     expect(pace(e, w.resetsAt! + 1000)).toBeNull()
+  })
+})
+
+describe('graphedWindow', () => {
+  const week: LimitWindow = { key: 'w', label: 'Week', percent: 40, resetsAt: now + 3 * 24 * H, windowMs: 7 * 24 * H, history: [{ t: now - H, p: 38 }] }
+  it('graphs the first window with timing', () => {
+    const g = graphedWindow([win(30), week], now)!
+    expect(g.w.label).toBe('5h')
+    expect(g.idle).toBe(false)
+  })
+  it('keeps graphing a 5h window that has reset, empty, instead of switching to the full week', () => {
+    const reset: LimitWindow = { key: 'k', label: '5h', percent: 0, windowMs: 5 * H }
+    const g = graphedWindow([reset, week], now)!
+    expect(g.w.label).toBe('5h')
+    expect(g.idle).toBe(true)
+    expect(g.w.history).toEqual([])
+    expect(g.p.start).toBe(now)
+  })
+  it('treats a window past its reset time the same way', () => {
+    const w = win(99, [{ t: now - H, p: 90 }])
+    const t = w.resetsAt! + 1000
+    const g = graphedWindow([expireWindow(w, t), week], t)!
+    expect(g.idle).toBe(true)
+    expect(g.w.percent).toBe(0)
+  })
+  it('falls through to the next window when the first has usage but no reset time', () => {
+    const g = graphedWindow([{ key: 'k', label: '5h', percent: 5, windowMs: 5 * H }, week], now)!
+    expect(g.w.label).toBe('Week')
   })
 })
