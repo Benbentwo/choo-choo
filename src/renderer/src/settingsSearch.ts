@@ -145,10 +145,10 @@ export const SETTINGS_INDEX: SettingEntry[] = [
   { section: 'integrations', label: 'Notion', hint: 'Sign in to Notion.', keywords: 'docs pages oauth integration' },
 
   // Remote start
-  { section: 'remote', label: 'Remote start', hint: 'An MCP server that lets Claude start workspaces here.', keywords: 'mcp server connector remote start workspace slack notion claude.ai tunnel api' },
-  { section: 'remote', label: 'Port', hint: 'Loopback port your tunnel forwards to.', keywords: 'mcp server listen localhost tunnel', needs: REMOTE_ON },
+  { section: 'remote', label: 'Remote start', hint: 'A local MCP server that lets Claude Code start workspaces here.', keywords: 'mcp server connector remote start workspace slack notion claude code local api duet' },
+  { section: 'remote', label: 'Port', hint: 'Loopback port the server listens on.', keywords: 'mcp server listen localhost', needs: REMOTE_ON },
   { section: 'remote', label: 'Start in plan mode', hint: 'Remote workspaces propose a plan and wait.', keywords: 'plan approve remote mcp', needs: REMOTE_ON },
-  { section: 'remote', label: 'Connector URL', hint: 'The URL to add as a custom connector.', keywords: 'mcp url custom connector claude.ai link copy', needs: REMOTE_ON },
+  { section: 'remote', label: 'Connector URL', hint: 'The local URL, or the claude mcp add command.', keywords: 'mcp url connector claude code command link copy', needs: REMOTE_ON },
   { section: 'remote', label: 'Token', hint: 'Make a new secret for the connector URL.', keywords: 'secret auth rotate regenerate key mcp', needs: REMOTE_ON },
 
   // Updates

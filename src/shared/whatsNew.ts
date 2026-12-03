@@ -93,8 +93,8 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   {
     version: '0.4.1',
     id: 'remote-start',
-    title: 'Start workspaces from Claude',
-    body: 'Settings › Remote start runs an MCP server on your computer. Add it as a connector and Claude or Claude Code can start a workspace here with a task and a Slack or Notion link.',
+    title: 'Start workspaces from Claude Code',
+    body: 'Settings › Remote start runs a local MCP server. Add it to Claude Code and it can start a workspace here with a task and a Slack or Notion link.',
     gif: 'remote-start.gif'
   }
 ]

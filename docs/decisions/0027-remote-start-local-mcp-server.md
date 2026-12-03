@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Proposed |
+| Status | Accepted; tunnel access replaced by [0028](0028-remote-start-local-only.md) |
 | Date | 2026-12-03 |
 | Decided by | Ben and the Remote start thread |
 

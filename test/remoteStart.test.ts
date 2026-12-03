@@ -1,4 +1,4 @@
-import { createServer, type Server } from 'node:http'
+import { createServer, request, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
@@ -8,6 +8,7 @@ import {
   handleRpc,
   normalizeRemoteStart,
   originAllowed,
+  hostAllowed,
   remotePrompt,
   sameSecret,
   sourceForLink,
@@ -85,11 +86,21 @@ describe('remote start auth', () => {
     expect(authorized('', '/mcp/', undefined)).toBe(false)
   })
 
-  it('lets server-side callers and claude.ai through, not other web pages', () => {
+  it('refuses any web page', () => {
     expect(originAllowed(undefined)).toBe(true)
-    expect(originAllowed('https://claude.ai')).toBe(true)
+    expect(originAllowed('https://claude.ai')).toBe(false)
     expect(originAllowed('https://evil.example')).toBe(false)
     expect(originAllowed('http://localhost:3000')).toBe(false)
+  })
+
+  it('answers only requests addressed to this computer', () => {
+    expect(hostAllowed('127.0.0.1:4567')).toBe(true)
+    expect(hostAllowed('localhost:4567')).toBe(true)
+    expect(hostAllowed('[::1]:4567')).toBe(true)
+    expect(hostAllowed('localhost')).toBe(true)
+    expect(hostAllowed('my-tunnel.trycloudflare.com')).toBe(false)
+    expect(hostAllowed('localhost.evil.example')).toBe(false)
+    expect(hostAllowed(undefined)).toBe(false)
   })
 })
 
@@ -216,5 +227,20 @@ describe('HTTP handler', () => {
     const bad = await fetch(`${base}/mcp/${TOKEN}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{nope' })
     expect(bad.status).toBe(400)
     expect((await fetch(`${base}/mcp/${TOKEN}`)).status).toBe(405)
+  })
+
+  it('refuses requests forwarded under another hostname, such as through a tunnel', async () => {
+    const { base, started } = await serve()
+    const { port } = new URL(base)
+    const status = await new Promise<number>((ok, fail) => {
+      const req = request({ host: '127.0.0.1', port: Number(port), path: `/mcp/${TOKEN}`, method: 'POST', headers: { Host: 'my-tunnel.trycloudflare.com', 'Content-Type': 'application/json' } }, (res) => {
+        res.resume()
+        ok(res.statusCode ?? 0)
+      })
+      req.on('error', fail)
+      req.end(JSON.stringify(call('start_workspace', { prompt: 'x' })))
+    })
+    expect(status).toBe(403)
+    expect(started).toHaveLength(0)
   })
 })

@@ -3,12 +3,11 @@
  * Everything it decides (auth, origins, JSON-RPC) lives in shared/remoteStart.ts so tests cover it
  * without Electron. Off unless Settings > Remote start is on. See docs/prd/remote-start.md.
  *
- * It only listens on loopback. To reach it from claude.ai, the person runs a tunnel that forwards an
- * HTTPS hostname to this port (Cloudflare Tunnel, Tailscale Funnel, ngrok). Choo Choo never opens a
- * public port itself.
+ * It only listens on loopback and only answers requests addressed to 127.0.0.1 or localhost, so a
+ * tunnel or proxy in front of it doesn't make it reachable from elsewhere (decision 0028).
  */
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
-import { authorized, handleRpc, originAllowed, type RemoteHost, type RemoteStart, type RemoteStartStatus as ServerStatus, type RpcRequest } from '@shared/remoteStart'
+import { authorized, handleRpc, hostAllowed, originAllowed, type RemoteHost, type RemoteStart, type RemoteStartStatus as ServerStatus, type RpcRequest } from '@shared/remoteStart'
 
 /** Bodies bigger than this are refused: a start request is a prompt and a link. */
 const MAX_BODY = 256 * 1024
@@ -49,6 +48,7 @@ export function makeHandler(settings: () => RemoteStart, host: RemoteHost, versi
     const path = req.url ?? '/'
     // Nothing is said about whether a path exists until the request carries the token.
     if (!cfg.enabled || !authorized(cfg.token, path, req.headers.authorization)) return json(res, 404, { error: 'Not found' })
+    if (!hostAllowed(req.headers.host)) return json(res, 403, { error: 'Remote start only answers clients on this computer' })
     if (!originAllowed(req.headers.origin)) return json(res, 403, { error: 'Origin not allowed' })
     if (req.method === 'GET') {
       // No server-to-client stream: everything is answered in the POST's response.

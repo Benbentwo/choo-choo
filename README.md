@@ -179,7 +179,7 @@ Choo Choo is an open-source, community-driven option for people who want to keep
 **Make it yours**
 - **Add-ons.** Claude Code plugins with a Choo Choo manifest add views, buttons and tools. Install them from any git repo, including private ones for your team. See [Writing an add-on](docs/addon-api.md).
 - **Integrations.** Start a workspace from a Slack thread or Notion page link; agents read it with the Slack and Notion connectors you already use in Claude Code, so there's nothing to set up. Sign in to Notion here to search pages too. MCP servers, plugins and skills are managed in Settings.
-- **Remote start.** Turn on an MCP server in Settings and Claude, Claude Code or any MCP client can start a workspace on your computer with a task and a Slack or Notion link. It listens only on your machine; reach it from claude.ai through a tunnel you run.
+- **Remote start.** Turn on a local MCP server in Settings and Claude Code or another MCP client on your computer can start a workspace with a task and a Slack or Notion link. It only answers requests from this computer.
 - **Appearance.** Themes, accents, fonts, size and density.
 - **Output style.** Pick how Claude writes in every chat: Claude Code's built-in styles, ones from your plugins, or your own prompt. A chat can still pick its own from its model menu.
 - **Suggested next prompts.** After a reply, the message box shows Claude Code's guess at what you'll ask next. Press Tab to use it.
@@ -207,7 +207,7 @@ Choo Choo is an open-source, community-driven option for people who want to keep
 </p>
 
 <p align="center">
-  <img src="docs/media/gifs/remote-start.gif" alt="Settings › Remote start is switched on: it listens on 127.0.0.1 and shows the connector URL to add in Claude. Then an MCP client calls start_workspace with a task and a Slack link, a workspace named Fix cart total after removing items appears in the sidebar, and its agent reads the Slack thread and fixes the bug." width="900">
+  <img src="docs/media/gifs/remote-start.gif" alt="Settings › Remote start is switched on: it listens on 127.0.0.1 and shows the local URL. Then an MCP client on the same computer calls start_workspace with a task and a Slack link, a workspace named Fix cart total after removing items appears in the sidebar, and its agent reads the Slack thread and fixes the bug." width="900">
 </p>
 
 **Everywhere else**

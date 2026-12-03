@@ -1,8 +1,8 @@
 /**
  * Remote start: a small MCP server inside Choo Choo with a start_workspace tool, so an MCP client
- * (Claude on claude.ai as a custom connector, Claude Code, another agent) can start a workspace on
- * this machine from a task and an optional Slack or Notion link. Off by default. See
- * docs/prd/remote-start.md and decision 0027.
+ * on this computer (Claude Code, Claude desktop, another local agent) can start a workspace from a
+ * task and an optional Slack or Notion link. Local only: it answers only requests addressed to
+ * 127.0.0.1 or localhost. Off by default. See docs/prd/remote-start.md and decisions 0027 and 0028.
  *
  * This file holds the parts that need no Electron or network: settings, link handling, auth checks
  * and the JSON-RPC handling. src/main/mcpServer.ts runs the HTTP listener around them.
@@ -12,7 +12,7 @@ import type { WorkspaceSource } from './types'
 
 export interface RemoteStart {
   enabled: boolean
-  /** Loopback port the server listens on. A tunnel forwards HTTPS traffic to it. */
+  /** Loopback port the server listens on. */
   port: number
   /** Secret that every request must carry, in the URL path or as a bearer token. Made by the app. */
   token: string
@@ -45,10 +45,10 @@ export function normalizeRemoteStart(r: Partial<RemoteStart> | undefined, makeTo
 /** Tokens are URL-safe and long enough that guessing one is hopeless (the app makes 43 characters). */
 const TOKEN = /^[A-Za-z0-9_-]{32,128}$/
 
-/** The path a connector URL uses: the token rides in the path because claude.ai connectors can't send headers. */
+/** The path a client URL uses: the token can ride in the path for clients that can't send headers. */
 export const mcpPath = (token: string) => `/mcp/${token}`
 
-/** The URL to give a client. `base` is the tunnel's public HTTPS origin, or the local one for Claude Code on this machine. */
+/** The URL to give a client on this computer. `base` is the local origin, `http://127.0.0.1:<port>`. */
 export function connectorUrl(base: string, token: string): string {
   return `${base.replace(/\/+$/, '')}${mcpPath(token)}`
 }
@@ -77,12 +77,20 @@ export function authorized(token: string, path: string, authHeader: string | und
 }
 
 /**
- * Browsers send Origin; servers calling the connector usually don't. A browser page on any site
- * could otherwise reach a loopback port, so only Claude's own web origins are let through.
+ * Browsers send Origin; local MCP clients don't. A web page could otherwise reach a loopback port,
+ * so any request from a page is refused.
  */
 export function originAllowed(origin: string | undefined): boolean {
-  if (!origin) return true
-  return /^https:\/\/(claude\.ai|claude\.com)$/i.test(origin.trim())
+  return !origin?.trim()
+}
+
+/**
+ * Local only: the request must be addressed to this computer's loopback name. A tunnel or proxy
+ * forwarding a public hostname to the port carries that hostname, so it is refused, and so is a
+ * DNS-rebinding page that resolves its own name to 127.0.0.1.
+ */
+export function hostAllowed(host: string | undefined): boolean {
+  return /^(127\.0\.0\.1|localhost|\[::1\])(:\d{1,5})?$/i.test((host ?? '').trim())
 }
 
 /** The workspace source for a link: a Slack thread or a Notion page. Throws on any other link. */
