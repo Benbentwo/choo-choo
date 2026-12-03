@@ -21,6 +21,24 @@ export function expireWindow(w: LimitWindow, now = Date.now()): LimitWindow {
   return w.resetsAt && w.resetsAt <= now ? { ...w, percent: 0, resetsAt: undefined, history: [] } : w
 }
 
+/**
+ * The window to graph: the first one with timing, since it moves first. A window that has just reset
+ * (Claude's 5h reads 0% with no reset time until the next message) is graphed empty, starting now,
+ * instead of handing the graph to a longer window that is still full.
+ */
+export function graphedWindow(windows: LimitWindow[], now = Date.now()): { w: LimitWindow; p: Pace; idle: boolean } | null {
+  const first = windows.find((w) => w.windowMs)
+  if (first && !first.resetsAt && first.percent === 0) {
+    const w = { ...first, resetsAt: now + first.windowMs!, history: [] }
+    return { w, p: pace(w, now)!, idle: true }
+  }
+  for (const w of windows) {
+    const p = pace(w, now)
+    if (p) return { w, p, idle: false }
+  }
+  return null
+}
+
 /** Compares usage to an even spread across the window, and projects it to reset at the recent rate. */
 export function pace(w: LimitWindow, now = Date.now()): Pace | null {
   if (!w.resetsAt || !w.windowMs) return null

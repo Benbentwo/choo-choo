@@ -29,7 +29,7 @@ The sidebar footer gains a block above "Choo Choo": the provider and plan (e.g. 
 
 > Let's have time on the X-axis, Y-axis being your usage... a vertical dotted line of when your reset is and a horizontal line for where the cap is. And then maybe some text on whether you're on track or not... I would like a gradient graph.
 
-The footer card shows a small gradient area graph for the provider's first window that has a reset time, with one line of pace text under it. Clicking the card opens a larger card with a graph and pace text for every window. In each graph:
+The footer card shows a small gradient area graph for the provider's first window that has a reset time, with one line of pace text under it. Once that window resets it stays graphed, empty from now, with "Reset. The next window starts with your next message." (Claude reports no reset time until then), rather than handing the graph to a longer window that is still full. Clicking the card opens a larger card with a graph and pace text for every window. In each graph:
 
 - **X axis:** the window, from its start (reset time minus window length) to just past reset.
 - **Y axis:** percent used.
