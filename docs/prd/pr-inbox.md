@@ -49,7 +49,7 @@ Today, reviewing someone's PR means finding it on GitHub, then starting a worksp
 1. List open PRs where review is requested from you (directly or through a team) and open PRs you authored, excluding archived repos.
 2. Group by `owner/repo`; each PR appears once even when it matches both searches.
 3. Match each PR's repo to a local project by its origin remote, and to an open workspace by branch (`pr-N` for forks).
-4. Opening reuses the workspace when there is one; otherwise clones if needed, creates the workspace from the PR, and opens the Review tab.
+4. Opening reuses the workspace when there is one; otherwise clones if needed, creates the workspace from the PR, and opens the Review tab. The main process checks again before creating (`createWorkspace` with a `pr` source and `reuse`, which only the PRs page and link cards pass, looks up `workspaceForPr`), so a list loaded before that workspace existed still goes to it instead of failing on "a branch named … already exists". The orchestrator and the New Workspace dialog don't pass `reuse`, so they never take over a workspace the person opened.
 5. Use the person's existing gh sign-in; no new tokens.
 
 ## Design
