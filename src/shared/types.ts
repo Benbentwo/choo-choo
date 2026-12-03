@@ -15,7 +15,6 @@ import type { LinkPreview } from './githubLink'
 import type { ChatInterrupt } from './restart'
 import type { ReleaseNote } from './releaseNotes'
 import type { WhatsNewEntry, WhatsNewSeen } from './whatsNew'
-import type { RemoteStart, RemoteStartStatus } from './remoteStart'
 export interface Repo {
   id: string
   name: string
@@ -146,8 +145,6 @@ export interface Workspace {
   threadId?: string
   /** The add-on that started this workspace, by plugin id. */
   addonId?: string
-  /** Started through Remote start's MCP server (shared/remoteStart.ts). */
-  remoteStarted?: boolean
   /** The automation whose run opened this workspace. */
   automationId?: string
   /** Set while this workspace is shared with coworkers. */
@@ -658,8 +655,6 @@ export interface Settings extends AppearanceSettings {
   systemPrompt?: PromptCustom
   /** OpenTelemetry export for Claude agents. Off by default. */
   telemetry: Telemetry
-  /** Remote start: an MCP server that starts workspaces (docs/prd/remote-start.md). Off by default. */
-  remoteStart?: RemoteStart
   /** Wake an idle orchestrator when a workspace it started finishes, so it checks and reports back. */
   orchestratorAutoUpdates: boolean
   /**
@@ -1137,8 +1132,6 @@ export interface Api {
   mcpReconnect(repoId: string, name: string): Promise<McpServerView[]>
   /** Opens Terminal on Claude Code's /mcp screen to sign in to a server. */
   mcpSignIn(repoId: string): Promise<void>
-  /** Whether Remote start's MCP server is listening (shared/remoteStart.ts). */
-  remoteStartStatus(): Promise<RemoteStartStatus>
   pluginsInstalled(repoId: string): Promise<InstalledPlugin[]>
   pluginsAvailable(repoId: string, fresh?: boolean): Promise<AvailablePlugin[]>
   pluginMarketplaces(repoId: string): Promise<Marketplace[]>
