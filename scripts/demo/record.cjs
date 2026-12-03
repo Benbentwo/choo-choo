@@ -536,6 +536,48 @@ const scenes = {
       await d.wait(800)
     }),
 
+  // The chat's outline: a slim rail of ticks on its right edge, one per message you sent. Hovering lists
+  // them by first line, and clicking one jumps there.
+  'chat-outline': () =>
+    record('chat-outline', { script: 'chat-outline.json' }, async (d) => {
+      await d.wait(500)
+      await d.menu('toggle-terminal')
+      await startWorkspace(d, 'Add a packing list to each trip')
+      await d.page.getByText('Want suggestions based on', { exact: false }).first().waitFor({ timeout: 40_000 })
+      const send = async (text, reply) => {
+        await d.page.getByTestId('composer-input').first().click()
+        await d.page.keyboard.type(text, { delay: 4 })
+        await d.page.keyboard.press('Enter')
+        await d.page.getByText(reply, { exact: false }).first().waitFor({ timeout: 30_000 })
+        await d.wait(600)
+      }
+      await send('Show an empty state when the list has nothing in it', 'Nothing packed yet')
+      await send('Suggest items from the weather forecast', 'kept the rules in one table')
+      await send('Run the tests for the packing list', 'All 18 packing tests pass')
+      await send('Add a way to share the list', 'A toast confirms the copy')
+      await d.menu('toggle-right')
+      await d.wait(800)
+      d.startGif()
+      const rail = d.page.getByTestId('chat-outline').first()
+      await d.moveTo(rail, 900)
+      await d.wait(900)
+      const list = d.page.getByTestId('chat-outline-list').first()
+      await d.moveTo(list.getByRole('button', { name: 'Run the tests for the packing list' }), 500)
+      await d.wait(500)
+      await d.shot?.('1-hover')
+      await d.click(list.getByRole('button', { name: 'Add a packing list to each trip' }), 500)
+      await d.wait(1400)
+      await d.moveTo(d.page.getByText('Packing suggestions now use', { exact: false }).first(), 500)
+      await d.wait(1200)
+      await d.shot?.('2-jumped')
+      // A tick jumps too, without opening the list first.
+      await d.click(rail.getByRole('button', { name: 'Suggest items from the weather forecast' }).last(), 900)
+      await d.wait(1400)
+      await d.moveTo(d.page.getByText('Packing suggestions now use', { exact: false }).first(), 500)
+      await d.wait(1200)
+      await d.shot?.('3-tick')
+    }),
+
   // The ring in the message box shows how full this chat's context window is; click it for the graphs.
   'context-ring': () =>
     record('context-ring', { script: 'context-ring.json' }, async (d) => {
@@ -665,7 +707,7 @@ const scenes = {
 
   // The PRs page: PRs waiting on your review and your own, grouped by repo, with filters.
   'prs-page': () =>
-    record('prs-page', { gh: 'prs.json' }, async (d) => {
+    record('prs-page', { gh: 'prs.json', opts: { fps: 7 } }, async (d) => {
       await d.wait(600)
       await d.click(d.side('PRs'))
       await d.wait(1800)
@@ -710,7 +752,15 @@ const scenes = {
       await d.page.keyboard.press('Escape')
       await d.wait(500)
       await d.click(d.page.getByRole('button', { name: 'Reset' }))
-      await d.wait(2000)
+      await d.wait(1600)
+      // Sort, remembered on this computer: the biggest changes first, repos following their first PR.
+      await d.click(d.page.getByRole('button', { name: /^Sort:/ }))
+      await d.wait(800)
+      await d.shot?.('prs-sort-menu')
+      await d.click(d.page.locator('.fixed.z-50').getByRole('button', { name: 'Largest change' }))
+      await d.moveTo(d.page.getByText('Offline trail maps'))
+      await d.wait(1800)
+      await d.shot?.('prs-sorted')
     }),
 
   // GitHub links in a reply turn into short pills with a state dot; hovering one shows a small card.

@@ -27,18 +27,21 @@ export type OutlineEntry = { id: string; label: string }
 
 const MAX_LABEL = 80
 
-/** One entry per message the person sent, labelled the way the chat shows it, for the outline beside the chat. */
+/**
+ * One entry per message the person sent, labelled the way the chat shows it, for the chat's outline.
+ * Messages the app sent on its own (automatic updates, the advisor, resuming after a restart) aren't
+ * chapters the person wrote, so they're left out.
+ */
 export function chatOutline(items: ChatItem[]): OutlineEntry[] {
   const out: OutlineEntry[] = []
   for (const it of items) {
-    if (it.kind !== 'user' || it.unsent) continue
+    if (it.kind !== 'user' || it.unsent || it.fromAdvisor || it.afterRestart || parseAutoUpdate(it.text)) continue
     out.push({ id: it.id, label: outlineLabel(it.text, (it.images?.length ?? 0) > 0) })
   }
   return out
 }
 
 function outlineLabel(text: string, hasImages: boolean): string {
-  if (parseAutoUpdate(text)) return 'Automatic update'
   const button = buttonAction(text)
   if (button) return button
   const body = stripRunMarker(stripRouted(text).text).text

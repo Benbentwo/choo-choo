@@ -171,7 +171,18 @@ function newChat(workspaceId: string): Chat {
   return chat
 }
 
-async function createWorkspace(repoId: string, source?: WorkspaceSource, folders: string[] = [], opts: { baseRef?: string; branch?: string } = {}) {
+/** A workspace's latest non-review chat, or a new one when it has none. */
+function chatFor(ws: Workspace): Chat {
+  const chats = store.get().chats.filter((c) => c.workspaceId === ws.id)
+  return chats.filter((c) => !c.review).at(-1) ?? chats.at(-1) ?? newChat(ws.id)
+}
+
+/**
+ * `reuse`: for a PR source, hand back the workspace already holding that PR instead of failing on its branch.
+ * Only the PRs page and link cards ask for it; other callers (orchestrator, New Workspace) make their own
+ * decision, so they never take over a workspace the person opened.
+ */
+async function createWorkspace(repoId: string, source?: WorkspaceSource, folders: string[] = [], opts: { baseRef?: string; branch?: string; reuse?: boolean } = {}) {
   const s = store.get()
   const repo = s.repos.find((r) => r.id === repoId)
   if (!repo) throw new Error('Unknown repo')
@@ -194,6 +205,9 @@ async function createWorkspace(repoId: string, source?: WorkspaceSource, folders
   } else if (source?.kind === 'pr') {
     const pr = await gh.prHead(repo.path, source.number)
     branch = pr.isCrossRepository ? `pr-${source.number}` : pr.headRefName
+    // One workspace per PR: a second worktree on its branch would fail, so reuse the one already there.
+    const existing = opts.reuse ? workspaceForPr(s.workspaces, repoId, { number: source.number, branch }) : undefined
+    if (existing) return { workspace: existing, chat: chatFor(existing), context: undefined }
     if (pr.isCrossRepository) await git.addWorktreeForPull(repo.path, path, source.number, branch)
     else await git.addWorktreeForPrBranch(repo.path, path, source.number, branch)
     title = `#${source.number} ${pr.title}`
@@ -1226,7 +1240,7 @@ function registerIpc() {
     if (r && branch.trim()) r.defaultBranch = branch.trim()
     store.save()
   })
-  h('ws:create', (repoId: string, source?: WorkspaceSource, folders?: string[]) => createWorkspace(repoId, source, folders))
+  h('ws:create', (repoId: string, source?: WorkspaceSource, folders?: string[], o?: { reuse?: boolean }) => createWorkspace(repoId, source, folders, { reuse: !!o?.reuse }))
   h('files:pick', async () => {
     const r = await dialog.showOpenDialog(win!, { properties: ['openFile', 'multiSelections'], message: 'Give the agent these files' })
     return r.canceled ? [] : r.filePaths
