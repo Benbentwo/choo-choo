@@ -10,7 +10,7 @@ import { isTheirs, type CommentDest, type PrHeadSync, type PrReviewInfo } from '
 import type { Interdiff } from '@shared/reviewUpdates'
 import * as L from '@shared/layout'
 import { diffBase } from '@shared/stack'
-import { DEFAULT_SETTINGS, type BackgroundTask, type Effort, type ModelId, type ModelDetails, type WorkspaceSource, type PermissionRequest, type AppState, type Chat, type ChatItem, type DiffStats, type Repo, type RepoGroup, type PrInfo, type Settings, type Workspace, type Leftover, type StackStatus, type ReviewFinding } from '@shared/types'
+import { DEFAULT_SETTINGS, type BackgroundTask, type Effort, type ModelId, type ModelDetails, type WorkspaceSource, type PermissionRequest, type AppState, type Chat, type ChatItem, type DiffStats, type Repo, type RepoGroup, type PrInfo, type PrComment, type Settings, type Workspace, type Leftover, type StackStatus, type ReviewFinding } from '@shared/types'
 import type { DiscussionTurn } from '@shared/draftDiscussion'
 
 export type Doc = L.Doc
@@ -100,6 +100,8 @@ interface UI {
   openDoc: Record<string, Doc | null>
   /** Comments on diff lines, per workspace: queued for the agent, or drafts in the person's GitHub review. */
   codeComments: Record<string, CodeComment[]>
+  /** PR review feedback queued in a workspace's composer, sent with the next message. */
+  prQueue: Record<string, PrComment[]>
   droppedDrafts: Record<string, DroppedDraft[]>
   /** Review chats whose findings were turned into GitHub review drafts (once each). */
   draftedReviews: string[]
@@ -205,6 +207,7 @@ export const useStore = create<UI>((set, get) => ({
   activeChat: {},
   openDoc: {},
   codeComments: loadCodeComments(),
+  prQueue: loadPrQueue(),
   droppedDrafts: loadDropped(),
   draftedReviews: loadDraftedReviews(),
   prReview: {},
@@ -1084,6 +1087,33 @@ function loadDraftedReviews(): string[] {
   } catch {
     return []
   }
+}
+
+function loadPrQueue(): Record<string, PrComment[]> {
+  try {
+    return JSON.parse(localStorage.getItem('prQueue') ?? '{}') as Record<string, PrComment[]>
+  } catch {
+    return {}
+  }
+}
+
+/** The PR comments waiting in a workspace's composer as chips. */
+export function setPrQueue(wsId: string, fn: (list: PrComment[]) => PrComment[]) {
+  const st = useStore.getState()
+  const all = { ...st.prQueue, [wsId]: fn(st.prQueue[wsId] ?? []) }
+  if (!all[wsId].length) delete all[wsId]
+  st.set({ prQueue: all })
+  try {
+    localStorage.setItem('prQueue', JSON.stringify(all))
+  } catch {
+    /* storage unavailable */
+  }
+}
+
+/** Adds PR comments to the composer of the workspace's chat, once each, and switches to that chat. */
+export function queuePrComments(wsId: string, chatId: string | undefined, items: PrComment[]) {
+  if (chatId) useStore.getState().setActiveChat(wsId, chatId)
+  setPrQueue(wsId, (list) => [...list, ...items.filter((c) => !list.some((x) => x.id === c.id))])
 }
 
 export function setCodeComments(wsId: string, fn: (list: CodeComment[]) => CodeComment[]) {

@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useWorkspaceMode } from '../prReview'
 import { inOpenFence } from '../markdown'
-import type { Chat, Effort, ExtraAgentId, ModelId, OutputStyleInfo, Permission, SlashCommandInfo, Workspace } from '@shared/types'
-import { useStore, reportError, modelLabel, setCodeComments, codeCommentsMessage, destOf, reviewTarget, openDoc } from '../store'
+import type { Chat, Effort, PrComment, ExtraAgentId, ModelId, OutputStyleInfo, Permission, SlashCommandInfo, Workspace } from '@shared/types'
+import { useStore, reportError, modelLabel, setCodeComments, codeCommentsMessage, destOf, reviewTarget, openDoc, setPrQueue } from '../store'
+import { feedbackWhere, prCommentsPrompt, prOfComment } from '@shared/prComments'
 import { IconDown, IconFile, IconImage, IconPlus, IconStop, IconUp, IconX } from '../icons'
 import { keyLabel } from '../keys'
 import { applyCompletion, findTrigger, rank, type Trigger } from '../autocomplete'
@@ -98,6 +99,22 @@ function StopButton({ chat, subtle }: { chat: Chat; subtle: boolean }) {
   )
 }
 
+const EMPTY_QUEUE: PrComment[] = []
+
+/** A queued PR review comment: who wrote it and where, with the text on hover. */
+function PrCommentChip({ c, remove }: { c: PrComment; remove: () => void }) {
+  return (
+    <span className="flex max-w-[260px] items-center gap-1.5 rounded-md border border-accent/40 bg-raised px-2 py-0.5 text-[11px]" title={`@${c.author} · ${feedbackWhere(c)}\n\n${c.body}`}>
+      <span className="shrink-0 text-muted">@{c.author}</span>
+      <span className="shrink-0 font-mono text-faint">{feedbackWhere(c)}</span>
+      <span className="truncate text-fg/80">{c.body || 'Changes requested'}</span>
+      <button title="Remove comment" className="shrink-0 text-faint hover:text-fg" onClick={remove}>
+        <IconX width={10} height={10} />
+      </button>
+    </span>
+  )
+}
+
 export function Composer({ chat, ws }: { chat: Chat; ws: Workspace }) {
   const limited = useStore((s) => !!s.usageLimit)
   const { mode } = useWorkspaceMode(ws)
@@ -112,9 +129,10 @@ export function Composer({ chat, ws }: { chat: Chat; ws: Workspace }) {
   // GitHub review drafts wait in the Review tab; only agent comments go with a chat message.
   const codeComments = allComments.filter((c) => destOf(c) === 'agent')
   const prReview = useStore((s) => s.prReview[ws.id])
+  const prQueue = useStore((s) => s.prQueue[ws.id]) ?? EMPTY_QUEUE
   /** Paths of attached files that aren't pictures; the message lists them for the agent to read. */
   const [attached, setAttached] = useState<string[]>([])
-  const hasContent = !!text.trim() || images.length > 0 || attached.length > 0 || codeComments.length > 0
+  const hasContent = !!text.trim() || images.length > 0 || attached.length > 0 || codeComments.length > 0 || prQueue.length > 0
   const [dragging, setDragging] = useState(false)
   const [goalOpen, setGoalOpen] = useState(false)
   const [goalText, setGoalText] = useState('')
@@ -221,8 +239,12 @@ export function Composer({ chat, ws }: { chat: Chat; ws: Workspace }) {
   }
 
   const submit = async () => {
-    const typed = text.trim() || (images.length && !attached.length && !codeComments.length ? 'See the attached image.' : '')
-    const t = withAttachedFiles(codeComments.length ? codeCommentsMessage(codeComments, typed, reviewTarget(prReview, mode)) : typed, attached)
+    const typed = text.trim() || (images.length && !attached.length && !codeComments.length && !prQueue.length ? 'See the attached image.' : '')
+    const body = withAttachedFiles(codeComments.length ? codeCommentsMessage(codeComments, typed, reviewTarget(prReview, mode)) : typed, attached)
+    // Queued PR feedback leads, so the chat outline still names the message.
+    const pr = prQueue.length ? (prReview?.pr ?? prOfComment(prQueue[0])) : undefined
+    if (prQueue.length && !pr) return reportError(new Error("Couldn't tell which PR the queued comments are from"))
+    const t = pr ? prCommentsPrompt(pr, prQueue, body) : body
     if (!t) return
     const imgs = images
     setText('')
@@ -230,6 +252,7 @@ export function Composer({ chat, ws }: { chat: Chat; ws: Workspace }) {
     setAttached([])
     setTrigger(null)
     if (codeComments.length) setCodeComments(ws.id, (list) => list.filter((c) => destOf(c) !== 'agent'))
+    if (prQueue.length) setPrQueue(ws.id, () => [])
     try {
       await window.api.sendMessage(chat.id, t, imgs)
     } catch (e) {
@@ -357,6 +380,13 @@ export function Composer({ chat, ws }: { chat: Chat; ws: Workspace }) {
                   <IconX width={10} height={10} />
                 </button>
               </span>
+            ))}
+          </div>
+        )}
+        {prQueue.length > 0 && (
+          <div className="flex flex-wrap gap-1.5 px-3 pt-2.5" data-testid="pr-comment-chips">
+            {prQueue.map((c) => (
+              <PrCommentChip key={c.id} c={c} remove={() => setPrQueue(ws.id, (list) => list.filter((x) => x.id !== c.id))} />
             ))}
           </div>
         )}

@@ -739,7 +739,8 @@ stack.init({
     store.upsertItem(chat.id, item)
     emitChat(chat.id, { item })
   },
-  defaultBranch: (ws) => store.get().repos.find((r) => r.id === ws.repoId)?.defaultBranch ?? ws.baseRef.replace(/^origin\//, '')
+  defaultBranch: (ws) => store.get().repos.find((r) => r.id === ws.repoId)?.defaultBranch ?? ws.baseRef.replace(/^origin\//, ''),
+  ignoredCommenters: (ws) => store.get().repos.find((r) => r.id === ws.repoId)?.ignoredCommenters
 })
 
 /** What add-on views may ask the app to do; see addonApi.ts for the permission checks in front of it. */
@@ -1247,6 +1248,13 @@ function registerIpc() {
   h('repo:prompt', (id: string, prompt: PromptCustom | undefined) => {
     const r = store.get().repos.find((x) => x.id === id)
     if (r) r.systemPrompt = prompt?.text.trim() ? prompt : undefined
+    store.save()
+  })
+  h('repo:ignoredCommenters', (id: string, logins: string[]) => {
+    const r = store.get().repos.find((x) => x.id === id)
+    if (!r) return
+    const list = Array.isArray(logins) ? [...new Set(logins.filter((x) => typeof x === 'string').map((x) => x.trim()).filter(Boolean))] : []
+    r.ignoredCommenters = list.length ? list : undefined
     store.save()
   })
   h('repo:base', (id: string, branch: string) => {
