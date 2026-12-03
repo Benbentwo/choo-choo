@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import type { WhatsNewAction, WhatsNewEntry } from '@shared/whatsNew'
 import { useStore, reportError } from '../store'
@@ -98,32 +98,53 @@ function WhatsNewCard({ entries, onClose, onShow }: { entries: WhatsNewEntry[]; 
   const [i, setI] = useState(0)
   const e = entries[Math.min(i, entries.length - 1)]
   const many = entries.length > 1
+  const last = i === entries.length - 1
+  const go = useCallback((d: number) => setI((n) => Math.max(0, Math.min(n + d, entries.length - 1))), [entries.length])
+  // Esc is Skip: closes the card and marks every highlight in it seen.
   useEscape(onClose)
+  // A horizontal trackpad swipe moves one slide. Momentum keeps sending wheel events, so one swipe
+  // counts once: the next needs a quiet moment first.
+  const swipe = useRef({ dx: 0, locked: false, timer: 0 })
+  const onWheel = (ev: React.WheelEvent) => {
+    if (!many || Math.abs(ev.deltaX) <= Math.abs(ev.deltaY)) return
+    const w = swipe.current
+    window.clearTimeout(w.timer)
+    w.timer = window.setTimeout(() => Object.assign(w, { dx: 0, locked: false }), 200)
+    if (w.locked) return
+    w.dx += ev.deltaX
+    if (Math.abs(w.dx) < 40) return
+    go(w.dx > 0 ? 1 : -1)
+    Object.assign(w, { dx: 0, locked: true })
+  }
+  useEffect(() => () => window.clearTimeout(swipe.current.timer), [])
   useEffect(() => {
     if (!many) return
     const k = (ev: KeyboardEvent) => {
-      if (ev.key === 'ArrowRight') setI((n) => Math.min(n + 1, entries.length - 1))
-      if (ev.key === 'ArrowLeft') setI((n) => Math.max(n - 1, 0))
+      if (ev.key === 'ArrowRight') go(1)
+      if (ev.key === 'ArrowLeft') go(-1)
     }
     window.addEventListener('keydown', k)
     return () => window.removeEventListener('keydown', k)
-  }, [many, entries.length])
+  }, [many, go])
   const gif = GIFS[e.gif]
   return createPortal(
     <div className="anim-backdrop no-drag fixed inset-0 z-[60] grid place-items-center bg-black/50" onMouseDown={(ev) => ev.target === ev.currentTarget && onClose()}>
-      <div role="dialog" aria-label="What’s new" className="anim-pop w-[600px] max-w-[92vw] overflow-hidden rounded-xl border border-line bg-panel shadow-2xl" data-testid="whats-new-card">
+      <div role="dialog" aria-label="What’s new" className="anim-pop w-[600px] max-w-[92vw] overflow-hidden rounded-xl border border-line bg-panel shadow-2xl" data-testid="whats-new-card" onWheel={onWheel}>
         <div className="border-b border-line bg-bg">
           {gif ? <img src={gif} alt="" className="block aspect-video w-full object-contain" /> : <div className="aspect-video w-full" />}
         </div>
         <div className="px-5 pb-4 pt-3.5">
-          <div className="mb-0.5 text-[11px] font-medium uppercase tracking-wide text-faint">What’s new{many ? ` · ${i + 1} of ${entries.length}` : ''}</div>
+          <div className="mb-0.5 text-[11px] font-medium uppercase tracking-wide text-faint">What’s new</div>
           <div className="text-[15px] font-semibold">{e.title}</div>
           <p className="mt-1 text-[13px] text-muted">{e.body}</p>
         </div>
         <div className="flex items-center gap-2 border-t border-line px-5 py-3">
           {many && (
             <>
-              <button className={btn} aria-label="Previous" disabled={i === 0} onClick={() => setI(i - 1)}>
+              <button className={`${btn} mr-1`} onClick={onClose} title="Close and don’t show these again (Esc)">
+                Skip
+              </button>
+              <button className={btn} aria-label="Previous" disabled={i === 0} onClick={() => go(-1)}>
                 ‹
               </button>
               <div className="flex items-center gap-1.5">
@@ -136,9 +157,12 @@ function WhatsNewCard({ entries, onClose, onShow }: { entries: WhatsNewEntry[]; 
                   />
                 ))}
               </div>
-              <button className={btn} aria-label="Next" disabled={i === entries.length - 1} onClick={() => setI(i + 1)}>
+              <button className={btn} aria-label="Next slide" disabled={last} onClick={() => go(1)}>
                 ›
               </button>
+              <span className="ml-1 text-[11.5px] tabular-nums text-faint" data-testid="whats-new-counter">
+                {i + 1} of {entries.length}
+              </span>
             </>
           )}
           <div className="flex-1" />
@@ -147,9 +171,15 @@ function WhatsNewCard({ entries, onClose, onShow }: { entries: WhatsNewEntry[]; 
               Show me
             </button>
           )}
-          <button className={primary} autoFocus onClick={onClose}>
-            Got it
-          </button>
+          {last ? (
+            <button key="done" className={primary} autoFocus onClick={onClose}>
+              Got it
+            </button>
+          ) : (
+            <button key="next" className={primary} autoFocus onClick={() => go(1)}>
+              Next
+            </button>
+          )}
         </div>
       </div>
     </div>,

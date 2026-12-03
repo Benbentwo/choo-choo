@@ -29,7 +29,11 @@ The request: after the app updates and restarts, the first launch shows a card w
 
 ## User experience
 
-**After an update.** On the first launch after Choo Choo updates, a card opens over the app. Each highlight is a slide: the GIF across the top, autoplaying in a loop, then the title and a short description. With more than one, ‹ › buttons, dots and the arrow keys move between them, and the header says "2 of 3". The footer has **Show me** (when the highlight points at something) and **Got it**. Got it, Esc or a click outside closes the card; its highlights won't show again.
+**After an update.** On the first launch after Choo Choo updates, a card opens over the app. Each highlight is a slide: the GIF across the top, autoplaying in a loop, then the title and a short description. Every new feature since the last version you opened goes in this one card, including features from versions you skipped, oldest first. An update with no new features shows no card.
+
+With more than one slide, the ‹ › buttons, the dots, the arrow keys and a horizontal swipe on the trackpad move between them, and a counter says "1 of 3". The footer has **Skip** on every slide, then **Show me** (when the highlight points at something), then the primary button: **Next** on earlier slides, **Got it** on the last. A single highlight has no Skip, no counter and no arrows, only Show me and Got it.
+
+Skip, Esc, a click outside the card, or Got it on the last slide closes the card and marks every highlight in it as seen, including slides you didn't reach. None of them show again.
 
 **Show me** closes the card, opens the place the feature lives (for example Settings › Updates), dims the window except the feature and puts a small popover beside it with the title and Got it. Clicking anywhere or Esc ends it. If the feature isn't on screen (say it needs an open workspace), the card just closes.
 
@@ -40,6 +44,7 @@ The request: after the app updates and restarts, the first launch shows a card w
 ## Requirements
 
 1. Highlights live in [`src/shared/whatsNew.ts`](../../src/shared/whatsNew.ts) (`WHATS_NEW`): `{ version, id, title, body, gif, target?, action? }`. `version` is a release (x.y.z). `id` is unique forever. `target` is a `data-tour` value. `action` opens a Settings section.
+   - Entries are only for **user-visible features**: something a person can see or do that they couldn't before. Fixes, performance, refactors, docs and dependency bumps belong in the release notes, not here. A release with no entry shows no card.
 2. GIFs live in `src/renderer/src/assets/whats-new/`, are 800 px wide or less, under 2 MB, and loop. A test fails when a GIF is missing or too big.
 3. The main process keeps `lastSeenVersion` and `seenHighlights` in `state.json`. On launch, before anything else saves state, it decides the card:
    - No `state.json` (fresh install): record this version and every highlight up to it; show nothing.
@@ -47,10 +52,11 @@ The request: after the app updates and restarts, the first launch shows a card w
    - Nothing to show: record this version straight away.
    - Highlights off: record them as seen without showing.
    - `lastSeenVersion` never goes down, so a downgrade, or `npm run dev` at 0.1.0 sharing the data folder, shows nothing and changes nothing.
-4. Highlights are marked seen only when the card is dismissed or finished.
-5. "Show me" runs the action, then looks for `[data-tour="<target>"]` for up to 1.5 s, scrolls it into view and spotlights it. If it never appears, or disappears, the spotlight goes away. No new dependencies.
-6. The card and spotlight render through `createPortal(..., document.body)` with `no-drag`, above Settings. Esc closes only the top layer.
-7. The command palette's **What's new** and Settings › Updates **See highlights** reopen the card with the newest release's highlights (`latestHighlights`), without changing what's seen.
+4. All pending highlights, across every version since the last one opened, go in one card. With several, ‹ ›, dots, arrow keys and a horizontal trackpad swipe move between slides. One swipe moves one slide, and momentum doesn't skip ahead. A "1 of N" counter shows. The primary button says **Next** until the last slide, then **Got it**.
+5. **Skip** is in the footer on every slide when there's more than one. Skip, Esc, a click outside the card and Got it all close the card and mark every highlight in it seen. Nothing is marked seen until then.
+6. "Show me" runs the action, then looks for `[data-tour="<target>"]` for up to 1.5 s, scrolls it into view and spotlights it. If it never appears, or disappears, the spotlight goes away. No new dependencies.
+7. The card and spotlight render through `createPortal(..., document.body)` with `no-drag`, above Settings. Esc closes only the top layer.
+8. The command palette's **What's new** and Settings › Updates **See highlights** reopen the card with the newest release's highlights (`latestHighlights`), without changing what's seen.
 
 ## Design
 
@@ -65,7 +71,7 @@ The request: after the app updates and restarts, the first launch shows a card w
 
 1. Give the feature's element a `data-tour="<name>"` if Show me should point at it.
 2. Record a GIF (below) into `src/renderer/src/assets/whats-new/<id>.gif`.
-3. Add an entry to `WHATS_NEW` with the version it ships in: the next stable version, which is Release Drafter's draft (`gh release list` shows it as Draft). If a `feature` label bumps the next version past it, change the entry to match.
+3. Only for a user-visible feature (see requirement 1). Add an entry to `WHATS_NEW` with the version it ships in: the next stable version, which is Release Drafter's draft (`gh release list` shows it as Draft). If a `feature` label bumps the next version past it, change the entry to match.
 
 ### Recording a GIF
 
@@ -97,7 +103,7 @@ The README GIF tooling ([demo-gifs.md](../demo-gifs.md)) records scripted scenes
 
 ## Testing
 
-`test/whats-new.test.ts` covers fresh installs (stable and beta), the version range, betas counting as their release, beta to stable without repeats, versions with no highlights, downgrades, installs from before this feature, the setting off, and that every bundled GIF exists and is under 2 MB. By hand: `CHOO_WHATS_NEW=0.4.1 npm run dev`, then Show me, Esc, and both reopen paths.
+`test/whats-new.test.ts` covers fresh installs (stable and beta), the version range, several highlights across skipped versions in one card (and Skip clearing them all), betas counting as their release, beta to stable without repeats, versions with no highlights, downgrades, installs from before this feature, the setting off, and that every bundled GIF exists and is under 2 MB. By hand: `CHOO_WHATS_NEW=0.4.1 npm run dev`, then Show me, Esc, and both reopen paths. To try several slides, temporarily add entries for the same version.
 
 ## Rollout
 

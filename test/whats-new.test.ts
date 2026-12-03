@@ -33,6 +33,18 @@ describe('whatsNewOnLaunch', () => {
     expect(ids(r.pending)).toEqual(['c', 'd'])
   })
 
+  it('skipped versions: every highlight between them goes in one card, oldest first, and Skip clears them all', () => {
+    const entries = [entry('0.6.0', 'six'), entry('0.4.2', 'four-two'), entry('0.5.0', 'five-a'), entry('0.5.0', 'five-b'), entry('0.7.0', 'seven')]
+    // From 0.4.1 straight to 0.6.0: 0.4.2 and 0.5.0 were never opened.
+    const r = whatsNewOnLaunch({ lastSeenVersion: '0.4.1', seenHighlights: [] }, '0.6.0', on, entries)
+    expect(ids(r.pending)).toEqual(['four-two', 'five-a', 'five-b', 'six'])
+    // Skip (or Esc, or Got it on the last slide) marks the whole card seen.
+    const seen = markSeen({ lastSeenVersion: '0.4.1' }, '0.6.0', r.pending)
+    expect(whatsNewOnLaunch(seen, '0.6.0', on, entries).pending).toEqual([])
+    // The next update only brings its own.
+    expect(ids(whatsNewOnLaunch(seen, '0.7.0', on, entries).pending)).toEqual(['seven'])
+  })
+
   it('betas count as their release, so a highlight added mid-cycle reaches the next beta', () => {
     const first = whatsNewOnLaunch({ lastSeenVersion: '0.4.0', seenHighlights: [] }, '0.4.1-beta.5', on, [entry('0.4.1', 'a')])
     expect(ids(first.pending)).toEqual(['a'])
