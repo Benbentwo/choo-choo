@@ -5,7 +5,7 @@
 | Status | Shipped |
 | Owner | Choo Choo maintainers |
 | Requested by | Ben, 2026-11-09 |
-| Last updated | 2026-11-16 |
+| Last updated | 2026-12-02 |
 
 ## Problem
 
@@ -32,7 +32,7 @@ Today, reviewing someone's PR means finding it on GitHub, then starting a worksp
 - The sidebar's top list has **PRs** under Search, with a count of PRs waiting on your review.
 - Clicking it shows the PRs page in the center. Filters: **To review** (default), **Mine**, **All**, each with a count. The choice is remembered.
 - **To review** also lists open PRs you already reviewed, since GitHub drops the request once you review. Those carry review updates: bold with a dot and reasons when they changed for you, a grey line when an update didn't matter, and an **Updated for you** filter ([Review updates](review-updates.md)).
-- PRs are grouped by repo; repos are ordered by their most recently updated PR. Each row shows title, number, author, last update, lines added and removed, a checks dot (green, red, amber), Approved or Changes requested, and Draft.
+- PRs are grouped by repo. Within a repo they follow the Sort choice, and repos are ordered by their first PR in that order (by default, the most recently updated). Each row shows title, number, author, last update, lines added and removed, a checks dot (green, red, amber), Approved or Changes requested, and Draft.
 - Each repo header has a disclosure arrow. Clicking the header folds the repo so only the header and its PR count show (the count turns accent-colored when a folded PR changed for you); clicking again unfolds it. Option-click folds or unfolds every repo. Folded repos are saved in Settings (`prsCollapsed`) and stay folded after a restart; arrow keys skip their PRs.
 - Click selects a row (arrow keys move, Enter opens). The **Open →** button opens a workspace on the PR's branch and switches the right panel to **Review**, where Start review runs the reviewer. Double-click does the same. The GitHub icon opens the PR in the browser.
 - If a workspace is already on that branch, the row says "workspace open" and the button reads **Go →**.
@@ -40,6 +40,7 @@ Today, reviewing someone's PR means finding it on GitHub, then starting a worksp
 - The list reloads every minute while the page is open, when the window gets focus, and with Refresh. The sidebar count reloads every five minutes in the background.
 - Errors: no gh, or gh not signed in, shows a line saying what to run (`brew install gh`, `gh auth login`).
 - **Filters** (temporary): a row of small dropdowns under the title. **Repo** and **Author** list the values in the loaded PRs with counts (Author has a find box), **Review** (not approved yet, approved, changes requested, you reviewed, you haven't reviewed), **Status** (ready, draft, checks failing, running, passing) and **Updated** (last 24 hours, 3 days, week, 30 days, over a week ago). Choices in one dropdown widen the list (alice or bob); different dropdowns narrow it. A set dropdown is highlighted and names its choice. Clicking an author's name on a row adds them. The view counts follow the filters. Filters stay while you switch pages and come back; **Reset** or a restart clears them. They are never saved.
+- **Sort** (remembered): a dropdown at the right of the filter row. Recently updated (default), Least recently updated, Newest and Oldest (by PR number), Largest change and Smallest change (lines added plus removed), and Title. The choice is saved on this computer, like the view, and Reset leaves it alone.
 - **Repos to watch** (saved): the cogwheel at the top right opens a list of orgs and their repos with tick boxes. Unticked ones never show on the page or in the sidebar count. Saved in Settings on this computer only (`prsHidden`), so a work laptop can leave out personal repos. The cogwheel has a dot when something is unticked.
 - The last good list is saved and shown at once on start-up. When a refresh fails, the page keeps that list and says when it was loaded.
 - The two lists load as separate searches of 50 PRs each, newest first (20 if GitHub times out). One query for both, 100 each with CI status, made GitHub answer HTTP 502.
@@ -54,7 +55,7 @@ Today, reviewing someone's PR means finding it on GitHub, then starting a worksp
 
 ## Design
 
-- `src/shared/prFilters.ts`: the temporary filter dropdowns' options and matching; kept in the renderer store as `prsFilters`.
+- `src/shared/prFilters.ts`: the temporary filter dropdowns' options and matching, kept in the renderer store as `prsFilters`; and the Sort options (`SORTS`, `sortPrs`), with the choice in `localStorage` (`prs-sort`).
 - `src/shared/prInbox.ts`: the GraphQL query (two aliased `search` calls), `parsePrInbox`, `groupByRepo`, `prBranch`.
 - `src/main/github.ts` `prInbox()` runs `gh api graphql`. `src/main/index.ts` `loadPrInbox()` adds `repoId` and `workspaceId`; IPC `prs:inbox`, `Api.prInbox()`.
 - Renderer: `store.ts` holds `prsPage`, `prInbox`, `refreshPrInbox()` and `openPrWorkspace()`; `components/PrInbox.tsx` is the page; `Sidebar.tsx` adds the nav item; `App.tsx` routes to the page and starts the background refresh.
@@ -67,7 +68,7 @@ Today, reviewing someone's PR means finding it on GitHub, then starting a worksp
 
 ## Testing
 
-`test/pr-inbox.test.ts` covers parsing, de-duplication, grouping, filtering and branch names. Checked in the built app under xvfb with a stub gh: listing, filters, opening a workspace on the Review tab, and the "workspace open" state.
+`test/pr-inbox.test.ts` covers parsing, de-duplication, grouping, filtering and branch names; `test/prFilters.test.ts` covers the filters and sorting. Checked in the built app under xvfb with a stub gh: listing, filters, opening a workspace on the Review tab, and the "workspace open" state.
 
 ## Rollout
 

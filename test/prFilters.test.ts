@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { NO_FILTERS, activeCount, applyPrFilters, buttonLabel, REVIEW, toggleValue, valuesWithCounts, type PrFilters } from '../src/shared/prFilters'
+import { NO_FILTERS, activeCount, applyPrFilters, buttonLabel, REVIEW, sortPrs, toggleValue, valuesWithCounts, type PrFilters } from '../src/shared/prFilters'
 import type { InboxPr } from '../src/shared/prInbox'
 
 const now = Date.parse('2026-11-16T12:00:00Z')
@@ -61,5 +61,27 @@ describe('helpers', () => {
     expect(buttonLabel('Author', ['alice'])).toBe('Author: alice')
     expect(buttonLabel('Review', ['unapproved'], REVIEW)).toBe('Review: Not approved yet')
     expect(buttonLabel('Repo', ['a', 'b'])).toBe('Repo: 2')
+  })
+})
+
+describe('sortPrs', () => {
+  const list = [
+    pr({ number: 5, title: 'b', updatedAt: hoursAgo(10), additions: 50, deletions: 0 }),
+    pr({ number: 9, title: 'c', updatedAt: hoursAgo(1), additions: 1, deletions: 1 }),
+    pr({ number: 2, title: 'a', updatedAt: hoursAgo(100), additions: 3, deletions: 300 })
+  ]
+  const order = (id: string) => sortPrs(list, id).map((p) => p.number)
+  it('orders by the chosen field', () => {
+    expect(order('updated')).toEqual([9, 5, 2])
+    expect(order('stale')).toEqual([2, 5, 9])
+    expect(order('newest')).toEqual([9, 5, 2])
+    expect(order('oldest')).toEqual([2, 5, 9])
+    expect(order('largest')).toEqual([2, 5, 9])
+    expect(order('smallest')).toEqual([9, 5, 2])
+    expect(order('title')).toEqual([2, 5, 9])
+  })
+  it('falls back to recently updated and leaves the input alone', () => {
+    expect(order('nope')).toEqual([9, 5, 2])
+    expect(list.map((p) => p.number)).toEqual([5, 9, 2])
   })
 })
