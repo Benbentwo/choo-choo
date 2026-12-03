@@ -179,7 +179,7 @@ Choo Choo is an open-source, community-driven option for people who want to keep
 
 <p align="center">
   <img src="docs/media/gifs/app-updates.gif" alt="An update has downloaded while a chat is running. What's new lists the changes since your version, and Restart when idle waits for the chat to finish before restarting." width="900"><br>
-  <img src="docs/media/gifs/update-dismiss.gif" alt="A downloaded update's Update ready card is dismissed. A small Update button appears in the sidebar footer beside the Settings gear, and clicking it restarts into the new version." width="900">
+  <img src="docs/media/gifs/update-dismiss.gif" alt="The Update available card is dismissed. A small Update button appears in the sidebar footer beside the Settings gear. Clicking it downloads the update with the card still hidden, and clicking it again restarts into the new version." width="900">
 </p>
 
 ## Coming from Conductor
