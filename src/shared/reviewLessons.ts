@@ -11,7 +11,7 @@ export const MAX_LESSONS = 30
 
 /** What the person did to one AI-drafted comment before submitting the review. */
 export type DraftChange =
-  | { kind: 'edited'; where: string; before: string; after: string }
+  | { kind: 'edited'; where: string; before: string; after: string; /** What the person told the agent while talking the draft over. */ said?: string[] }
   | { kind: 'deleted'; where: string; before: string }
 
 /** Which memory a review used: the project the workspace is in, else the repo's own orchestrator memory. */
@@ -87,7 +87,7 @@ const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n)}…` : s
 export function lessonsPrompt(changes: DraftChange[], kept: number, existing: string[]): string {
   const list = changes.slice(0, 20).map((c, i) =>
     c.kind === 'edited'
-      ? `${i + 1}. EDITED at ${c.where}\nAI draft:\n${clip(c.before, 1200)}\nPosted as:\n${clip(c.after, 1200)}`
+      ? `${i + 1}. EDITED at ${c.where}\nAI draft:\n${clip(c.before, 1200)}${c.said?.length ? `\nWhat the reviewer told the AI about it:\n${c.said.map((t) => `- ${clip(t, 400)}`).join('\n')}` : ''}\nPosted as:\n${clip(c.after, 1200)}`
       : `${i + 1}. DELETED at ${c.where} (not posted)\nAI draft:\n${clip(c.before, 1200)}`
   )
   return [
@@ -110,7 +110,7 @@ export function parseLessons(json: unknown): string[] {
   return Array.isArray(list) ? list.filter((l): l is string => typeof l === 'string' && !!l.trim()).map((l) => l.trim().slice(0, 300)).slice(0, 3) : []
 }
 
-type Draft = { file: string; start: number; end: number; text: string; aiText?: string }
+type Draft = { file: string; start: number; end: number; text: string; aiText?: string; discussion?: { who: 'you' | 'agent'; text: string }[] }
 
 const whereOf = (d: Pick<Draft, 'file' | 'start' | 'end'>) => (d.end > 0 ? `${d.file}:${d.start === d.end ? d.start : `${d.start}-${d.end}`}` : d.file)
 const same = (a: string, b: string) => a.replace(/\s+/g, ' ').trim() === b.replace(/\s+/g, ' ').trim()
@@ -125,7 +125,10 @@ export function draftChanges(submitted: Draft[], dropped: Pick<Draft, 'file' | '
   const edited = ai.filter((d) => !same(d.aiText!, d.text))
   return {
     changes: [
-      ...edited.map((d): DraftChange => ({ kind: 'edited', where: whereOf(d), before: d.aiText!, after: d.text })),
+      ...edited.map((d): DraftChange => {
+        const said = (d.discussion ?? []).filter((t) => t.who === 'you').map((t) => t.text)
+        return { kind: 'edited', where: whereOf(d), before: d.aiText!, after: d.text, ...(said.length ? { said } : {}) }
+      }),
       ...dropped.map((d): DraftChange => ({ kind: 'deleted', where: whereOf(d), before: d.text }))
     ],
     kept: ai.length - edited.length

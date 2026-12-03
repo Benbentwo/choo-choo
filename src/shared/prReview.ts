@@ -297,6 +297,16 @@ export function preparedText(c: Pick<ReviewFinding, 'message' | 'suggestion'>): 
   return `${c.message.trim()}\n\n${suggestionBlock(c.suggestion)}`
 }
 
+/**
+ * A comment's text from its message and an optional suggested change (null or blank: none). A
+ * suggestion can go without a message, as on GitHub.
+ */
+export function commentText(message: string, suggestion: string | null | undefined): string {
+  const s = suggestion?.replace(/\n+$/, '')
+  if (s === undefined || s === null || !s.trim()) return message.trim()
+  return message.trim() ? preparedText({ message, suggestion: s }) : suggestionBlock(s)
+}
+
 /** A draft's text split into its message and the suggested change at its end, if it has one. */
 export function splitSuggestion(text: string): { message: string; suggestion?: string } {
   const m = text.match(/^([\s\S]*?)\n*(`{3,})suggestion[ \t]*\n([\s\S]*?)\n?\2[ \t]*\s*$/)

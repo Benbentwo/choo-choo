@@ -1508,6 +1508,7 @@ function registerIpc() {
     const list = (Array.isArray(changes) ? changes : []).filter(
       (c): c is import('@shared/reviewLessons').DraftChange => !!c && typeof c === 'object' && typeof (c as { where?: unknown }).where === 'string' && typeof (c as { before?: unknown }).before === 'string' && ((c as { kind?: unknown }).kind === 'deleted' || ((c as { kind?: unknown }).kind === 'edited' && typeof (c as { after?: unknown }).after === 'string'))
     )
+    for (const c of list) if (c.kind === 'edited' && !(Array.isArray(c.said) && c.said.every((t) => typeof t === 'string'))) delete c.said
     const r = await reviewMem.learnFromReview(findWs(id), store.get(), list, Number(kept) || 0)
     if (r.lessons.length) send('state:changed')
     return r

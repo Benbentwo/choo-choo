@@ -20,6 +20,12 @@ describe('review findings', () => {
     expect(findingsFromItems([a])).toEqual([])
     expect(findingsFromItems([a, u])).toBeNull()
   })
+  it('skips draft discussions, so talking a draft over keeps the review findings', () => {
+    const a = { id: '1', kind: 'assistant' as const, text: '```json\n[{"file":"a.ts","line":1,"message":"m"}]\n```', ts: 1 }
+    const u = { id: '2', kind: 'user' as const, text: '[Draft comment discussion: d1]\nWhy?', ts: 2 }
+    const r = { id: '3', kind: 'assistant' as const, text: 'Because.', ts: 3 }
+    expect(findingsFromItems([a, u, r])).toHaveLength(1)
+  })
 })
 
 
