@@ -51,6 +51,8 @@ export const SETTINGS_INDEX: SettingEntry[] = [
   { section: 'general', label: 'Save usage in project threads', hint: 'Short handoff reports, one update per batch, memory sent only when it changes.', keywords: 'usage limit tokens cheaper savings threads orchestrator handoff' },
   { section: 'general', label: 'GitHub link previews', hint: 'Short pills and hover cards for GitHub links in chat.', keywords: 'hover card popover preview pill url pr pull request issue commit link unfurl' },
   { section: 'general', label: 'Comment bubble', hint: 'The 💬 Comment button at the bottom right for asking for app changes.', keywords: 'feedback comment mode pill floating button report bug suggest cmd shift k' },
+  { section: 'general', label: 'Pick up where you left off', hint: 'Home lists your recent threads and workspaces.', keywords: 'home recent continue resume last active threads workspaces' },
+  { section: 'general', label: 'Slack and Notion mentions on Home', hint: 'Slack threads and Notion pages that mention you, with Start workspace.', keywords: 'home slack notion mentions inbox assigned connectors mcp' },
   { section: 'general', label: 'Workspaces folder', hint: 'Where new workspaces are created.', keywords: 'directory path worktree location disk' },
   { section: 'general', label: 'Import from Conductor', keywords: 'migrate conductor import move' },
   { section: 'general', label: 'Delete archived workspaces after', keywords: 'archive retention cleanup days' },

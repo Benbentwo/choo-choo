@@ -34,6 +34,7 @@ Start here when you join the project, human or agent. These docs hold what the c
 | [Review plan](prd/plan-review.md) | Shipped |
 | [Plan document](prd/plan-document.md) | Shipped |
 | [Integrations](prd/integrations.md) | Notion shipped; Slack and Notion links without sign-in shipped (PR #193); Linear not merged |
+| [Pick up where you left off, and Slack and Notion mentions on Home](prd/home-recent.md) | In review (prototype) |
 | [Add PR comments to chat](prd/pr-comments.md) | Shipped (PR #48) |
 | [Line comments to the agent or a GitHub review](prd/review-comments.md) | Shipped (PR #84) |
 | [AI-drafted review comments in your GitHub review](prd/review.md) | Shipped (PRs #184, #189) |

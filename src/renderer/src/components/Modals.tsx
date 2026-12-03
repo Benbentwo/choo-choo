@@ -573,6 +573,12 @@ function SettingsModal({ onClose }: { onClose: () => void }) {
             <Row label="Comment bubble" hint={keyLabel('Show the 💬 Comment button at the bottom right. Click it, or press ⌘⇧K, then click anything in the app to ask for a change: it opens a workspace on choo-choo or a GitHub issue.')}>
               <input type="checkbox" checked={settings.commentBubble !== false} onChange={(e) => void save({ commentBubble: e.target.checked })} />
             </Row>
+            <Row label="Pick up where you left off" hint="Home lists your most recent project threads and workspaces, with their last message and PR.">
+              <input type="checkbox" checked={settings.homeRecent !== false} onChange={(e) => void save({ homeRecent: e.target.checked })} />
+            </Row>
+            <Row label="Slack and Notion mentions on Home" hint="Home also lists Slack threads and Notion pages that mention you, each with Start workspace. A short Haiku run looks with the Slack and Notion tools Claude Code already has, read only, at most every 15 minutes while Home is open.">
+              <input type="checkbox" checked={!!settings.homeMentions} onChange={(e) => void save({ homeMentions: e.target.checked })} />
+            </Row>
             <Row label="Workspaces folder" hint="Where new workspaces are created. Empty uses ~/choo-choo/workspaces.">
               <input className={`${select} w-44`} defaultValue={settings.workspacesRoot ?? ''} placeholder="~/choo-choo/workspaces" onBlur={(e) => void save({ workspacesRoot: e.target.value })} />
             </Row>

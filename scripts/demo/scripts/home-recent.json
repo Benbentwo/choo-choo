@@ -1,0 +1,43 @@
+{
+  "include": [
+    "workspaces.json",
+    "projects.json"
+  ],
+  "oneShots": [
+    {
+      "match": "^List what mentions me or waits on me in Slack and Notion",
+      "reply": {
+        "sources": [
+          "slack",
+          "notion"
+        ],
+        "items": [
+          {
+            "source": "slack",
+            "title": "Can you take a look at the flaky orders test before the release?",
+            "url": "https://trailhead.slack.com/archives/C024BE91L/p1764750000000100",
+            "where": "#web-team",
+            "who": "maya-chen",
+            "at": "2026-12-03T17:40:00Z"
+          },
+          {
+            "source": "notion",
+            "title": "Launch v2 onboarding: write the checklist for the welcome screen",
+            "url": "https://www.notion.so/trailhead/Launch-v2-onboarding-2b4f1c7e9a8d4e21b3c5d6e7f8091a2b",
+            "where": "Roadmap",
+            "who": "sam-rivera",
+            "at": "2026-12-03T15:10:00Z"
+          },
+          {
+            "source": "slack",
+            "title": "Gift card balance shows $0 after a refund, any idea why?",
+            "url": "https://trailhead.slack.com/archives/C03KQ7N2P/p1764690000000200",
+            "where": "#support-escalations",
+            "who": "jordan-lee",
+            "at": "2026-12-02T22:05:00Z"
+          }
+        ]
+      }
+    }
+  ]
+}

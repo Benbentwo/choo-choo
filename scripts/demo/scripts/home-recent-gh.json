@@ -1,0 +1,33 @@
+{
+  "pr": {
+    "repo": "trailhead/web",
+    "number": 482,
+    "title": "Promo code in the cart",
+    "author": "sam-rivera",
+    "viewer": "sam-rivera",
+    "branches": {
+      "apple-pay-button": {
+        "repo": "trailhead/web",
+        "number": 486,
+        "title": "Apple Pay button in checkout",
+        "review": "APPROVED"
+      },
+      "payment-intent-endpoint": {
+        "repo": "trailhead/api",
+        "number": 241,
+        "title": "Payment intent endpoint"
+      },
+      "dark-mode-toggle": {
+        "repo": "trailhead/web",
+        "number": 488,
+        "title": "Dark mode toggle",
+        "draft": true
+      },
+      "fix-flaky-orders-test": {
+        "repo": "trailhead/web",
+        "number": 490,
+        "title": "Fix flaky orders test"
+      }
+    }
+  }
+}

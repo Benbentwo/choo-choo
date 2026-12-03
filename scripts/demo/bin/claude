@@ -22,7 +22,16 @@ if (args[0] && !args[0].startsWith('-')) {
   process.exit(0)
 }
 
-const script = process.env.CHOO_DEMO_SCRIPT ? JSON.parse(readFileSync(process.env.CHOO_DEMO_SCRIPT, 'utf8')) : { turns: [] }
+const readScript = (file) => {
+  const s = JSON.parse(readFileSync(file, 'utf8'))
+  // `include`: other scripts (next to this one) whose titles, turns and oneShots come after this script's own.
+  for (const name of s.include ?? []) {
+    const inc = readScript(require('node:path').join(require('node:path').dirname(file), name))
+    for (const k of ['titles', 'turns', 'oneShots']) s[k] = [...(s[k] ?? []), ...(inc[k] ?? [])]
+  }
+  return s
+}
+const script = process.env.CHOO_DEMO_SCRIPT ? readScript(process.env.CHOO_DEMO_SCRIPT) : { turns: [] }
 const speed = Number(process.env.CHOO_DEMO_SPEED || 1)
 // A resumed chat keeps its session, so its transcript (and usage graphs) carry on.
 const argValue = (flag) => (args.find((a) => a.startsWith(`${flag}=`)) ?? '').slice(flag.length + 1) || (args.includes(flag) ? args[args.indexOf(flag) + 1] : '')

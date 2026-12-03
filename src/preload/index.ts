@@ -42,6 +42,8 @@ const api: Api = {
   applyReflection: inv('reflect:apply') as Api['applyReflection'],
   workspacePreview: inv('ws:preview') as Api['workspacePreview'],
   workspaceActivity: inv('ws:activity') as Api['workspaceActivity'],
+  chatActivity: inv('home:chatActivity') as Api['chatActivity'],
+  homeMentions: inv('home:mentions') as Api['homeMentions'],
   searchFiles: inv('ws:grep') as Api['searchFiles'],
   cleanupArchives: inv('archive:cleanup') as Api['cleanupArchives'],
   renameWorkspace: inv('ws:rename') as Api['renameWorkspace'],

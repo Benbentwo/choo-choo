@@ -22,12 +22,13 @@ async function limited<T>(fn: () => Promise<T>): Promise<T> {
 
 /**
  * The PR of a workspace's branch for its sidebar row: null when there is none, undefined until known.
- * Reloads when the PR watcher sees a change. Skips workspaces that can't have a PR.
+ * Reloads when the PR watcher sees a change. Skips workspaces that can't have a PR. `anyRemote` also
+ * asks for repos whose origin isn't known to be on GitHub (Home asks for only a few rows).
  */
-export function usePrState(ws: Workspace, repo: Repo | undefined): PrInfo | null | undefined {
+export function usePrState(ws: Workspace, repo: Repo | undefined, anyRemote = false): PrInfo | null | undefined {
   const version = useStore((s) => s.prVersion[ws.id] ?? 0)
   const [pr, setPr] = useState(() => cache.get(ws.id)?.pr)
-  const can = !!repo?.githubOwner && !ws.orchestrator && !ws.archived && ws.branch !== repo.defaultBranch
+  const can = !!repo && (anyRemote || !!repo.githubOwner) && !ws.orchestrator && !ws.archived && ws.branch !== repo.defaultBranch
   useEffect(() => {
     if (!can) return setPr(undefined)
     const cached = cache.get(ws.id)
