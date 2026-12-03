@@ -171,6 +171,12 @@ function newChat(workspaceId: string): Chat {
   return chat
 }
 
+/** A workspace's latest non-review chat, or a new one when it has none. */
+function chatFor(ws: Workspace): Chat {
+  const chats = store.get().chats.filter((c) => c.workspaceId === ws.id)
+  return chats.filter((c) => !c.review).at(-1) ?? chats.at(-1) ?? newChat(ws.id)
+}
+
 async function createWorkspace(repoId: string, source?: WorkspaceSource, folders: string[] = [], opts: { baseRef?: string; branch?: string } = {}) {
   const s = store.get()
   const repo = s.repos.find((r) => r.id === repoId)
@@ -194,6 +200,9 @@ async function createWorkspace(repoId: string, source?: WorkspaceSource, folders
   } else if (source?.kind === 'pr') {
     const pr = await gh.prHead(repo.path, source.number)
     branch = pr.isCrossRepository ? `pr-${source.number}` : pr.headRefName
+    // One workspace per PR: a second worktree on its branch would fail, so reuse the one already there.
+    const existing = workspaceForPr(s.workspaces, repoId, { number: source.number, branch })
+    if (existing) return { workspace: existing, chat: chatFor(existing), context: undefined }
     if (pr.isCrossRepository) await git.addWorktreeForPull(repo.path, path, source.number, branch)
     else await git.addWorktreeForPrBranch(repo.path, path, source.number, branch)
     title = `#${source.number} ${pr.title}`
