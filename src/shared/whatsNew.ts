@@ -82,6 +82,13 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     title: 'Address PR comments with your own note',
     body: 'Address N comments now adds the feedback to the message box as chips, so you can drop some and add a note before sending. Show comments in the PR menu lists them, and Ignore @author leaves a bot out for that repo.',
     gif: 'pr-comments.gif'
+  },
+  {
+    version: '0.4.1',
+    id: 'remote-start',
+    title: 'Start workspaces from Claude',
+    body: 'Settings › Remote start runs an MCP server on your computer. Add it as a connector and Claude or Claude Code can start a workspace here with a task and a Slack or Notion link.',
+    gif: 'remote-start.gif'
   }
 ]
 

@@ -794,7 +794,7 @@ function RemoteStartSection({ r, save }: { r: RemoteStart; save: (patch: Partial
   return (
     <>
       <div className="border-b border-line px-5 py-2.5 text-[12px] text-faint">
-        Lets Claude (as a claude.ai custom connector), Claude Code or another MCP client start a workspace here with a task and an optional Slack or Notion link. The agent reads the link with its own Slack or Notion tools. The server listens only on this Mac; to reach it from claude.ai, forward an HTTPS address to the port with a tunnel such as Cloudflare Tunnel, Tailscale Funnel or ngrok. Anyone with the URL can start workspaces, so keep it secret.
+        Lets Claude (as a claude.ai custom connector), Claude Code or another MCP client start a workspace here with a task and an optional Slack or Notion link. The agent reads the link with its own Slack or Notion tools. The server listens only on this computer; to reach it from claude.ai, forward an HTTPS address to the port with a tunnel such as Cloudflare Tunnel, Tailscale Funnel or ngrok. Anyone with the URL can start workspaces, so keep it secret.
       </div>
       <Row label="Remote start" hint="Off by default. Runs only while Choo Choo is open.">
         <input type="checkbox" checked={r.enabled} onChange={(e) => save({ enabled: e.target.checked })} />
@@ -825,9 +825,9 @@ function RemoteStartSection({ r, save }: { r: RemoteStart; save: (patch: Partial
           <Row label="Start in plan mode" hint="Remote workspaces propose a plan and wait for you before editing. A caller can still ask for either.">
             <input type="checkbox" checked={r.planFirst} onChange={(e) => save({ planFirst: e.target.checked })} />
           </Row>
-          <Row label="Connector URL" hint="Replace the host with your tunnel's HTTPS address, then add it in Claude under Settings > Connectors > Add custom connector. For Claude Code on this Mac, the local URL works as is.">
+          <Row label="Connector URL" hint="Replace the host with your tunnel's HTTPS address, then add it in Claude under Settings > Connectors > Add custom connector. For Claude Code on this computer, the local URL works as is.">
             <div className="flex flex-col items-end gap-1.5">
-              <code className="max-w-72 truncate text-[12px] text-muted">{connectorUrl('https://<your-tunnel-host>', shown ? r.token : '•'.repeat(12))}</code>
+              <code className={`max-w-72 text-[12px] text-muted ${shown ? 'break-all select-all' : 'truncate'}`}>{connectorUrl('https://<your-tunnel-host>', shown ? r.token : '•'.repeat(12))}</code>
               <div className="flex gap-1.5">
                 <button className={button} onClick={() => setShown((x) => !x)}>
                   {shown ? 'Hide' : 'Show'}
