@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
-import { existsSync, statSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import { WHATS_NEW, availableHighlights, latestHighlights, markSeen, whatsNewOnLaunch, type WhatsNewEntry } from '../src/shared/whatsNew'
+import { WHATS_NEW, availableHighlights, highlightHistory, latestHighlights, markSeen, whatsNewOnLaunch, type WhatsNewEntry } from '../src/shared/whatsNew'
 
 const entry = (version: string, id: string): WhatsNewEntry => ({ version, id, title: id, body: id, gif: `${id}.gif` })
 const ENTRIES = [entry('0.5.0', 'c'), entry('0.4.1', 'a'), entry('0.4.1', 'b'), entry('0.6.0', 'd')]
@@ -110,6 +110,17 @@ describe('availableHighlights and latestHighlights', () => {
   })
 })
 
+describe('highlightHistory', () => {
+  it('groups every highlight up to the running release, newest release first, in listed order within one', () => {
+    const groups = highlightHistory('0.5.0-beta.4', ENTRIES)
+    expect(groups.map((g) => [g.version, ids(g.entries)])).toEqual([
+      ['0.5.0', ['c']],
+      ['0.4.1', ['a', 'b']]
+    ])
+    expect(highlightHistory('0.4.0', ENTRIES)).toEqual([])
+  })
+})
+
 describe('WHATS_NEW', () => {
   const dir = join(__dirname, '../src/renderer/src/assets/whats-new')
   it('has unique ids and release versions', () => {
@@ -122,5 +133,11 @@ describe('WHATS_NEW', () => {
       expect(existsSync(file), e.gif).toBe(true)
       expect(statSync(file).size).toBeLessThan(2 * 1024 * 1024)
     }
+  })
+  it('every Show me target is a data-tour in the renderer', () => {
+    const src = join(__dirname, '../src/renderer/src')
+    const files = (d: string): string[] => readdirSync(d, { withFileTypes: true }).flatMap((f) => (f.isDirectory() ? files(join(d, f.name)) : /\.tsx?$/.test(f.name) ? [join(d, f.name)] : []))
+    const code = files(src).map((f) => readFileSync(f, 'utf8')).join('\n')
+    for (const e of WHATS_NEW) if (e.target) expect(code, e.target).toContain(`data-tour="${e.target}"`)
   })
 })

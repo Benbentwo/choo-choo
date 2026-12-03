@@ -210,8 +210,8 @@ Choo Choo is an open-source, community-driven option for people who want to keep
 </p>
 
 <p align="center">
-  <img src="docs/media/gifs/whats-new.gif" alt="After an update, a What's new card opens with three highlights, each a looping GIF with a title and a sentence. Next moves through them, the dots go back to the first, and Show me opens Settings, Updates with the Auto-download switch spotlighted." width="900"><br>
-  <sub>After an update, What's new shows each new feature in a short GIF, and Show me points at it.</sub>
+  <img src="docs/media/gifs/whats-new.gif" alt="After an update, a What's new card opens with six highlights, each a looping GIF with a title and a sentence. Next moves to the second. All highlights lists every highlight so far by release; picking Ask how Choo Choo works opens the card at it, and Show me spotlights the Ask button." width="900"><br>
+  <sub>After an update, What's new shows each new feature in a short GIF, All highlights lists every one so far, and Show me points at it.</sub>
 </p>
 
 ## Coming from Conductor

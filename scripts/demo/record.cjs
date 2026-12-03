@@ -492,9 +492,10 @@ const scenes = {
       await d.shot?.('4-restarting')
     }),
 
-  // After an update, the first launch shows that release's highlights, a GIF each; Show me spotlights one.
+  // After an update, the first launch shows that release's highlights, a GIF each. All highlights lists
+  // every one so far; picking one opens it, and Show me spotlights it.
   'whats-new': () =>
-    record('whats-new', { whatsNew: '0.4.1' }, async (d) => {
+    record('whats-new', { whatsNew: '0.4.1', opts: { bubbles: true } }, async (d) => {
       const card = d.page.getByTestId('whats-new-card')
       await card.waitFor({ timeout: 20_000 })
       await d.wait(2500)
@@ -502,13 +503,17 @@ const scenes = {
       await d.click(card.getByRole('button', { name: 'Next', exact: true }))
       await d.wait(3500)
       await d.shot?.('2-second')
-      await d.click(card.getByRole('button', { name: 'Next', exact: true }))
+      await d.click(card.getByRole('button', { name: 'All highlights' }))
+      const list = d.page.getByTestId('whats-new-history')
+      await list.waitFor()
+      await d.wait(2500)
+      await d.shot?.('3-history')
+      await d.click(list.getByRole('button', { name: /Ask how Choo Choo works/ }))
       await d.wait(3500)
-      await d.click(card.getByRole('button', { name: 'Highlight 1' }))
-      await d.wait(1500)
+      await d.shot?.('4-picked')
       await d.click(card.getByRole('button', { name: 'Show me' }))
       await d.wait(2500)
-      await d.shot?.('3-show-me')
+      await d.shot?.('5-show-me')
       await d.page.keyboard.press('Escape')
       await d.wait(800)
     }),

@@ -12,6 +12,7 @@ Read [docs/README.md](docs/README.md) before starting a feature. It links the [p
 - Making a call later work should follow: add a record from `docs/decisions/TEMPLATE.md`.
 - The README is for people discovering the app; developer and maintainer notes go in `docs/` (`docs/development.md`, `docs/releasing.md`).
 - New or changed user-facing feature: add or update its README GIF in the same PR, recorded from the real app with `scripts/demo/record.cjs` ([docs/demo-gifs.md](docs/demo-gifs.md)).
+- New user-facing feature: also add a What's new highlight in the same PR, an entry in `WHATS_NEW` (`src/shared/whatsNew.ts`) with a GIF under 2 MB in `src/renderer/src/assets/whats-new/`, often cropped from the README GIF ([docs/prd/whats-new.md](docs/prd/whats-new.md#adding-a-highlight)). Fixes, polish and refactors don't get one.
 
 ## Repo rules
 
