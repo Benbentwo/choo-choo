@@ -848,6 +848,38 @@ const scenes = {
 
   // A thread resolves on its own once its work is archived (or its PRs merged or closed): it leaves the
   // sidebar, stays under Resolved and in ⌘K, and Reopen brings it back.
+  // A project's Pull requests row lists every PR in its work, whichever thread owns it; each PR also
+  // stays under its thread.
+  'project-prs': () =>
+    record('project-prs', { script: 'projects.json', gh: 'project-prs-gh.json' }, async (d) => {
+      await d.wait(400)
+      await d.menu('toggle-terminal')
+      await d.click(d.side('Trip checkout'))
+      await d.page.getByTestId('close-right').click()
+      await d.click(d.page.getByTestId('composer-input').first())
+      await d.type('Add Apple Pay to checkout: a button in the web app, and an endpoint in the API for the payment intent.', 4)
+      await d.page.keyboard.press('Enter')
+      // The row shows once the thread's workspaces have PRs; open the thread after that, so the row doesn't move under the click.
+      const row = d.page.getByTestId('project-prs').first()
+      await row.waitFor({ timeout: 40_000 })
+      await d.wait(1000)
+      await d.click(d.side('Apple Pay at checkout'))
+      await d.page.getByText('Want me to open the PRs?').first().waitFor({ timeout: 40_000 })
+      await d.wait(1200)
+      d.startGif()
+      await d.moveTo(row.getByText('Pull requests', { exact: true }))
+      await d.wait(1600)
+      await d.shot?.('1-pull-requests-row')
+      await d.click(row.getByText('Pull requests', { exact: true }))
+      await d.wait(1400)
+      await d.shot?.('2-row-folded')
+      await d.click(row.getByText('Pull requests', { exact: true }))
+      await d.wait(1200)
+      await d.click(row.getByText('Payment intent endpoint').first())
+      await d.wait(2200)
+      await d.shot?.('3-opened')
+    }),
+
   'resolve-threads': () =>
     record('resolve-threads', { script: 'projects.json' }, async (d) => {
       const archiveRow = (title) => d.side(title).locator('xpath=ancestor::div[@role="button"][1]').locator('button[title="Archive workspace"]')
