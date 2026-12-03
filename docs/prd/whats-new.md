@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | In review (PR #194) |
+| Status | Shipped (PR #194) |
 | Owner | Claude |
 | Requested by | Ben, 2026-12-02 |
 | Last updated | 2026-12-02 |
@@ -109,7 +109,7 @@ The README GIF tooling ([demo-gifs.md](../demo-gifs.md)) records scripted scenes
 
 On by default (`showWhatsNew`). Existing installs have a `state.json` without `lastSeenVersion`, so the first update with this feature shows its highlights; installs after that remember from then on.
 
-The first entry, `auto-download` for 0.4.1, uses a placeholder GIF (`placeholder-auto-download.gif`) until someone records the real one.
+The first release with highlights, 0.4.1, has three: `auto-download`, `chat-outline` and `slack-links`. Their GIFs are cropped from the README recordings (`scripts/demo/record.cjs` scenes `update-dismiss`, `chat-outline` and `slack-link`), which is another way to make one: crop the scene's video to a 16:9 region with the same ffmpeg filter.
 
 ## Open questions
 

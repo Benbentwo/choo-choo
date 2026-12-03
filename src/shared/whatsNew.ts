@@ -28,11 +28,24 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     version: '0.4.1',
     id: 'auto-download',
     title: 'Updates on your schedule',
-    body: 'Choose in Settings › Updates whether new versions download in the background. A downloaded update’s card can be dismissed; the Update button next to the version restarts into it when you’re ready.',
-    // Placeholder until a real recording replaces it (see docs/prd/whats-new.md, "Recording a GIF").
-    gif: 'placeholder-auto-download.gif',
+    body: 'Choose in Settings › Updates whether new versions download in the background. The update card can be dismissed; the Update button next to the version gets the update, or restarts into it, when you’re ready.',
+    gif: 'auto-download.gif',
     target: 'auto-download',
     action: { kind: 'settings', tab: 'updates' }
+  },
+  {
+    version: '0.4.1',
+    id: 'chat-outline',
+    title: 'An outline of every chat',
+    body: 'A slim rail on the chat’s right edge has a tick for each message you sent. Hover it to see them by first line, and click one to jump back there.',
+    gif: 'chat-outline.gif'
+  },
+  {
+    version: '0.4.1',
+    id: 'slack-links',
+    title: 'Start from a Slack thread',
+    body: 'Paste a Slack message link (or a Notion page link) as a new workspace’s source. The agent reads it with the Slack or Notion tools you already use in Claude Code, so there’s nothing to set up here.',
+    gif: 'slack-links.gif'
   }
 ]
 

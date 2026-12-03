@@ -22,7 +22,7 @@ if (process.platform === 'darwin') {
 const W = 1280
 const H = 800
 
-async function launch(world, script, video, ghData, update) {
+async function launch(world, script, video, ghData, update, whatsNew) {
   const env = {
     ...process.env,
     HOME: `${world}/home`,
@@ -32,7 +32,9 @@ async function launch(world, script, video, ghData, update) {
     CHOO_DEMO_SCRIPT: script ? join(__dirname, 'scripts', script) : '',
     CHOO_DEMO_GH: ghData ? join(__dirname, 'scripts', ghData) : '',
     // A made-up downloaded update and its release notes (src/main/updater.ts).
-    CHOO_DEMO_UPDATE: update ? join(__dirname, 'scripts', update) : ''
+    CHOO_DEMO_UPDATE: update ? join(__dirname, 'scripts', update) : '',
+    // Show this version's What's new highlights on launch, saving nothing (src/main/whatsNew.ts).
+    CHOO_WHATS_NEW: whatsNew ?? ''
   }
   delete env.ANTHROPIC_API_KEY
   delete env.CLAUDE_CODE_OAUTH_TOKEN
@@ -180,7 +182,7 @@ function toGif(videoDir, name, { fps = 8, width = 1000, trimStart = 0 } = {}) {
   console.log(`${gif}  ${(statSync(gif).size / 1024).toFixed(0)} KB`)
 }
 
-async function record(name, { script, gh, update, settings, groups, memory, opts }, scene) {
+async function record(name, { script, gh, update, whatsNew, settings, groups, memory, opts }, scene) {
   // CHOO_DEMO_NO_GIF=1 runs any scene without video, for checking it with CHOO_DEMO_SHOTS.
   if (process.env.CHOO_DEMO_NO_GIF) opts = { ...opts, noGif: true }
   const world = await freshWorld(name, settings, groups)
@@ -193,14 +195,14 @@ async function record(name, { script, gh, update, settings, groups, memory, opts
   const video = join(WORK, `${name}-video`)
   rmSync(video, { recursive: true, force: true })
   const t0 = Date.now()
-  const { app, page } = await launch(world, script, opts?.noGif ? undefined : video, gh, update)
+  const { app, page } = await launch(world, script, opts?.noGif ? undefined : video, gh, update, whatsNew)
   await page.waitForTimeout(1500)
   await dress(page)
   // A scene that restarts the app gets `relaunch`, which closes it and opens it again on the same world.
   const ctx = { app, page }
   const relaunch = async () => {
     await ctx.app.close()
-    Object.assign(ctx, await launch(world, script, undefined, gh, update))
+    Object.assign(ctx, await launch(world, script, undefined, gh, update, whatsNew))
     await ctx.page.waitForTimeout(1500)
     await dress(ctx.page)
     return director(ctx.app, ctx.page)
@@ -455,6 +457,27 @@ const scenes = {
       await d.page.getByTestId('update-card').getByText('Restarting…').first().waitFor({ timeout: 30_000 })
       await d.wait(1800)
       await d.shot?.('3-restarting')
+    }),
+
+  // After an update, the first launch shows that release's highlights, a GIF each; Show me spotlights one.
+  'whats-new': () =>
+    record('whats-new', { whatsNew: '0.4.1' }, async (d) => {
+      const card = d.page.getByTestId('whats-new-card')
+      await card.waitFor({ timeout: 20_000 })
+      await d.wait(2500)
+      await d.shot?.('1-card')
+      await d.click(card.getByRole('button', { name: 'Next', exact: true }))
+      await d.wait(3500)
+      await d.shot?.('2-second')
+      await d.click(card.getByRole('button', { name: 'Next', exact: true }))
+      await d.wait(3500)
+      await d.click(card.getByRole('button', { name: 'Highlight 1' }))
+      await d.wait(1500)
+      await d.click(card.getByRole('button', { name: 'Show me' }))
+      await d.wait(2500)
+      await d.shot?.('3-show-me')
+      await d.page.keyboard.press('Escape')
+      await d.wait(800)
     }),
 
   // A chat's turn is cut off by a restart and picks up in the same chat when the app opens again.
