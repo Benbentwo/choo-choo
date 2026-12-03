@@ -56,6 +56,7 @@ import { CHECK_IN_COMMAND, isStatusQuestion } from '@shared/liveStatus'
 import * as cloud from './cloud'
 import { registerIntegrationsIpc } from './integrations'
 import * as notion from './integrations/notion'
+import { isNotionLink, linkContext, parseSlackLink } from '@shared/linkSources'
 import * as addonHost from './addonHost'
 import { originUrl, githubSlug } from './share'
 import { prBranch, type PrInbox } from '@shared/prInbox'
@@ -231,7 +232,10 @@ async function createWorkspace(repoId: string, source?: WorkspaceSource, folders
       const issue = await gh.issueText(repo.path, source.number)
       context = gh.issueContext(source.number, issue)
     } else if (source?.kind === 'notion') {
-      context = notion.pageContext(await notion.fetchPage(source.id))
+      // Signed in to Notion here: fetch the page. Otherwise it is a pasted link the agent reads itself.
+      context = notion.connected() ? notion.pageContext(await notion.fetchPage(source.id)) : linkContext('Notion', source.id)
+    } else if (source?.kind === 'slack') {
+      context = linkContext('Slack', source.url)
     }
   }
   const workspace: Workspace = { id: randomUUID(), repoId, name, branch, ...(prNumber ? { prNumber } : {}), ...(source?.kind === 'issue' ? { issueNumber: source.number } : {}), baseRef, path, title, named, createdAt: Date.now() }
@@ -343,7 +347,15 @@ async function listSources(repoId: string, kind: WorkspaceSource['kind'], query:
   if (!repo) throw new Error('Unknown repo')
   if (kind === 'pr') return gh.listPrs(repo.path, query)
   if (kind === 'issue') return gh.listIssues(repo.path, query)
-  if (kind === 'notion') return notion.search(query)
+  if (kind === 'notion') {
+    if (notion.connected()) return notion.search(query)
+    // No Notion sign-in in Choo Choo: a pasted link still works, read by the agent's own Notion tools.
+    return isNotionLink(query) ? [{ source: { kind: 'notion', id: query.trim() }, title: 'Notion page', detail: 'Your agent reads it with its Notion tools' }] : []
+  }
+  if (kind === 'slack') {
+    const t = parseSlackLink(query)
+    return t ? [{ source: { kind: 'slack', url: query.trim() }, title: 'Slack thread', detail: 'Your agent reads it with its Slack tools' }] : []
+  }
   const q = query.toLowerCase()
   return (await git.remoteBranches(repo.path))
     .filter((b) => b.name.toLowerCase().includes(q))
