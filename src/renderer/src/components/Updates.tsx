@@ -208,12 +208,14 @@ function setAppDismissed(version: string | null) {
 }
 const useAppDismissed = () => useSyncExternalStore(subscribeAppDismissed, readAppDismissed)
 
+/** Whether the sidebar card offers Dismiss: an update found or downloaded, with no restart waiting. */
+const canDismissApp = (a: UpdateStatus['app']) => (a.state === 'ready' || a.state === 'available') && !a.restartWhenIdle
+
 /**
- * A downloaded update whose card was dismissed. It comes back while a restart waits or runs, so Cancel
- * and the progress stay in reach.
+ * An available or downloaded update whose card was dismissed. It comes back while a restart waits or runs,
+ * so Cancel and the progress stay in reach.
  */
-const appCardHidden = (a: UpdateStatus['app'], dismissed: string | null) =>
-  a.state === 'ready' && !!a.latest && dismissed === a.latest && !a.restartWhenIdle
+const appCardHidden = (a: UpdateStatus['app'], dismissed: string | null) => canDismissApp(a) && !!a.latest && dismissed === a.latest
 
 /** Sidebar cards for an app update and, until dismissed, a newer Claude Code. */
 export function UpdateBanners({ openSettings }: { openSettings: () => void }) {
@@ -247,8 +249,12 @@ export function UpdateBanners({ openSettings }: { openSettings: () => void }) {
           <div className="flex flex-wrap gap-2">
             <RestartButtons app={a} action={action} />
             <WhatsNewButton app={a} />
-            {a.state === 'ready' && !a.restartWhenIdle && (
-              <button className={`${btn} text-[12px]`} title="Hide this card. Update in the sidebar footer restarts into it later." onClick={() => setAppDismissed(a.latest ?? null)}>
+            {canDismissApp(a) && (
+              <button
+                className={`${btn} text-[12px]`}
+                title={`Hide this card. Update in the sidebar footer ${a.state === 'ready' ? 'restarts into it' : 'gets it'} later.`}
+                onClick={() => setAppDismissed(a.latest ?? null)}
+              >
                 Dismiss
               </button>
             )}
@@ -283,8 +289,9 @@ export function UpdateBanners({ openSettings }: { openSettings: () => void }) {
 }
 
 /**
- * Sidebar footer, left of the Settings gear: once a downloaded update's card is dismissed, Update restarts
- * into it. With chats running it waits for them like Restart when idle, and the card comes back with Cancel.
+ * Sidebar footer, left of the Settings gear: once an update's card is dismissed, Update does what the card's
+ * button would (download, Homebrew upgrade, or restart into a downloaded one). Anything that restarts waits
+ * for running chats like Restart when idle, and the card comes back with Cancel.
  */
 export function FooterUpdateButton() {
   const st = useUpdateStatus()
@@ -294,7 +301,11 @@ export function FooterUpdateButton() {
   return (
     <button
       className="rounded px-1.5 py-0.5 text-[11px] font-medium text-accent hover:bg-hover"
-      title={`Restart into Choo Choo ${a.latest}${a.running ? `. ${busyLine(a.running)}` : ''}`}
+      title={
+        a.state === 'ready'
+          ? `Restart into Choo Choo ${a.latest}${a.running ? `. ${busyLine(a.running)}` : ''}`
+          : `${appAction(a)}: Choo Choo ${a.latest}${a.running && restarts(a) ? `. ${busyLine(a.running)}` : ''}`
+      }
       onClick={() => void window.api.installAppUpdate().catch(reportError)}
     >
       Update

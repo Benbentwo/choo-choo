@@ -59,6 +59,8 @@ export type WorkspaceSource =
   | { kind: 'issue'; number: number }
   /** A Notion page (often a task in a database), by its id or URL. */
   | { kind: 'notion'; id: string }
+  /** A Slack thread, by the link to any message in it. The agent reads it with its own Slack MCP tools. */
+  | { kind: 'slack'; url: string }
 
 /** Services you sign in to from Settings > Integrations. */
 export type IntegrationId = 'linear' | 'notion'

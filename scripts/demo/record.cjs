@@ -437,26 +437,33 @@ const scenes = {
       await d.shot?.('4-approved')
     }),
 
-  // A downloaded update's card is dismissed; the footer's Update button restarts into it later.
+  // An update's card is dismissed before it downloads; the footer's Update button downloads it, then
+  // restarts into it, with the card hidden until the restart.
   'update-dismiss': () =>
-    record('update-dismiss', { script: 'updates.json', update: 'update-release.json' }, async (d) => {
+    record('update-dismiss', { script: 'updates.json', update: 'update-available.json' }, async (d) => {
       await d.wait(500)
       await d.menu('toggle-terminal')
       const card = d.page.getByTestId('update-card')
       await card.waitFor({ timeout: 30_000 })
-      await d.moveTo(card.getByText('Update ready'))
+      await d.moveTo(card.getByText('Update available'))
       await d.wait(1200)
-      await d.shot?.('1-update-ready')
+      await d.shot?.('1-update-available')
       await d.click(card.getByRole('button', { name: 'Dismiss' }))
       await d.wait(1200)
       const update = d.page.getByRole('button', { name: 'Update', exact: true })
       await d.moveTo(update)
       await d.wait(1500)
       await d.shot?.('2-footer-update')
+      // Downloads with the card still hidden; the same button then restarts into it.
+      await d.click(update)
+      await d.wait(3500)
+      await d.moveTo(update)
+      await d.wait(1200)
+      await d.shot?.('3-downloaded')
       await d.click(update)
       await d.page.getByTestId('update-card').getByText('Restarting…').first().waitFor({ timeout: 30_000 })
       await d.wait(1800)
-      await d.shot?.('3-restarting')
+      await d.shot?.('4-restarting')
     }),
 
   // After an update, the first launch shows that release's highlights, a GIF each; Show me spotlights one.
@@ -550,6 +557,37 @@ const scenes = {
       await d.shot?.('3-status-question')
       await d.page.keyboard.press('Escape')
       await d.wait(800)
+    }),
+
+  // A pasted Slack thread link starts a workspace; the agent reads the thread with its own Slack tools.
+  'slack-link': () =>
+    record('slack-link', { script: 'slack-link.json' }, async (d) => {
+      await d.wait(500)
+      await d.menu('toggle-terminal')
+      const plus = d.side('trailhead-web').locator('xpath=ancestor::*[.//button[@title="New workspace"]][1]').locator('button[title="New workspace"]').first()
+      await d.moveTo(d.side('trailhead-web'))
+      await d.click(plus)
+      await d.wait(900)
+      await d.click(d.page.locator('button[title^="Start from a PR"]').first())
+      await d.wait(700)
+      await d.click(d.page.locator('.fixed.z-50').getByRole('button', { name: 'Slack', exact: true }))
+      await d.wait(1200)
+      await d.shot?.('1-slack-tab')
+      await d.page.keyboard.insertText('https://trailhead.slack.com/archives/C07TRIPS/p1764770040112200')
+      await d.wait(1400)
+      await d.shot?.('2-pasted')
+      await d.click(d.page.locator('.fixed.z-50').getByText('Slack thread', { exact: true }))
+      await d.wait(800)
+      await d.click(d.page.getByTestId('new-workspace-input').first())
+      await d.type('Fix the bug reported here', 30)
+      await d.wait(500)
+      await d.page.keyboard.press('Enter')
+      await d.page.getByText("I didn't reply in Slack", { exact: false }).first().waitFor({ timeout: 40_000 })
+      await d.wait(800)
+      // The tool call shows what the agent read.
+      await d.click(d.page.getByText('slack_read_thread', { exact: false }).first())
+      await d.wait(2500)
+      await d.shot?.('3-read-thread')
     }),
 
   // The chat's outline: a slim rail of ticks on its right edge, one per message you sent. Hovering lists

@@ -155,7 +155,7 @@ Choo Choo is an open-source, community-driven option for people who want to keep
 
 **Make it yours**
 - **Add-ons.** Claude Code plugins with a Choo Choo manifest add views, buttons and tools. Install them from any git repo, including private ones for your team. See [Writing an add-on](docs/addon-api.md).
-- **Integrations.** Sign in to Notion and start a workspace from a page; agents can search and update it too. MCP servers, plugins and skills are managed in Settings.
+- **Integrations.** Start a workspace from a Slack thread or Notion page link; agents read it with the Slack and Notion connectors you already use in Claude Code, so there's nothing to set up. Sign in to Notion here to search pages too. MCP servers, plugins and skills are managed in Settings.
 - **Appearance.** Themes, accents, fonts, size and density.
 - **Output style.** Pick how Claude writes in every chat: Claude Code's built-in styles, ones from your plugins, or your own prompt. A chat can still pick its own from its model menu.
 - **Searchable Settings.** Press ⌘F in Settings and type; Enter jumps to the setting and highlights it.
@@ -166,6 +166,10 @@ Choo Choo is an open-source, community-driven option for people who want to keep
 
 <p align="center">
   <img src="docs/media/gifs/settings-search.gif" alt="Typing notif in Settings search lists matching settings from General, Reviews and Continue work. Enter opens one and highlights it, then dark mode finds Theme." width="900">
+</p>
+
+<p align="center">
+  <img src="docs/media/gifs/slack-link.gif" alt="In a new workspace, the source menu's Slack tab takes a pasted Slack message link. The workspace starts from it: the agent reads the thread with its own Slack tools, fixes the cart total bug the thread reports and runs the tests." width="900">
 </p>
 
 **Everywhere else**
@@ -179,7 +183,7 @@ Choo Choo is an open-source, community-driven option for people who want to keep
 
 <p align="center">
   <img src="docs/media/gifs/app-updates.gif" alt="An update has downloaded while a chat is running. What's new lists the changes since your version, and Restart when idle waits for the chat to finish before restarting." width="900"><br>
-  <img src="docs/media/gifs/update-dismiss.gif" alt="A downloaded update's Update ready card is dismissed. A small Update button appears in the sidebar footer beside the Settings gear, and clicking it restarts into the new version." width="900">
+  <img src="docs/media/gifs/update-dismiss.gif" alt="The Update available card is dismissed. A small Update button appears in the sidebar footer beside the Settings gear. Clicking it downloads the update with the card still hidden, and clicking it again restarts into the new version." width="900">
 </p>
 
 <p align="center">
