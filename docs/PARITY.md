@@ -70,7 +70,7 @@ Worktrees live at `~/choo-choo/workspaces/<repo>/<city-name>`, like Conductor's 
 - ✅ Plan mode (⇧Tab) with "Approve and build"
 - ✅ Plan document (choo-choo addition): Plan doc opens the chat's plan file as a tab that updates while Claude writes it, can be edited (Claude re-reads it on Approve), and compares the versions Claude presented. Project threads can write plan files, and a plan card with no plan shows the one the agent wrote in the chat. See [PRD](prd/plan-document.md).
 - ✅ Next unread (button and ⌘⇧U)
-- ✅ Chat outline and jump to latest: a list of your messages beside a wide chat that scrolls to each one and marks where you are, and a down arrow at the bottom whenever you've scrolled up (choo-choo addition, [PRD](prd/chat-outline.md))
+- ✅ Chat outline and jump to latest: a tick per message you wrote on the chat's right edge that opens a list on hover, scrolls to each one and marks where you are, and a down arrow at the bottom whenever you've scrolled up (choo-choo addition, [PRD](prd/chat-outline.md))
 - ✅ Revert to here: restores files and forks the conversation
 - ✅ Codex agent (via the `codex` CLI)
 - ✅ Per-tool permission prompts (Full access, Auto, Ask for commands, Ask for edits and commands)
