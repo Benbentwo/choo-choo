@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
-import type { WhatsNewAction, WhatsNewEntry } from '@shared/whatsNew'
+import { highlightHistory, type WhatsNewAction, type WhatsNewEntry } from '@shared/whatsNew'
 import { useStore, reportError } from '../store'
 
 /** The bundled GIFs by file name (docs/prd/whats-new.md). Vite fingerprints them into the build. */
@@ -11,8 +11,9 @@ const GIFS = Object.fromEntries(
   ])
 )
 
-// The open card: shared by the launch check, the command palette and Settings › Updates.
-type Open = { entries: WhatsNewEntry[]; markSeen: boolean } | null
+// The open card: shared by the launch check, the command palette and Settings › Updates. `history` is the
+// list of every highlight so far instead of the card.
+type Open = { entries: WhatsNewEntry[]; markSeen: boolean; start?: number; history?: boolean } | null
 let open: Open = null
 const listeners = new Set<() => void>()
 const setOpen = (next: Open) => ((open = next), listeners.forEach((fn) => fn()))
@@ -30,6 +31,14 @@ export function openWhatsNew() {
       if (recent.length) setOpen({ entries: recent, markSeen: false })
       else reportError(new Error('This version has no highlights to show.'))
     })
+    .catch(reportError)
+}
+
+/** Opens the list of every highlight this build has, newest release first (command palette, Settings, the card). */
+export function openWhatsNewHistory() {
+  void window.api
+    .whatsNew()
+    .then(({ all }) => setOpen({ entries: all, markSeen: false, history: true }))
     .catch(reportError)
 }
 
@@ -61,10 +70,23 @@ export function WhatsNewHost() {
   }
   return (
     <>
-      {card && (
-        <WhatsNewCard
+      {card?.history && (
+        <WhatsNewHistory
           entries={card.entries}
           onClose={close}
+          onPick={(entries, start) => setOpen({ entries, markSeen: false, start })}
+        />
+      )}
+      {card && !card.history && (
+        <WhatsNewCard
+          key={`${card.entries.map((e) => e.id).join()}:${card.start ?? 0}`}
+          entries={card.entries}
+          start={card.start}
+          onClose={close}
+          onHistory={() => {
+            close()
+            openWhatsNewHistory()
+          }}
           onShow={(e) => {
             close()
             if (e.action) runAction(e.action)
@@ -94,8 +116,20 @@ function useEscape(fn: () => void) {
   }, [fn])
 }
 
-function WhatsNewCard({ entries, onClose, onShow }: { entries: WhatsNewEntry[]; onClose: () => void; onShow: (e: WhatsNewEntry) => void }) {
-  const [i, setI] = useState(0)
+function WhatsNewCard({
+  entries,
+  start = 0,
+  onClose,
+  onShow,
+  onHistory
+}: {
+  entries: WhatsNewEntry[]
+  start?: number
+  onClose: () => void
+  onShow: (e: WhatsNewEntry) => void
+  onHistory: () => void
+}) {
+  const [i, setI] = useState(start)
   const e = entries[Math.min(i, entries.length - 1)]
   const many = entries.length > 1
   const last = i === entries.length - 1
@@ -134,7 +168,13 @@ function WhatsNewCard({ entries, onClose, onShow }: { entries: WhatsNewEntry[]; 
           {gif ? <img src={gif} alt="" className="block aspect-video w-full object-contain" /> : <div className="aspect-video w-full" />}
         </div>
         <div className="px-5 pb-4 pt-3.5">
-          <div className="mb-0.5 text-[11px] font-medium uppercase tracking-wide text-faint">What’s new</div>
+          <div className="mb-0.5 flex items-baseline text-[11px] font-medium uppercase tracking-wide text-faint">
+            <span>What’s new</span>
+            <span className="flex-1" />
+            <button className="normal-case tracking-normal hover:text-fg hover:underline" onClick={onHistory} title="Every highlight so far">
+              All highlights
+            </button>
+          </div>
           <div className="text-[15px] font-semibold">{e.title}</div>
           <p className="mt-1 text-[13px] text-muted">{e.body}</p>
         </div>
@@ -180,6 +220,51 @@ function WhatsNewCard({ entries, onClose, onShow }: { entries: WhatsNewEntry[]; 
               Next
             </button>
           )}
+        </div>
+      </div>
+    </div>,
+    document.body
+  )
+}
+
+/** Every highlight so far, grouped by release, newest first. Clicking one opens the card at it. */
+function WhatsNewHistory({ entries, onClose, onPick }: { entries: WhatsNewEntry[]; onClose: () => void; onPick: (entries: WhatsNewEntry[], start: number) => void }) {
+  useEscape(onClose)
+  // `entries` is already this build's highlights; any current version at or above them groups them all.
+  const groups = highlightHistory('9999.0.0', entries)
+  return createPortal(
+    <div className="anim-backdrop no-drag fixed inset-0 z-[60] grid place-items-center bg-black/50" onMouseDown={(ev) => ev.target === ev.currentTarget && onClose()}>
+      <div role="dialog" aria-label="All highlights" className="anim-pop flex max-h-[80vh] w-[600px] max-w-[92vw] flex-col overflow-hidden rounded-xl border border-line bg-panel shadow-2xl" data-testid="whats-new-history">
+        <div className="border-b border-line px-5 py-3.5">
+          <div className="text-[15px] font-semibold">All highlights</div>
+          <div className="mt-0.5 text-[12px] text-muted">Every feature the What’s new card has shown, newest release first.</div>
+        </div>
+        <div className="min-h-[120px] flex-1 overflow-y-auto px-3 py-2">
+          {!groups.length && <div className="px-2 py-3 text-[12.5px] text-muted">This version has no highlights yet.</div>}
+          {groups.map((g) => (
+            <section key={g.version} className="mb-2">
+              <div className="px-2 pb-1 pt-2 text-[11.5px] font-medium uppercase tracking-wide text-faint">{g.version}</div>
+              {g.entries.map((e, n) => (
+                <button key={e.id} className="flex w-full items-center gap-3 rounded-lg px-2 py-1.5 text-left hover:bg-hover" onClick={() => onPick(g.entries, n)}>
+                  {GIFS[e.gif] ? (
+                    <img src={GIFS[e.gif]} alt="" loading="lazy" className="aspect-video w-[96px] shrink-0 rounded border border-line bg-bg object-cover" />
+                  ) : (
+                    <div className="aspect-video w-[96px] shrink-0 rounded border border-line bg-bg" />
+                  )}
+                  <div className="min-w-0">
+                    <div className="text-[13px] font-medium">{e.title}</div>
+                    <div className="line-clamp-2 text-[12px] text-muted">{e.body}</div>
+                  </div>
+                </button>
+              ))}
+            </section>
+          ))}
+        </div>
+        <div className="flex items-center border-t border-line px-5 py-3">
+          <div className="flex-1" />
+          <button className={primary} autoFocus onClick={onClose}>
+            Close
+          </button>
         </div>
       </div>
     </div>,

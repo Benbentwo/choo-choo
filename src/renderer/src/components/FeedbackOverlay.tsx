@@ -492,6 +492,7 @@ export function FeedbackOverlay() {
                 else openAsk()
               }}
               title="Ask how something in Choo Choo works"
+              data-tour="ask-button"
               style={{ ...btn(askOpen || picking), borderRadius: 999, padding: '6px 12px', opacity: askOpen || picking ? 1 : 0.7 }}
             >
               {picking ? 'Click something to ask about · Esc to go back' : '❓ Ask'}

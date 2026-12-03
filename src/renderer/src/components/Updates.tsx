@@ -5,7 +5,7 @@ import { isNewer, type UpdateStatus } from '@shared/updates'
 import { changeCount, type ReleaseNote } from '@shared/releaseNotes'
 import { busyLine, waitingLine } from '@shared/restart'
 import { reportError } from '../store'
-import { openWhatsNew } from './WhatsNewCard'
+import { openWhatsNew, openWhatsNewHistory } from './WhatsNewCard'
 
 /** Live update status from the main process. */
 export function useUpdateStatus(): UpdateStatus | null {
@@ -147,6 +147,9 @@ export function UpdatesSettings({ settings, save }: { settings: Settings; save: 
       <Row label="Show highlights after updates" hint="After Choo Choo updates, the first launch shows what’s new, with a short GIF of each feature.">
         <button className={`${btn} text-[12px]`} onClick={openWhatsNew}>
           See highlights
+        </button>
+        <button className={`${btn} text-[12px]`} onClick={openWhatsNewHistory}>
+          All highlights
         </button>
         <input type="checkbox" aria-label="Show highlights after updates" checked={settings.showWhatsNew} onChange={(e) => save({ showWhatsNew: e.target.checked })} />
       </Row>
