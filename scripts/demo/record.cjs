@@ -659,6 +659,35 @@ const scenes = {
       await d.wait(600)
     }),
 
+  // After a reply, Claude Code's suggested next prompt shows greyed out in the empty message box; Tab takes it.
+  'prompt-suggestions': () =>
+    record('prompt-suggestions', { script: 'prompt-suggestions.json' }, async (d) => {
+      await d.wait(500)
+      await d.menu('toggle-terminal')
+      await startWorkspace(d, 'Add a price breakdown to the checkout page')
+      await d.page.getByText('shows a price breakdown', { exact: false }).waitFor({ timeout: 30_000 })
+      await d.wait(800)
+      // Claude Code skips the first turn of a session, so the GIF starts with the second message.
+      d.startGif()
+      await d.click(d.page.getByTestId('composer-input').first())
+      await d.type('Show taxes and fees as separate lines', 30)
+      await d.page.keyboard.press('Enter')
+      await d.page.getByText('their own lines', { exact: false }).waitFor({ timeout: 30_000 })
+      const ghost = d.page.getByTestId('composer-suggestion').first()
+      await ghost.waitFor({ timeout: 15_000 })
+      await d.moveTo(ghost.locator('kbd'))
+      await d.wait(1800)
+      await d.shot?.('1-suggestion')
+      await d.page.keyboard.press('Tab')
+      await d.wait(1200)
+      await d.shot?.('2-tab')
+      await d.page.keyboard.press('Enter')
+      await d.page.getByText('All pass', { exact: false }).waitFor({ timeout: 30_000 })
+      await ghost.waitFor({ timeout: 15_000 })
+      await d.wait(2200)
+      await d.shot?.('3-next')
+    }),
+
   // The live line says Compacting, not Thinking, while Claude Code compacts the conversation.
   compacting: () =>
     record('compacting', { script: 'compacting.json' }, async (d) => {

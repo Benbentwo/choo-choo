@@ -10,6 +10,7 @@ import { FORCE_STOP_AFTER_MS } from '@shared/stop'
 import { CUSTOM_OUTPUT_STYLE, DEFAULT_OUTPUT_STYLE, outputStyleLabel } from '@shared/outputStyle'
 import { INLINE_IMAGE, addAttachedFiles, fileName, withAttachedFiles } from '@shared/attachments'
 import { MarkdownInput, type MarkdownInputHandle } from './MarkdownInput'
+import { shownSuggestion } from '@shared/promptSuggestion'
 import { ContextRing } from './ContextRing'
 
 export const MODELS: { id: ModelId; label: string }[] = [
@@ -128,6 +129,8 @@ export function Composer({ chat, ws }: { chat: Chat; ws: Workspace }) {
   const defaultStyle = useStore((s) => s.settings.outputStyle)
   const customStyle = useStore((s) => !!s.settings.outputStyleCustom?.trim())
   const claude = chat.model !== 'codex'
+  const suggestionsOn = useStore((s) => s.settings.promptSuggestions !== false)
+  const suggestion = shownSuggestion(chat.suggestion, text, running, suggestionsOn)
   const advisorOn = extras.advisor && chat.advisor !== false
 
   const setText = (t: string) => {
@@ -409,6 +412,7 @@ export function Composer({ chat, ws }: { chat: Chat; ws: Workspace }) {
           className="text-[13px]"
           autoFocus
           value={drafts[chat.id] ?? ''}
+          suggestion={suggestion || undefined}
           onPaste={(e) => {
             const files = Array.from(e.clipboardData?.files ?? [])
             if (!files.length) return false
@@ -448,6 +452,12 @@ export function Composer({ chat, ws }: { chat: Chat; ws: Workspace }) {
                 setTrigger(null)
                 return true
               }
+            }
+            // Tab takes Claude's suggested next prompt into the empty box, as in Claude Code.
+            if (e.key === 'Tab' && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey && suggestion) {
+              e.preventDefault()
+              setText(suggestion)
+              return true
             }
             if (e.key === 'Tab' && e.shiftKey) {
               e.preventDefault()

@@ -322,6 +322,8 @@ export interface Chat {
   advisorBlocker?: boolean
   /** Plan mode: the agent researches and proposes a plan without editing files. */
   planMode?: boolean
+  /** Claude Code's suggested next prompt from the last turn (shared/promptSuggestion.ts). Cleared when a turn starts. */
+  suggestion?: string
   /** When the person last saved the plan file from the plan document. */
   planEditedAt?: number
   /** Extra folders the agent may read and edit. */
@@ -582,6 +584,8 @@ export interface Settings extends AppearanceSettings {
   defaultPermission: Permission
   /** A message sent while Claude is working: steer folds it into the running turn, queue sends it after. */
   whileRunning?: 'steer' | 'queue'
+  /** Ask Claude Code for a suggested next prompt after each turn, shown as ghost text in the message box. Missing means on. */
+  promptSuggestions?: boolean
   /** How chats show Claude's work. Compact folds each stretch of tool calls into one collapsed Working row. */
   chatFormat?: 'full' | 'compact'
   /** Orgs ("owner") or repos ("owner/repo") left off the PRs page on this machine. */
@@ -798,6 +802,7 @@ export const DEFAULT_SETTINGS: Settings = {
   defaultEffort: 'high',
   defaultPermission: 'full',
   whileRunning: 'steer',
+  promptSuggestions: true,
   chatFormat: 'full',
   branchPrefix: '',
   anthropicApiKey: '',

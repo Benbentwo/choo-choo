@@ -41,6 +41,7 @@ export const SETTINGS_INDEX: SettingEntry[] = [
   { section: 'general', label: 'Default effort', keywords: 'thinking reasoning' },
   { section: 'general', label: 'Models in projects', hint: 'Model and thinking level for project chats, threads and the workspaces they start.', keywords: 'project chat thread workspace router sonnet opus effort thinking' },
   { section: 'general', label: 'Default permissions', hint: 'Full access, Auto, or ask before tools that change things.', keywords: 'approve allow bypass yolo auto mode prompt' },
+  { section: 'general', label: 'Suggested next prompts', hint: 'Claude guesses your next message; Tab uses it.', keywords: 'prompt suggestion autocomplete ghost text next message predict tab' },
   { section: 'general', label: 'Messages sent while Claude works', hint: 'Steer sends now; Queue sends after Claude finishes.', keywords: 'steer queue interrupt follow up' },
   { section: 'general', label: 'Spend cap per message', hint: 'Stop a run once it costs this many dollars.', keywords: 'budget cost dollars limit money' },
   { section: 'general', label: 'Branch prefix', hint: 'New workspaces branch as prefix/name.', keywords: 'git branch name username' },
