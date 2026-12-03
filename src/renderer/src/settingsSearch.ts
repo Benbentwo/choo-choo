@@ -18,7 +18,6 @@ export type SettingsSectionId =
   | 'plugins'
   | 'addons'
   | 'integrations'
-  | 'remote'
   | 'updates'
   | 'telemetry'
 
@@ -34,7 +33,6 @@ export interface SettingEntry {
 }
 
 const TELEMETRY_ON = 'Shown once Export telemetry is on.'
-const REMOTE_ON = 'Shown once Remote start is on.'
 const ADVISOR_ON = 'Shown once Advisor is on.'
 
 export const SETTINGS_INDEX: SettingEntry[] = [
@@ -143,13 +141,6 @@ export const SETTINGS_INDEX: SettingEntry[] = [
   { section: 'addons', label: 'From your sources', hint: 'Add-ons you can install.', keywords: 'addon install available' },
   { section: 'integrations', label: 'Linear', hint: 'Sign in to Linear.', keywords: 'issues tickets oauth integration' },
   { section: 'integrations', label: 'Notion', hint: 'Sign in to Notion.', keywords: 'docs pages oauth integration' },
-
-  // Remote start
-  { section: 'remote', label: 'Remote start', hint: 'An MCP server that lets Claude start workspaces here.', keywords: 'mcp server connector remote start workspace slack notion claude.ai tunnel api' },
-  { section: 'remote', label: 'Port', hint: 'Loopback port your tunnel forwards to.', keywords: 'mcp server listen localhost tunnel', needs: REMOTE_ON },
-  { section: 'remote', label: 'Start in plan mode', hint: 'Remote workspaces propose a plan and wait.', keywords: 'plan approve remote mcp', needs: REMOTE_ON },
-  { section: 'remote', label: 'Connector URL', hint: 'The URL to add as a custom connector.', keywords: 'mcp url custom connector claude.ai link copy', needs: REMOTE_ON },
-  { section: 'remote', label: 'Token', hint: 'Make a new secret for the connector URL.', keywords: 'secret auth rotate regenerate key mcp', needs: REMOTE_ON },
 
   // Updates
   { section: 'updates', label: 'Check for Choo Choo updates', keywords: 'update version upgrade release' },

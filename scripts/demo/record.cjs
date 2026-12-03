@@ -10,23 +10,6 @@ const { mkdirSync, readdirSync, rmSync, statSync, writeFileSync } = require('nod
 const { dirname, join, resolve } = require('node:path')
 
 const REPO = resolve(__dirname, '../..')
-
-/** One JSON-RPC call to the app's Remote start server, as an MCP client would make it. */
-function mcpCall(port, token, method, params) {
-  const body = JSON.stringify({ jsonrpc: '2.0', id: 1, method, params })
-  return new Promise((ok, fail) => {
-    const req = require('node:http').request(
-      { host: '127.0.0.1', port, path: `/mcp/${token}`, method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' } },
-      (res) => {
-        let out = ''
-        res.on('data', (c) => (out += c))
-        res.on('end', () => (res.statusCode === 200 ? ok(JSON.parse(out)) : fail(new Error(`Remote start answered ${res.statusCode}: ${out}`))))
-      }
-    )
-    req.on('error', fail)
-    req.end(body)
-  })
-}
 const OUT = join(REPO, 'docs/media/gifs')
 const WORK = process.env.CHOO_DEMO_DIR || '/tmp/choo-demo'
 
@@ -640,40 +623,6 @@ const scenes = {
       await d.click(d.page.getByText('slack_read_thread', { exact: false }).first())
       await d.wait(2500)
       await d.shot?.('3-read-thread')
-    }),
-
-  // Settings > Remote start: an MCP server on 127.0.0.1. Claude (here a plain HTTP call standing in for a
-  // claude.ai connector) calls start_workspace with a task and a Slack link, and the workspace starts.
-  'remote-start': () =>
-    record('remote-start', { script: 'slack-link.json', opts: { fps: 7 } }, async (d) => {
-      await d.wait(500)
-      await d.menu('toggle-terminal')
-      await d.menu('settings')
-      await d.wait(700)
-      await d.click(d.page.getByText('Remote start', { exact: true }).first())
-      await d.wait(700)
-      const on = d.page.locator('label, div').filter({ hasText: /^Remote start/ }).locator('input[type=checkbox]').first()
-      await d.click(on)
-      await d.page.getByText('Listening on', { exact: false }).first().waitFor({ timeout: 15_000 })
-      await d.wait(800)
-      await d.click(d.page.getByRole('button', { name: 'Show', exact: true }).first())
-      await d.wait(1400)
-      await d.shot?.('1-settings')
-      const r = await d.page.evaluate(() => window.api.getState().then((st) => st.settings.remoteStart))
-      await d.page.keyboard.press('Escape')
-      await d.wait(600)
-      const reply = await mcpCall(r.port, r.token, 'tools/call', {
-        name: 'start_workspace',
-        arguments: { repo: 'trailhead-web', prompt: 'Fix the bug reported in this Slack thread', link: 'https://trailhead.slack.com/archives/C07TRIPS/p1764770040112200', plan_first: false }
-      })
-      if (reply.error || reply.result?.isError) throw new Error(`start_workspace failed: ${JSON.stringify(reply)}`)
-      const row = d.side('Fix cart total after removing items')
-      await row.waitFor({ timeout: 30_000 })
-      await d.wait(600)
-      await d.click(row)
-      await d.page.getByText("I didn't reply in Slack", { exact: false }).first().waitFor({ timeout: 40_000 })
-      await d.wait(2000)
-      await d.shot?.('2-started')
     }),
 
   // The chat's outline: a slim rail of ticks on its right edge, one per message you sent. Hovering lists
