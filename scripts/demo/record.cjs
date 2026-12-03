@@ -656,7 +656,8 @@ const scenes = {
       await d.click(on)
       await d.page.getByText('Listening on', { exact: false }).first().waitFor({ timeout: 15_000 })
       await d.wait(800)
-      await d.click(d.page.getByRole('button', { name: 'Show', exact: true }).first())
+      // The URL stays masked: even a made-up token shouldn't look like one to copy.
+      await d.moveTo(d.page.getByRole('button', { name: 'Copy command', exact: true }).first())
       await d.wait(1400)
       await d.shot?.('1-settings')
       const r = await d.page.evaluate(() => window.api.getState().then((st) => st.settings.remoteStart))
