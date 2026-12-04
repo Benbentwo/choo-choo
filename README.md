@@ -49,7 +49,7 @@ Choo Choo is an open-source, community-driven option for people who want to keep
 - **Orchestrator.** Tell a repo's orchestrator what you want and it splits the work into workspaces, briefs each agent, reads their diffs and follows up.
 - **Projects** (on by default). One project per big goal, across several repos. The project chat routes each message to a thread, and each thread owns its workspaces and PRs. A thread whose work is all merged or closed resolves itself and leaves the sidebar, still a click or ⌘K away. Rename a thread, or let Haiku name it from the conversation. Drag projects to put them in any order. Automations run checks on a schedule or on GitHub events and open a workspace per finding.
 - **Split panels and resizable panes.** Put workspaces and chats side by side, drag either sidebar to size it, and expand the right panel with ⌘⇧E. With a chat beside your files, the next file you click opens on the file side; drag file tabs between panes, and right-click one to close the others, the ones to its right, or all of them.
-- **Pick up where you left off.** Home lists the threads and workspaces you were in last, with their latest message, whether they need you and where their PR stands. Turn on Slack and Notion mentions to see what's waiting on you there too, each a click from a new workspace.
+- **Pick up where you left off.** Home lists the threads and workspaces you were in last, with their latest message, whether they need you and where their PR stands. Turn on Slack and Notion mentions to see what's waiting on you there too, each a click from a new workspace or a new thread in a project.
 
 <p align="center">
   <img src="docs/media/gifs/projects-threads.gif" alt="A request in a project's chat starts a thread. The thread starts a workspace in each of two repos, and each agent makes its change in its own worktree." width="900"><br>
@@ -82,7 +82,7 @@ Choo Choo is an open-source, community-driven option for people who want to keep
 </p>
 
 <p align="center">
-  <img src="docs/media/gifs/home-recent.gif" alt="Home lists Pick up where you left off: two workspaces with their PRs and a project thread whose two PRs show in its row, each with its latest message. Also show Slack and Notion mentions adds a row of a Slack thread and a Notion task that mention you; Start workspace on the Slack one opens a new workspace with that thread as its source." width="900">
+  <img src="docs/media/gifs/home-recent.gif" alt="Home lists Pick up where you left off: two workspaces with their PRs and a project thread whose two PRs show in its row, each with its latest message. Also show Slack and Notion mentions adds a row of a Slack thread and a Notion task that mention you; Start workspace on the Slack one opens a new workspace with that thread as its source, and Open in project on another starts a project thread that reads it and suggests what to do." width="900">
 </p>
 
 <p align="center">
