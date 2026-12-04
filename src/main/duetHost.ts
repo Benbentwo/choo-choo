@@ -32,6 +32,8 @@ const clip = (s: string, n: number) => {
 
 const settings = (): DuetSettings => normalizeDuet(store.get().settings.duet)
 
+const repoOk = (s: DuetSettings, repoId: string) => repoAllowed(s, store.get().repos.find((r) => r.id === repoId))
+
 function chatsOf(wsId: string) {
   return store.get().chats.filter((c) => c.workspaceId === wsId)
 }
@@ -56,7 +58,7 @@ const chatStatus = (c: Chat, pending: Set<string>) => (pending.has(c.id) ? 'need
 function allowedGroups(s: DuetSettings): RepoGroup[] {
   const st = store.get()
   if (!st.settings.experimentalProjects) return []
-  return (st.groups ?? []).filter((g) => g.repoIds.length && g.repoIds.every((id) => repoAllowed(s, id)))
+  return (st.groups ?? []).filter((g) => g.repoIds.length && g.repoIds.every((id) => repoOk(s, id)))
 }
 
 const orchestratorOf = (groupId: string) => store.get().workspaces.find((w) => w.orchestrator && w.groupId === groupId)
@@ -67,7 +69,7 @@ function projectOfThread(thread: Chat): RepoGroup | undefined {
 }
 
 export function makeDuetHost(deps: DuetDeps): DuetHost {
-  const workspaces = (s: DuetSettings) => store.get().workspaces.filter((w) => !w.archived && !w.orchestrator && repoAllowed(s, w.repoId))
+  const workspaces = (s: DuetSettings) => store.get().workspaces.filter((w) => !w.archived && !w.orchestrator && repoOk(s, w.repoId))
 
   const summary = (ws: Workspace, pending: Set<string>): DuetWorkspace => {
     const st = store.get()
@@ -105,7 +107,7 @@ export function makeDuetHost(deps: DuetDeps): DuetHost {
             : []
         }
       }),
-      repos: st.repos.filter((r) => repoAllowed(s, r.id)).map((r) => ({ id: r.id, name: r.name })),
+      repos: st.repos.filter((r) => repoAllowed(s, r)).map((r) => ({ id: r.id, name: r.name })),
       workspaces: workspaces(s).map((w) => summary(w, pending))
     }
   }
@@ -139,7 +141,7 @@ export function makeDuetHost(deps: DuetDeps): DuetHost {
     },
     async startWorkspace(repoId, req) {
       const s = settings()
-      if (!repoAllowed(s, repoId)) throw new Error('That repo is not one the dispatcher may use.')
+      if (!repoOk(s, repoId)) throw new Error('That repo is not one the dispatcher may use.')
       const st = store.get()
       const running = st.workspaces.filter((w) => w.duetStarted && !w.archived && st.chats.some((c) => c.workspaceId === w.id && c.status === 'running')).length
       if (running >= MAX_DUET_RUNNING) throw new Error(`${running} workspaces you started are still running. Wait for one to finish.`)

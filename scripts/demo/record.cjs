@@ -625,6 +625,33 @@ const scenes = {
       await d.shot?.('3-read-thread')
     }),
 
+  // Settings > Integrations > Claude Duet: the dispatcher starts and shows Connected with its link. The
+  // stand-in claude then asks it to start a workspace (as Claude Duet would), which appears and plans.
+  'claude-duet': () => {
+    process.env.CHOO_DEMO_DUET = join(__dirname, 'scripts', 'duet-requests.json')
+    return record('claude-duet', { script: 'duet.json', opts: { fps: 7 } }, async (d) => {
+      await d.wait(500)
+      await d.menu('toggle-terminal')
+      await d.menu('settings')
+      await d.wait(700)
+      await d.click(d.page.getByRole('tab', { name: 'Integrations', exact: true }))
+      await d.page.getByText('Claude Duet', { exact: true }).first().waitFor()
+      await d.wait(900)
+      await d.click(d.page.locator('input[type=checkbox]').last())
+      await d.page.getByText('Connected', { exact: true }).first().waitFor({ timeout: 15_000 })
+      await d.wait(1800)
+      await d.shot?.('1-connected')
+      await d.page.keyboard.press('Escape')
+      const row = d.side('Save cart items for later')
+      await row.waitFor({ timeout: 30_000 })
+      await d.wait(600)
+      await d.click(row)
+      await d.page.getByText("I'll wait for your OK", { exact: false }).first().waitFor({ timeout: 40_000 })
+      await d.wait(2500)
+      await d.shot?.('2-planned')
+    }).finally(() => delete process.env.CHOO_DEMO_DUET)
+  },
+
   // The chat's outline: a slim rail of ticks on its right edge, one per message you sent. Hovering lists
   // them by first line, and clicking one jumps there.
   'chat-outline': () =>

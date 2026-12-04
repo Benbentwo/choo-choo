@@ -9,6 +9,7 @@
  * - The dispatcher itself: the official `claude` binary in a terminal, restarted if it exits.
  *   Remote Control connects out to Anthropic under the person's sign-in; nothing listens online.
  */
+import { spawn, type ChildProcess } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -54,6 +55,8 @@ let restartTimer: NodeJS.Timeout | null = null
 let failures = 0
 let startedAt = 0
 const sockets = new Set<Socket>()
+/** The dispatcher when it runs without a terminal (see launch). */
+let child: ChildProcess | null = null
 
 export const duetStatus = (): DuetStatus => status
 
@@ -151,43 +154,62 @@ function launch() {
   let found = false
   startedAt = Date.now()
   setStatus({ state: 'starting', url: undefined, error: undefined })
+  const onData = (i: string, d: string) => {
+    r.onData(i, d)
+    if (found) return
+    seen = (seen + d).slice(-8000)
+    const url = findSessionUrl(seen)
+    if (url) {
+      found = true
+      failures = 0
+      setStatus({ state: 'connected', url, error: undefined })
+    } else if (status.state !== 'waiting' && ASKING.test(seen.slice(-600))) setStatus({ state: 'waiting', error: 'Claude Code is asking something. Answer it in the terminal below.' })
+  }
+  const onExit = (i: string, code: number) => {
+    child = null
+    r.onExit(i, code)
+    if (!rt) return
+    const next = restartDelay(failures, Date.now() - startedAt)
+    if (!next) {
+      setStatus({ state: 'stopped', url: undefined, error: `The dispatcher keeps stopping (last exit code ${code}). Check the terminal below, then turn it off and on again.` })
+      return
+    }
+    failures = next.failures
+    setStatus({ state: 'starting', url: undefined, error: `Stopped (exit code ${code}). Starting again in ${Math.round(next.delay / 1000)}s.`, restarts: status.restarts + 1 })
+    restartTimer = setTimeout(() => {
+      restartTimer = null
+      launch()
+    }, next.delay)
+  }
+  // Remote Control needs the claude.ai sign-in; an API key would stop it from starting.
+  const env = { ANTHROPIC_API_KEY: '' }
+  killProcess()
+  pty.create(DUET_TERMINAL_ID, workDir(r), env, onData, onExit, command, `\x1b[2m$ claude ${args.map(shellQuote).join(' ')}\x1b[0m\r\n`)
+  if (pty.isAlive(DUET_TERMINAL_ID)) return
+  // No terminal support (a broken node-pty build): run it without one. Its questions can't be
+  // answered here then, so say how.
   pty.kill(DUET_TERMINAL_ID)
-  pty.create(
-    DUET_TERMINAL_ID,
-    workDir(r),
-    // Remote Control needs the claude.ai sign-in; an API key would stop it from starting.
-    { ANTHROPIC_API_KEY: '' },
-    (i, d) => {
-      r.onData(i, d)
-      if (found) return
-      seen = (seen + d).slice(-8000)
-      const url = findSessionUrl(seen)
-      if (url) {
-        found = true
-        failures = 0
-        setStatus({ state: 'connected', url, error: undefined })
-      } else if (status.state !== 'waiting' && ASKING.test(seen.slice(-600))) setStatus({ state: 'waiting', error: 'Claude Code is asking something. Answer it in the terminal below.' })
-    },
-    (i, code) => {
-      r.onExit(i, code)
-      if (!rt) return
-      const next = restartDelay(failures, Date.now() - startedAt)
-      if (!next) {
-        setStatus({ state: 'stopped', url: undefined, error: `The dispatcher keeps stopping (last exit code ${code}). Check the terminal below, then turn it off and on again.` })
-        return
-      }
-      failures = next.failures
-      setStatus({ state: 'starting', url: undefined, error: `Stopped (exit code ${code}). Starting again in ${Math.round(next.delay / 1000)}s.`, restarts: status.restarts + 1 })
-      restartTimer = setTimeout(() => {
-        restartTimer = null
-        launch()
-      }, next.delay)
-    },
-    command,
-    `\x1b[2m$ claude ${args.map(shellQuote).join(' ')}\x1b[0m\r\n`
-  )
-  // No terminal support (a broken node-pty build): say so instead of starting forever.
-  if (!pty.isAlive(DUET_TERMINAL_ID)) setStatus({ state: 'stopped', error: "Couldn't start a terminal for the dispatcher. See the terminal below." })
+  try {
+    const c = spawn(claudeCommand(), args, { cwd: workDir(r), env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true })
+    child = c
+    c.stdout.setEncoding('utf8').on('data', (d: string) => onData(DUET_TERMINAL_ID, d))
+    c.stderr.setEncoding('utf8').on('data', (d: string) => onData(DUET_TERMINAL_ID, d))
+    c.on('error', (e) => setStatus({ state: 'stopped', error: `Couldn't start Claude Code: ${e.message}` }))
+    c.on('exit', (code) => child === c && onExit(DUET_TERMINAL_ID, code ?? 1))
+    setTimeout(() => {
+      if (child === c && status.state === 'starting' && !status.error)
+        setStatus({ error: 'No terminal is available, so Claude Code\'s first-run questions can\'t be answered here. If it stays on Starting, run `claude remote-control` once in Terminal.' })
+    }, 20_000)
+  } catch (e) {
+    setStatus({ state: 'stopped', error: `Couldn't start Claude Code: ${(e as Error).message}` })
+  }
+}
+
+function killProcess() {
+  pty.kill(DUET_TERMINAL_ID)
+  const c = child
+  child = null
+  if (c && c.exitCode === null) c.kill()
 }
 
 /** Turns the dispatcher on: socket, files, then `claude remote-control`. Safe to call again. */
@@ -226,7 +248,7 @@ export function stop() {
   rt = null
   if (restartTimer) clearTimeout(restartTimer)
   restartTimer = null
-  pty.kill(DUET_TERMINAL_ID)
+  killProcess()
   stopServer()
   token = ''
   status = { state: 'off', terminalId: DUET_TERMINAL_ID, restarts: 0 }

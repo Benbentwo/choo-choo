@@ -143,7 +143,7 @@ export const SETTINGS_INDEX: SettingEntry[] = [
   { section: 'integrations', label: 'Linear', hint: 'Sign in to Linear.', keywords: 'issues tickets oauth integration' },
   { section: 'integrations', label: 'Notion', hint: 'Sign in to Notion.', keywords: 'docs pages oauth integration' },
   { section: 'integrations', label: 'Claude Duet', hint: 'Let Claude Duet hand work to your projects, threads and workspaces.', keywords: 'duet remote control dispatcher delegate phone claude.ai assistant' },
-  { section: 'integrations', label: 'Repos it may use', hint: 'Which repos Claude Duet can reach.', keywords: 'duet allowlist repositories limit', needs: DUET_ON },
+  { section: 'integrations', label: 'Repos it may use', hint: 'All repos, or picked repos and GitHub orgs.', keywords: 'duet allowlist repositories limit org organization owner', needs: DUET_ON },
   { section: 'integrations', label: 'Start new workspaces in plan mode', hint: 'Duet workspaces propose a plan and wait.', keywords: 'duet plan approve', needs: DUET_ON },
   { section: 'integrations', label: 'Ask me first', hint: 'Approve each workspace or message Claude Duet sends.', keywords: 'duet approve confirm permission prompt', needs: DUET_ON },
 

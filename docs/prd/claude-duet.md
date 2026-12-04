@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | In progress (test build; needs a live check with Claude Duet before merge) |
+| Status | In review (PR #221) |
 | Owner | Ben |
 | Requested by | Ben, 2026-12-04 |
 | Last updated | 2026-12-04 |
@@ -29,7 +29,7 @@ Claude Duet is Anthropic's proactive assistant. It runs on its own cloud compute
 Settings › Integrations › **Claude Duet**:
 
 - Switch on: Choo Choo starts `claude remote-control` in its own folder and shows its state (Starting, Needs you, Connected, Stopped), the session link, and a terminal. The first time, Claude Code may ask to trust the folder and to enable Remote Control; the terminal opens so you can answer.
-- **Repos it may use**: all by default. A project shows up only when all its repos are picked.
+- **Repos it may use**: All repos (default), or Only these: repos grouped by GitHub owner, where ticking an owner allows all its repos, including ones added later. A project shows up only when all its repos are allowed.
 - **Start new workspaces in plan mode**: on by default.
 - **Ask me first**: off by default. When on, every start or message waits for Allow in a Choo Choo dialog (10 minutes, then it counts as Deny). Reading never asks.
 - **Restart**, and **Show terminal**.
@@ -65,7 +65,9 @@ In Duet: "Ask my Choo Choo dispatcher session to start a workspace in my-app tha
 
 `test/duet.test.ts`: settings, tool checks (allowlist, approval, plan mode, labels), restart backoff, and the bridge passing MCP over a real socket. Checked by hand that Claude Code loads the `.mcp.json` with the `--settings` file, connects through the bridge and calls `overview`.
 
-Not yet checked: Claude Duet itself finding and messaging the session. No Anthropic page says Duet can; one unofficial demo shows it.
+Ben's live test (2026-12-04): Duet found the dispatcher by name, called it and came back with his projects and their repos. No Anthropic page documents Duet driving Remote Control yet, so this may change.
+
+Without a working terminal (a broken node-pty build, or the cloud container that records the README GIF), the dispatcher runs as a plain child process; Claude Code's first-run questions then have to be answered once in a terminal.
 
 ## Rollout
 
@@ -73,7 +75,6 @@ Off by default. `normalizeDuet` fills the setting for existing saves.
 
 ## Open questions
 
-- Does Duet reliably find a Remote Control session by name, and read its replies?
 - With `--settings`, Remote Control sessions don't get auto-compact. A long-lived dispatcher may need a Restart now and then.
 
 ## Future work

@@ -16,6 +16,39 @@ if (args.includes('--version') || args.includes('-v')) {
   process.stdout.write('2.1.400 (Claude Code)\n')
   process.exit(0)
 }
+// `claude remote-control`: the Claude Duet dispatcher. Prints a session link, then plays the requests in
+// $CHOO_DEMO_DUET (a JSON list of { sleep, tool, arguments }) through the `choo-choo` MCP server in ./.mcp.json,
+// the way Claude Duet would ask the dispatcher to, and stays up like the real one.
+if (args[0] === 'remote-control') {
+  process.stdout.write('Remote Control is on for "Choo Choo dispatcher"\nhttps://claude.ai/code/session_01DemoDispatcher7Kq2\n')
+  const file = process.env.CHOO_DEMO_DUET
+  if (file) {
+    const calls = JSON.parse(readFileSync(file, 'utf8'))
+    const server = JSON.parse(readFileSync('.mcp.json', 'utf8')).mcpServers['choo-choo']
+    const mcp = spawn(server.command, server.args, { env: { ...process.env, ...server.env }, stdio: ['pipe', 'pipe', 'inherit'] })
+    const waiting = new Map()
+    readline.createInterface({ input: mcp.stdout }).on('line', (l) => {
+      const m = JSON.parse(l)
+      waiting.get(m.id)?.(m)
+      waiting.delete(m.id)
+    })
+    let id = 0
+    const rpc = (method, params) => new Promise((ok) => {
+      waiting.set(++id, ok)
+      mcp.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n')
+    })
+    ;(async () => {
+      await rpc('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'demo', version: '1' } })
+      for (const c of calls) {
+        await new Promise((r) => setTimeout(r, c.sleep ?? 0))
+        const out = await rpc('tools/call', { name: c.tool, arguments: c.arguments ?? {} })
+        log(`duet ${c.tool} ${JSON.stringify(out).slice(0, 300)}`)
+      }
+    })()
+  }
+  setInterval(() => {}, 1 << 30)
+  return
+}
 // Subcommands the app runs outside a session (plugin list, mcp list, …): answer empty.
 if (args[0] && !args[0].startsWith('-')) {
   process.stdout.write(args.includes('--json') ? '[]\n' : '')

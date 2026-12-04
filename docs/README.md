@@ -34,7 +34,7 @@ Start here when you join the project, human or agent. These docs hold what the c
 | [Telemetry](prd/telemetry.md) | Shipped (PR #33, #37) |
 | [Review plan](prd/plan-review.md) | Shipped |
 | [Plan document](prd/plan-document.md) | Shipped |
-| [Claude Duet dispatcher](prd/claude-duet.md) | In progress: test build, needs a live check with Duet |
+| [Claude Duet dispatcher](prd/claude-duet.md) | In review (PR #221) |
 | [Integrations](prd/integrations.md) | Notion shipped; Slack and Notion links without sign-in shipped (PR #193); Linear not merged |
 | [Pick up where you left off, and Slack and Notion mentions on Home](prd/home-recent.md) | In review |
 | [Add PR comments to chat](prd/pr-comments.md) | Shipped (PRs #48, #212) |

@@ -51,12 +51,17 @@ const call = (host: DuetHost, name: string, args: Record<string, unknown>) =>
 
 describe('duet settings', () => {
   it('fills defaults: off, plan first, no approvals, every repo', () => {
-    expect(normalizeDuet(undefined)).toEqual({ enabled: false, repoIds: [], planFirst: true, askFirst: false })
+    expect(normalizeDuet(undefined)).toEqual({ enabled: false, scope: 'all', repoIds: [], owners: [], planFirst: true, askFirst: false })
     expect(normalizeDuet({ repoIds: ['a', 'a', 3 as unknown as string] }).repoIds).toEqual(['a'])
   })
-  it('an empty allowlist allows every repo', () => {
-    expect(repoAllowed({ repoIds: [] }, 'x')).toBe(true)
-    expect(repoAllowed({ repoIds: ['a'] }, 'x')).toBe(false)
+  it('allows every repo, or the picked repos and every repo of a picked owner', () => {
+    const r = { id: 'x', githubOwner: 'Acme' }
+    expect(repoAllowed(normalizeDuet({ scope: 'all' }), r)).toBe(true)
+    expect(repoAllowed(normalizeDuet({ scope: 'picked' }), r)).toBe(false)
+    expect(repoAllowed(normalizeDuet({ scope: 'picked', repoIds: ['x'] }), r)).toBe(true)
+    expect(repoAllowed(normalizeDuet({ scope: 'picked', owners: ['acme'] }), r)).toBe(true)
+    expect(repoAllowed(normalizeDuet({ scope: 'picked', owners: ['acme'] }), { id: 'y' })).toBe(false)
+    expect(repoAllowed(normalizeDuet({}), undefined)).toBe(false)
   })
 })
 

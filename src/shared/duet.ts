@@ -14,20 +14,28 @@
 
 export interface DuetSettings {
   enabled: boolean
-  /** Repos the dispatcher may touch, by repo id. Empty: every repo. */
+  /** all: every repo. picked: only repoIds, plus every repo whose GitHub owner is in owners. */
+  scope: 'all' | 'picked'
+  /** Repos the dispatcher may touch when scope is picked, by repo id. */
   repoIds: string[]
+  /** GitHub owners (orgs or users) whose repos it may touch when scope is picked, including ones added later. */
+  owners: string[]
   /** New workspaces start in plan mode, so their agent proposes a plan and waits. */
   planFirst: boolean
   /** Ask in Choo Choo before the dispatcher starts or messages anything. */
   askFirst: boolean
 }
 
-export const DEFAULT_DUET: DuetSettings = { enabled: false, repoIds: [], planFirst: true, askFirst: false }
+export const DEFAULT_DUET: DuetSettings = { enabled: false, scope: 'all', repoIds: [], owners: [], planFirst: true, askFirst: false }
+
+const strings = (v: unknown): string[] => (Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === 'string' && !!x))] : [])
 
 export function normalizeDuet(d: Partial<DuetSettings> | undefined): DuetSettings {
   return {
     enabled: !!d?.enabled,
-    repoIds: Array.isArray(d?.repoIds) ? [...new Set(d.repoIds.filter((x): x is string => typeof x === 'string' && !!x))] : [],
+    scope: d?.scope === 'picked' ? 'picked' : 'all',
+    repoIds: strings(d?.repoIds),
+    owners: strings(d?.owners),
     planFirst: d?.planFirst ?? DEFAULT_DUET.planFirst,
     askFirst: !!d?.askFirst
   }
@@ -51,8 +59,12 @@ export interface DuetStatus {
 
 export const DUET_TERMINAL_ID = 'duet:dispatcher'
 
-/** Whether a repo is inside the allowlist. */
-export const repoAllowed = (s: Pick<DuetSettings, 'repoIds'>, repoId: string) => !s.repoIds.length || s.repoIds.includes(repoId)
+/** Whether a repo is inside the allowlist: every repo, or one picked by itself or by its GitHub owner. */
+export function repoAllowed(s: Pick<DuetSettings, 'scope' | 'repoIds' | 'owners'>, repo: { id: string; githubOwner?: string } | undefined): boolean {
+  if (!repo) return false
+  if (s.scope !== 'picked') return true
+  return s.repoIds.includes(repo.id) || (!!repo.githubOwner && s.owners.some((o) => o.toLowerCase() === repo.githubOwner!.toLowerCase()))
+}
 
 /** Text put in front of everything the dispatcher sends, so chats and threads know where it came from. */
 export const DUET_PREFIX = '[From Claude Duet]'

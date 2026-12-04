@@ -28,12 +28,14 @@ export function DuetSettingsBlock() {
       reportError(e)
     }
   }
-  const toggleRepo = (id: string) => {
-    const all = d.repoIds.length ? d.repoIds : repos.map((r) => r.id)
-    const next = all.includes(id) ? all.filter((x) => x !== id) : [...all, id]
-    // Every repo picked is the same as no limit, and stays that way as repos are added.
-    void save({ repoIds: next.length === repos.length ? [] : next })
+  const toggle = (list: string[], v: string) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v])
+  // Repos grouped by GitHub owner; repos not on GitHub go last.
+  const groups = new Map<string, typeof repos>()
+  for (const r of [...repos].sort((a, b) => a.name.localeCompare(b.name))) {
+    const k = r.githubOwner || ''
+    groups.set(k, [...(groups.get(k) ?? []), r])
   }
+  const owners = [...groups.keys()].sort((a, b) => (!a ? 1 : !b ? -1 : a.localeCompare(b)))
   const termOpen = d.enabled && (showTerm || status?.state === 'waiting' || status?.state === 'stopped')
   return (
     <div className="border-b border-line px-5 py-3.5 last:border-0">
@@ -67,17 +69,43 @@ export function DuetSettingsBlock() {
             that fixes the login redirect.”
           </div>
           <div>
-            <div className="text-[12px]">Repos it may use</div>
-            <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
-              {repos.map((r) => (
-                <label key={r.id} className="flex items-center gap-1.5 text-[12px] text-muted">
-                  <input type="checkbox" checked={!d.repoIds.length || d.repoIds.includes(r.id)} onChange={() => toggleRepo(r.id)} />
-                  {r.name}
-                </label>
-              ))}
-              {!repos.length && <span className="text-[12px] text-faint">Add a repository first.</span>}
+            <div className="flex items-center gap-3 text-[12px]">
+              Repos it may use
+              <select className="rounded border border-line bg-panel px-1.5 py-0.5 text-[12px]" value={d.scope} onChange={(e) => void save({ scope: e.target.value as DuetSettings['scope'] })}>
+                <option value="all">All repos</option>
+                <option value="picked">Only these…</option>
+              </select>
             </div>
-            <div className="mt-0.5 text-[11px] text-faint">A project shows up only when all its repos are picked.</div>
+            {d.scope === 'picked' && (
+              <div className="mt-2 space-y-2">
+                {owners.map((o) => {
+                  const whole = !!o && d.owners.includes(o)
+                  return (
+                    <div key={o || '-'}>
+                      {o ? (
+                        <label className="flex items-center gap-1.5 text-[12px]">
+                          <input type="checkbox" checked={whole} onChange={() => void save({ owners: toggle(d.owners, o) })} />
+                          {o}
+                          <span className="text-faint">· all its repos, new ones too</span>
+                        </label>
+                      ) : (
+                        <div className="text-[12px] text-faint">Not on GitHub</div>
+                      )}
+                      <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 pl-5">
+                        {groups.get(o)!.map((r) => (
+                          <label key={r.id} className={`flex items-center gap-1.5 text-[12px] ${whole ? 'text-faint' : 'text-muted'}`}>
+                            <input type="checkbox" disabled={whole} checked={whole || d.repoIds.includes(r.id)} onChange={() => void save({ repoIds: toggle(d.repoIds, r.id) })} />
+                            {r.name}
+                          </label>
+                        ))}
+                      </div>
+                    </div>
+                  )
+                })}
+                {!repos.length && <div className="text-[12px] text-faint">Add a repository first.</div>}
+                <div className="text-[11px] text-faint">A project shows up only when all its repos are allowed.</div>
+              </div>
+            )}
           </div>
           <label className="flex items-start gap-2 text-[12px]">
             <input type="checkbox" className="mt-0.5" checked={d.planFirst} onChange={(e) => void save({ planFirst: e.target.checked })} />
