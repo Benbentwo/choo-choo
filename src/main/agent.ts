@@ -304,10 +304,14 @@ export async function stop(chatId: string, opts: { force?: boolean; by?: string 
   reviewingPlans.get(chatId)?.abort()
   const r = running.get(chatId)
   if (!r) return
-  // The turn already ended; only its suggested next prompt was still coming.
+  // The turn already ended; only its suggested next prompt was still coming. Closing the input usually
+  // ends the process, but one kept alive (say by a background task) would hang archiving forever.
   if (r.lingering) {
     r.endLinger?.()
-    return r.done
+    if (await within(r.done.then(() => true), stopTimings.closeMs, false)) return
+    r.abort.abort()
+    if (!(await within(r.done.then(() => true), stopTimings.killMs, false))) return forceStop(r)
+    return
   }
   if (r.stopping) {
     if (opts.force) await forceStop(r)
