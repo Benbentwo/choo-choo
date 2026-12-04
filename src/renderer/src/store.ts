@@ -87,6 +87,8 @@ interface UI {
   continueQueue: QueueItem[]
   /** A sidebar row being added to Up next: the dialog asks what it should do. */
   queueTarget: QueueTarget | null
+  /** The project, or project thread, the "Add a pull request" dialog adds to. */
+  addPrTarget: { groupId: string; threadId?: string } | null
   usageLimit: UsageLimitState | null
   resetLog: ResetLog[]
   /** Last load of the PRs page's list, and its error. */
@@ -205,6 +207,7 @@ export const useStore = create<UI>((set, get) => ({
   automations: [],
   continueQueue: [],
   queueTarget: null,
+  addPrTarget: null,
   usageLimit: null,
   resetLog: [],
   automationRuns: [],
@@ -762,6 +765,30 @@ export async function openPrWorkspace(pr: InboxPr, groupId?: string) {
   now.set({ rightOpen: true, rightTab: 'review' })
   now.selectWorkspace(workspace.id)
   void refreshPrInbox()
+}
+
+/**
+ * Adds a PR to a project, or to one of its threads, without leaving the screen you're on: reuses the
+ * workspace already on it (moving it here) or clones and opens one. Returns the workspace id.
+ */
+export async function addPrToProject(pr: InboxPr, groupId: string, threadId?: string): Promise<string> {
+  const st = useStore.getState()
+  let wsId = pr.workspaceId && st.workspaces.some((w) => w.id === pr.workspaceId && !w.archived) ? pr.workspaceId : undefined
+  if (!wsId) {
+    let repoId = pr.repoId
+    if (!repoId || !st.repos.some((r) => r.id === repoId)) repoId = (await window.api.cloneRepo(pr.repo)).id
+    wsId = (await window.api.createWorkspace(repoId, { kind: 'pr', number: pr.number }, [], { reuse: true })).workspace.id
+  }
+  await window.api.setWorkspaceProject(wsId, groupId, threadId ?? null)
+  await refreshState()
+  void refreshPrInbox()
+  return wsId
+}
+
+/** Moves a workspace to a project thread, to a project with no thread (`threadId` null), or out of projects (`groupId` null). */
+export async function moveWorkspace(wsId: string, groupId: string | null, threadId: string | null = null) {
+  await window.api.setWorkspaceProject(wsId, groupId, groupId ? threadId : undefined)
+  await refreshState()
 }
 
 export async function refreshAddons(fresh = false) {

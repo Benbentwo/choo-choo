@@ -1222,7 +1222,7 @@ export interface Api {
   /** Saves what the person changed in AI-drafted comments as review lessons in that memory. */
   learnFromReview(workspaceId: string, changes: import('./reviewLessons').DraftChange[], kept: number): Promise<{ lessons: string[]; memory: import('./reviewLessons').ReviewMemory | null }>
   /** Puts a workspace in a project (with no thread), or takes it out with null. */
-  setWorkspaceProject(workspaceId: string, groupId: string | null): Promise<Workspace>
+  setWorkspaceProject(workspaceId: string, groupId: string | null, threadId?: string | null): Promise<Workspace>
   replyToPrThread(workspaceId: string, threadId: string, body: string): Promise<void>
   resolvePrThread(workspaceId: string, threadId: string): Promise<void>
   /** Edits or deletes an unsubmitted comment in the viewer's pending GitHub review. */
