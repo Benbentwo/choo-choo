@@ -47,7 +47,7 @@ export function AddPrDialog() {
   }
   const q = text.trim()
   const link = parseGithubLink(/^https?:\/\//i.test(q) ? q : `https://${q}`)
-  const looksLikeUrl = /^https?:\/\//i.test(q) || q.includes('github.com')
+  const looksLikeUrl = /^(https?:\/\/)?(www\.)?github\.com\//i.test(q) || /^https?:\/\//i.test(q)
   const addLink = () => {
     if (!link || link.kind !== 'pr') return setError('Paste a link to a GitHub pull request, like https://github.com/owner/repo/pull/12.')
     void add('link', async () => {
