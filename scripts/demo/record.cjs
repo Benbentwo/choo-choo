@@ -6,7 +6,7 @@
 // Needs `npm run build` first, Playwright (`npm i -g playwright` or on NODE_PATH) and ffmpeg.
 const { _electron } = require('playwright')
 const { execFileSync } = require('node:child_process')
-const { mkdirSync, readdirSync, rmSync, statSync, writeFileSync } = require('node:fs')
+const { appendFileSync, mkdirSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } = require('node:fs')
 const { dirname, join, resolve } = require('node:path')
 
 const REPO = resolve(__dirname, '../..')
@@ -159,9 +159,32 @@ function director(app, page) {
 }
 
 /** A fresh demo world with the two sample repos, as a project, and the stand-in Claude selected. */
-async function freshWorld(name, extra, groups) {
+/**
+ * Ties trailhead-web to trailhead/web on "GitHub" so a PR from the PRs page lists opens in it without a clone:
+ * its origin becomes the relative path github.com/trailhead/web.git (a link to the local bare origin, ignored
+ * by git), and #482's branch pr-482 is pushed there.
+ */
+function githubWeb(world) {
+  const web = join(world, 'home/code/trailhead-web')
+  const sh = (...a) => execFileSync('git', a, { cwd: web, stdio: 'ignore' })
+  mkdirSync(join(web, 'github.com/trailhead'), { recursive: true })
+  symlinkSync(join(world, 'origins/trailhead-web.git'), join(web, 'github.com/trailhead/web.git'))
+  appendFileSync(join(web, '.git/info/exclude'), 'github.com/\n')
+  sh('remote', 'set-url', 'origin', 'github.com/trailhead/web.git')
+  sh('checkout', '-q', '-b', 'pr-482')
+  writeFileSync(join(web, 'src/components/TripWeather.tsx'), 'export function TripWeather() {\n  return <p>Sunny, 21°C</p>\n}\n')
+  sh('add', '-A')
+  sh('-c', 'user.name=Maya Chen', '-c', 'user.email=maya@example.com', 'commit', '-qm', 'Show trip weather on the itinerary')
+  sh('push', '-q', 'origin', 'pr-482')
+  sh('checkout', '-q', 'main')
+  sh('branch', '-q', '-D', 'pr-482')
+}
+
+async function freshWorld(name, extra, groups, prep) {
   const world = join(WORK, name)
   execFileSync(join(__dirname, 'setup.sh'), [world], { stdio: 'ignore' })
+  // A scene's own changes to the sample repos, made before the app first sees them.
+  prep?.(world)
   const { app, page } = await launch(world)
   await page.waitForTimeout(1200)
   await page.evaluate(async ([world, extraSettings, groups]) => {
@@ -186,10 +209,10 @@ function toGif(videoDir, name, { fps = 8, width = 1000, trimStart = 0 } = {}) {
   console.log(`${gif}  ${(statSync(gif).size / 1024).toFixed(0)} KB`)
 }
 
-async function record(name, { script, gh, update, whatsNew, settings, groups, memory, opts }, scene) {
+async function record(name, { script, gh, update, whatsNew, settings, groups, memory, prep, opts }, scene) {
   // CHOO_DEMO_NO_GIF=1 runs any scene without video, for checking it with CHOO_DEMO_SHOTS.
   if (process.env.CHOO_DEMO_NO_GIF) opts = { ...opts, noGif: true }
-  const world = await freshWorld(name, settings, groups)
+  const world = await freshWorld(name, settings, groups, prep)
   // Orchestrator and project memory files, by path under ~/choo-choo/memory (groups/<Project_name>.md).
   for (const [file, text] of Object.entries(memory ?? {})) {
     // Only the owner can read them, and never over a file someone else put there first.
@@ -1560,6 +1583,41 @@ const scenes = {
       await d.click(row.getByTestId('pr-open-in-project'))
       await d.wait(700)
       await d.shot?.('prs-open-in-project')
+    }),
+
+  // Add pull request… on a project: pick one of yours (or paste a link) and it joins the project; Move to
+  // on its row sends it to a thread, another project or back out of projects.
+  'add-pr': () =>
+    record('add-pr', { gh: 'prs.json', groups: [{ name: 'Faster itineraries', repos: ['api'], icon: 'zap', color: 'amber' }], prep: githubWeb }, async (d) => {
+      await d.wait(600)
+      d.startGif()
+      await d.moveTo(d.side('Trip checkout'))
+      await d.side('Trip checkout').click({ button: 'right' })
+      await d.wait(700)
+      await d.shot?.('1-menu')
+      await d.click(d.page.getByText('Add pull request…', { exact: true }).last(), 300)
+      const dialog = d.page.getByTestId('add-pr-dialog')
+      await dialog.waitFor({ timeout: 10_000 })
+      await d.wait(1500)
+      await d.shot?.('2-dialog')
+      await d.type('weather', 70)
+      await d.wait(900)
+      await d.shot?.('3-filtered')
+      await d.click(dialog.getByText('Show trip weather on the itinerary').first())
+      await dialog.waitFor({ state: 'detached', timeout: 30_000 })
+      await d.wait(2200)
+      await d.shot?.('4-added')
+      const row = d.side('Show trip weather on the itinerary')
+      await d.moveTo(row)
+      await row.click({ button: 'right' })
+      await d.wait(600)
+      await d.moveTo(d.page.getByText('Move to', { exact: true }).last())
+      await d.wait(1600)
+      await d.shot?.('5-move-to')
+      await d.moveTo(d.page.getByRole('button', { name: 'No thread' }).last(), 400)
+      await d.click(d.page.getByRole('button', { name: 'Faster itineraries', exact: true }).last())
+      await d.wait(2200)
+      await d.shot?.('6-moved')
     }),
 
   // Reading a change like on GitHub: the Files list as a folder tree, and arrows that show the

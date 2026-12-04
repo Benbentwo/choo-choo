@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { groupByRepo, orgsAndRepos, parsePrInbox, prBranch, prInboxQuery, visiblePrs } from '../src/shared/prInbox'
+import { groupByRepo, inboxPr, orgsAndRepos, parsePrInbox, prBranch, prInboxQuery, visiblePrs } from '../src/shared/prInbox'
 
 const node = (repo: string, number: number, updatedAt: string, extra: Record<string, unknown> = {}) => ({
   number,
@@ -91,5 +91,37 @@ describe('PRs page filter', () => {
       { org: 'me', count: 1, repos: [{ repo: 'me/side-project', count: 1 }] },
       { org: 'Work', count: 2, repos: [{ repo: 'Work/api', count: 1 }, { repo: 'Work/web', count: 1 }] }
     ])
+  })
+})
+
+describe('inboxPr', () => {
+  const preview = {
+    kind: 'pr' as const,
+    repo: 'acme/widgets',
+    number: 12,
+    title: 'Launch v2 onboarding',
+    state: 'draft' as const,
+    author: 'someone',
+    updatedAt: '2026-12-01T00:00:00Z',
+    additions: 3,
+    deletions: 1,
+    changedFiles: 1,
+    comments: 0,
+    base: 'main',
+    head: 'onboarding-v2',
+    isCrossRepository: true,
+    checks: null,
+    review: null,
+    url: 'https://github.com/acme/widgets/pull/12'
+  }
+  it('shapes a link preview like a PRs-page row, keeping the local repo and workspace', () => {
+    const p = inboxPr(preview, { repoId: 'r1', workspaceId: 'w1' })
+    expect(p).toMatchObject({ repo: 'acme/widgets', number: 12, isDraft: true, headRefName: 'onboarding-v2', baseRefName: 'main', isCrossRepository: true, repoId: 'r1', workspaceId: 'w1', roles: [] })
+    expect(prBranch(p)).toBe(prBranch({ number: 12, headRefName: 'onboarding-v2', isCrossRepository: true }))
+  })
+  it('leaves repo and workspace out when the repo is not in the app yet', () => {
+    const p = inboxPr({ ...preview, state: 'open' }, {})
+    expect(p.isDraft).toBe(false)
+    expect('repoId' in p || 'workspaceId' in p).toBe(false)
   })
 })

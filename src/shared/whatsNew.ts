@@ -99,6 +99,13 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   },
   {
     version: '0.4.1',
+    id: 'add-pr',
+    title: 'Bring a PR into a project',
+    body: 'Right-click a project or thread and choose Add pull request… to paste a link or pick one of your PRs. Move to on a PR’s right-click menu sends it to another thread or project.',
+    gif: 'add-pr.gif'
+  },
+  {
+    version: '0.4.1',
     id: 'claude-duet',
     title: 'Hand work over from Claude Duet',
     body: 'Settings › Integrations › Claude Duet keeps a Remote Control session with Choo Choo’s tools. Ask Duet or the Claude app to start a workspace or message a project, and it lands here. Nothing listens to the internet.',

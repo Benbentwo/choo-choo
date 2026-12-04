@@ -1589,19 +1589,33 @@ function registerIpc() {
   })
   // Opens a workspace in a project (or takes it out of one with null): it moves under the project in the
   // sidebar, with no thread, and AI reviews there use the project's memory. A repo the project lacks is added.
-  h('ws:setProject', (id: string, groupId: string | null) => {
+  // `threadId` (one of the project's threads, or null for none) also hands it to that thread, as take_workspace does.
+  h('ws:setProject', (id: string, groupId: string | null, threadId?: string | null) => {
     const ws = findWs(id)
     if (ws.orchestrator) throw new Error("An orchestrator's workspace can't move to a project.")
     const s = store.get()
     if (groupId) {
       const g = s.groups?.find((x) => x.id === groupId)
       if (!g) throw new Error('Unknown project')
+      let thread: Chat | undefined
+      if (threadId) {
+        const orch = s.workspaces.find((w) => w.orchestrator && w.groupId === g.id && !w.archived)
+        thread = s.chats.find((c) => c.id === threadId && c.thread && c.workspaceId === orch?.id)
+        if (!thread) throw new Error('That thread is not in this project')
+      }
+      const was = ws.threadId
       if (!g.repoIds.includes(ws.repoId)) g.repoIds.push(ws.repoId)
       if (ws.orchestratorId !== g.id) ws.threadId = undefined
       ws.orchestratorId = g.id
+      if (threadId !== undefined) ws.threadId = thread?.id
+      // A resolved thread hides its work; taking new work brings it back.
+      if (thread?.resolved) setThreadResolved(thread, false, 'person')
+      if (was && was !== ws.threadId) void checkThreadResolve(was)
     } else if (ws.orchestratorId && s.groups?.some((g) => g.id === ws.orchestratorId)) {
+      const was = ws.threadId
       ws.orchestratorId = undefined
       ws.threadId = undefined
+      if (was) void checkThreadResolve(was)
       ws.orchestrated = undefined
     }
     store.save()

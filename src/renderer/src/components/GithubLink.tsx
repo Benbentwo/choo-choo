@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { githubLinkLabel, isBareLink, parseGithubLink, previewDot, shortAge, type GithubLink, type LinkPreview } from '@shared/githubLink'
-import { prBranch, type InboxPr } from '@shared/prInbox'
+import { inboxPr, prBranch } from '@shared/prInbox'
 import { workspaceForIssue, workspaceForPr } from '@shared/workspaceFor'
 import type { LinkPreviewResult } from '@shared/types'
 import { BARE_URL } from '@shared/linkHref'
@@ -504,28 +504,6 @@ function Actions({ link, href, result, onDone }: { link: GithubLink; href: strin
       </button>
     </div>
   )
-}
-
-function inboxPr(p: Extract<LinkPreview, { kind: 'pr' }>, r: LinkPreviewResult): InboxPr {
-  return {
-    repo: p.repo,
-    number: p.number,
-    title: p.title,
-    url: p.url,
-    author: p.author,
-    isDraft: p.state === 'draft',
-    headRefName: p.head,
-    baseRefName: p.base,
-    isCrossRepository: p.isCrossRepository,
-    updatedAt: p.updatedAt,
-    additions: p.additions,
-    deletions: p.deletions,
-    reviewDecision: null,
-    checks: null,
-    roles: [],
-    ...(r.repoId ? { repoId: r.repoId } : {}),
-    ...(r.workspaceId ? { workspaceId: r.workspaceId } : {}),
-  }
 }
 
 /** The workspace started from a GitHub issue, or a new one, cloning its repo first when it isn't in Choo Choo yet. */

@@ -8,6 +8,7 @@ import { Home } from './components/Home'
 import { PrInboxPage } from './components/PrInbox'
 import { AutomationsPage } from './components/Automations'
 import { ContinueWorkPage, QueueDialog } from './components/ContinueWork'
+import { AddPrDialog } from './components/AddPrDialog'
 import { UsagePage } from './components/UsagePage'
 import { NewWorkspace } from './components/NewWorkspace'
 import { Modals } from './components/Modals'
@@ -208,6 +209,7 @@ export function App() {
       <ThemeEditor />
       <WhatsNewHost />
       <QueueDialog />
+      <AddPrDialog />
       <TitleTips />
       {s.error && (
         <div className="anim-toast fixed right-4 bottom-4 z-50 max-w-md rounded-lg border border-del/40 bg-raised px-4 py-3 text-[12px] shadow-xl">

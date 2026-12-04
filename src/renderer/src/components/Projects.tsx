@@ -6,12 +6,13 @@ import { prMenuItems } from '../prState'
 import { keyLabel, mod } from '../keys'
 import type { Chat, PrInfo, Repo, RepoGroup, Workspace } from '@shared/types'
 import { foldKey, parseAutoUpdate, projectArchived, projectPrs, projectThreads, projectTree, resolvedThreads, routerChat, stripRouted, threadKey, treeWorkspaces, type ThreadNode } from '@shared/projects'
-import { useStore, setProjectWorkSort, openGroupOrchestrator, editGroup, setRepoCollapsed, newChatTab, archiveWorkspace, restoreWorkspace, resolveThread, renameThread, regenerateThreadName, savePanelWidth, showView, viewFor, ago, reportError } from '../store'
+import { useStore, setProjectWorkSort, openGroupOrchestrator, editGroup, setRepoCollapsed, newChatTab, archiveWorkspace, restoreWorkspace, moveWorkspace, resolveThread, renameThread, regenerateThreadName, savePanelWidth, showView, viewFor, ago, reportError } from '../store'
 import { IconArchive, IconBranch, IconCheck, IconCollapse, IconDown, IconExpand, IconPlus, IconPR, IconSearch, IconSort, IconX } from '../icons'
 import { Menu, type MenuItem } from './Menu'
 import { ProjectIcon } from './ProjectIcon'
 import { moveId, sortProjectWork, type ProjectWorkSort } from '@shared/sidebarOrder'
 import { askToQueue, setQueueDrag } from './ContinueWork'
+import { askToAddPr } from './AddPrDialog'
 
 /**
  * Projects (on by default; Settings › Projects): the sidebar tree project › thread › repo › workspace, each
@@ -147,6 +148,7 @@ function ProjectNode({ group, folded, onDragStart, onDragEnd }: { group: RepoGro
               items={[
                 { label: 'Open orchestrator', onClick: () => void openGroupOrchestrator(group.id) },
                 { label: 'Edit project…', onClick: () => editGroup(group.id) },
+                { label: 'Add pull request…', hint: 'link or yours', onClick: () => askToAddPr(group.id) },
                 { kind: 'sep' },
                 { label: 'Queue for next window…', hint: 'Up next', onClick: () => askToQueue({ kind: 'project', groupId: group.id }) }
               ]}
@@ -356,6 +358,7 @@ function ThreadNodeView({ group, node, orchId, folded }: { group: RepoGroup; nod
               items={[
                 { label: 'Open thread', onClick: () => void openGroupOrchestrator(group.id, thread.id) },
                 ...threadNameItems(thread, () => setEditing(true)),
+                { label: 'Add pull request…', hint: 'link or yours', onClick: () => askToAddPr(group.id, thread.id) },
                 { kind: 'sep' },
                 thread.resolved
                   ? { label: 'Reopen thread', onClick: () => void resolveThread(thread.id, false) }
@@ -463,6 +466,8 @@ function ProjectWorkRow({ ws, pr }: { ws: Workspace; pr: PrInfo | null }) {
     { kind: 'sep' },
     { label: 'Queue for next window…', hint: 'Up next', onClick: () => askToQueue({ kind: 'ws', wsId: ws.id }) },
     { kind: 'sep' },
+    { label: 'Move to', submenu: moveItems(ws, s.groups, s.workspaces, s.chats) },
+    { kind: 'sep' },
     { label: 'Archive workspace', onClick: () => void archiveWorkspace(ws.id) }
   ]
   const chats = s.chats.filter((c) => c.workspaceId === ws.id)
@@ -523,6 +528,26 @@ function ProjectWorkRow({ ws, pr }: { ws: Workspace; pr: PrInfo | null }) {
       )}
     </div>
   )
+}
+
+/**
+ * Where a project's work can move: another open thread of its project, No thread (the project's Pull requests
+ * row once it has a PR), another project, or out of projects back to its repo.
+ */
+function moveItems(ws: Workspace, groups: RepoGroup[], workspaces: Workspace[], chats: Chat[]): MenuItem[] {
+  const move = (groupId: string | null, threadId: string | null = null) => void moveWorkspace(ws.id, groupId, threadId).catch(reportError)
+  const group = groups.find((g) => g.id === ws.orchestratorId)
+  const orch = group && workspaces.find((w) => w.orchestrator && w.groupId === group.id && !w.archived)
+  const threads = orch ? projectThreads(chats, orch.id, { open: true }) : []
+  return [
+    ...(group ? [{ kind: 'label' as const, label: group.name }] : []),
+    ...threads.map((t): MenuItem => ({ label: `# ${t.title}`, checked: ws.threadId === t.id, onClick: () => move(group!.id, t.id) })),
+    ...(group ? [{ label: 'No thread', checked: !ws.threadId, onClick: () => move(group.id) }] : []),
+    ...(groups.length > 1 ? [{ kind: 'sep' as const }, { kind: 'label' as const, label: 'Another project' }] : []),
+    ...groups.filter((g) => g.id !== group?.id).map((g): MenuItem => ({ label: g.name, onClick: () => move(g.id) })),
+    { kind: 'sep' },
+    { label: 'Out of projects', hint: 'back to its repo', onClick: () => move(null) }
+  ]
 }
 
 /**

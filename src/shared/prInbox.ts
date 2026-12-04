@@ -3,6 +3,9 @@
  * Read through the signed-in gh CLI, like every other GitHub call in the app.
  */
 
+import type { LinkPreview } from './githubLink'
+import type { LinkPreviewResult } from './types'
+
 /**
  * Why a PR is in the list. `review`: your review is requested now. `reviewed`: you reviewed it
  * (GitHub drops the request once you do). A PR can have several.
@@ -190,4 +193,27 @@ export function groupByRepo(prs: InboxPr[], filter: PrFilter): { repo: string; p
 /** The local branch a workspace for this PR uses; matches how the main process checks PRs out. */
 export function prBranch(pr: Pick<InboxPr, 'number' | 'headRefName' | 'isCrossRepository'>): string {
   return pr.isCrossRepository ? `pr-${pr.number}` : pr.headRefName
+}
+
+/** A PR from a GitHub link's preview, shaped like a PRs-page row so it opens the same way. */
+export function inboxPr(p: Extract<LinkPreview, { kind: 'pr' }>, r: Pick<LinkPreviewResult, 'repoId' | 'workspaceId'>): InboxPr {
+  return {
+    repo: p.repo,
+    number: p.number,
+    title: p.title,
+    url: p.url,
+    author: p.author,
+    isDraft: p.state === 'draft',
+    headRefName: p.head,
+    baseRefName: p.base,
+    isCrossRepository: p.isCrossRepository,
+    updatedAt: p.updatedAt,
+    additions: p.additions,
+    deletions: p.deletions,
+    reviewDecision: null,
+    checks: null,
+    roles: [],
+    ...(r.repoId ? { repoId: r.repoId } : {}),
+    ...(r.workspaceId ? { workspaceId: r.workspaceId } : {}),
+  }
 }
