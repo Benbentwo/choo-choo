@@ -7,15 +7,13 @@ import {
   MONO_FONTS,
   THEMES,
   UI_FONTS,
-  TOKEN_LABELS,
   UI_SCALES,
   customTheme,
   resolveAccent,
-  resolveTheme,
-  type Theme,
-  type ThemeTokens
+  type Theme
 } from '@shared/themes'
 import { useStore } from '../store'
+import { openThemeEditor } from './ThemeEditor'
 
 /** Updates the store right away so changes preview live, then persists. */
 async function save(patch: Partial<Settings>) {
@@ -84,53 +82,10 @@ function ThemeCard({ id, label, selected, onClick, children }: { id: string; lab
   )
 }
 
-/** Color pickers for each token of the custom theme, plus a preset to start over from. */
-function CustomThemeEditor({ tokens }: { tokens: ThemeTokens }) {
-  const set = (patch: Partial<ThemeTokens>) => void save({ customTheme: { ...tokens, ...patch } })
-  return (
-    <div className="mt-3 rounded-lg border border-line bg-bg p-3">
-      <div className="mb-3 flex flex-wrap items-center gap-2 text-[12px] text-muted">
-        <label className="flex items-center gap-2">
-          Start from
-          <select
-            className="rounded-md border border-line bg-panel px-2 py-1 text-fg outline-none"
-            value=""
-            onChange={(e) => {
-              const t = THEMES.find((x) => x.id === e.target.value)
-              if (t) set(t.tokens)
-            }}
-          >
-            <option value="" disabled>
-              Choose a theme…
-            </option>
-            {THEMES.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <span className="text-faint">Light or dark follows the background color.</span>
-      </div>
-      <div className="grid grid-cols-4 gap-x-4 gap-y-2">
-        {TOKEN_LABELS.map(({ key, label }) => (
-          <label key={key} className="flex cursor-pointer items-center gap-2 text-[12px] text-muted hover:text-fg">
-            <span className="relative h-5 w-5 shrink-0 overflow-hidden rounded border border-line" style={{ background: tokens[key] }}>
-              <input type="color" className="absolute inset-0 cursor-pointer opacity-0" value={tokens[key]} onChange={(e) => set({ [key]: e.target.value })} />
-            </span>
-            {label}
-          </label>
-        ))}
-      </div>
-    </div>
-  )
-}
-
 export function AppearanceSettings() {
   const s = useStore((x) => x.settings)
   const a = { ...DEFAULT_APPEARANCE, ...s }
   const custom = customTheme(a.customTheme)
-  const current = resolveTheme(a.theme, window.matchMedia('(prefers-color-scheme: dark)').matches, a.customTheme)
   const dark = THEMES.find((t) => t.id === 'choo')!
   const light = THEMES.find((t) => t.id === 'choo-light')!
   const isCustom = a.accent.startsWith('#')
@@ -157,8 +112,7 @@ export function AppearanceSettings() {
             id={CUSTOM_THEME_ID}
             label={custom ? 'Custom' : 'Build your own'}
             selected={a.theme === CUSTOM_THEME_ID}
-            // The first time, start from whatever theme is showing now.
-            onClick={() => void save(custom ? { theme: CUSTOM_THEME_ID } : { theme: CUSTOM_THEME_ID, customTheme: { ...current.tokens } })}
+            onClick={openThemeEditor}
           >
             {custom ? (
               <Preview theme={custom} accent={resolveAccent(a.accent, custom.dark)} />
@@ -167,7 +121,14 @@ export function AppearanceSettings() {
             )}
           </ThemeCard>
         </div>
-        {a.theme === CUSTOM_THEME_ID && custom && <CustomThemeEditor tokens={custom.tokens} />}
+        {a.theme === CUSTOM_THEME_ID && custom && (
+          <div className="mt-3 flex items-center gap-3 text-[12px]">
+            <button className="rounded-md border border-line bg-bg px-2.5 py-1 text-fg hover:bg-hover" onClick={openThemeEditor}>
+              Edit colors
+            </button>
+            <span className="text-faint">Opens the palette beside the app so you can see each color in place.</span>
+          </div>
+        )}
       </Section>
 
       <Section title="Accent" hint="Used for highlights, unread dots, focus rings, links and the cursor.">

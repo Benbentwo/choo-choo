@@ -39,7 +39,13 @@ export function terminalTheme(a: AppearanceSettings) {
 }
 
 let last = ''
-export function applyAppearance(a: AppearanceSettings, animate = true) {
+/**
+ * Puts the appearance on the document. `quiet` only sets the CSS variables, for live previews that
+ * change many times a second (the custom theme palette): it skips zoom, the first-paint cache and
+ * the event that makes terminals, diagrams and add-ons re-theme, and leaves `last` alone so the
+ * full apply after the change is saved still runs.
+ */
+export function applyAppearance(a: AppearanceSettings, animate = true, quiet = false) {
   const { theme, accent, mono } = resolved(a)
   const vars: Record<string, string> = {
     ...Object.fromEntries(Object.entries(theme.tokens).map(([k, v]) => [`--color-${k}`, v])),
@@ -50,9 +56,16 @@ export function applyAppearance(a: AppearanceSettings, animate = true) {
     '--spacing': DENSITY_SPACING[a.density] ?? DENSITY_SPACING.comfortable
   }
   if (!theme.dark) Object.assign(vars, LIGHT_OVERRIDES)
+  const root = document.documentElement
+  if (quiet) {
+    for (const k of Object.keys(LIGHT_OVERRIDES)) root.style.removeProperty(k)
+    for (const [k, v] of Object.entries(vars)) root.style.setProperty(k, v)
+    root.dataset.theme = theme.id
+    root.style.colorScheme = theme.dark ? 'dark' : 'light'
+    return
+  }
   const key = JSON.stringify([vars, a.uiScale, a.reduceMotion])
   if (key === last) return
-  const root = document.documentElement
   for (const k of Object.keys(LIGHT_OVERRIDES)) root.style.removeProperty(k)
   const themeChanged = last !== '' && root.dataset.theme !== theme.id
   last = key
