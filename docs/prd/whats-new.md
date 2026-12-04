@@ -97,7 +97,9 @@ Record the real app (`npm run dev` works; `CHOO_WHATS_NEW=0.4.1 npm run dev` sho
 
    It prints the size and fails over 2 MB. Trim it, set `FPS=8`, or record a smaller region.
 
-The README GIF tooling ([demo-gifs.md](../demo-gifs.md)) records scripted scenes in a Linux container instead; its video converts the same way.
+3. Open the first and last frames it prints and check all four edges. Nothing should be sliced: no half a message bubble, a composer border on the frame edge, or slivers of a neighbouring panel. The card shows the whole image (`object-contain`), so whatever the GIF cuts off, people see cut off.
+
+The README GIF tooling ([demo-gifs.md](../demo-gifs.md)) records scripted scenes in a Linux container instead; its video converts the same way. To cut a highlight from a README GIF, pass `CROP=W:H:X:Y` (in the source's pixels, 16:9, at least about 520 wide so the card doesn't blow it up): `CROP=524:295:212:330 scripts/make-whats-new-gif.sh docs/media/gifs/prompt-suggestions.gif prompt-suggestions`. Leave margin around the feature and put the edges on blank areas, then check the frames as in step 3.
 
 ## Compliance, privacy and security
 
@@ -112,7 +114,7 @@ The README GIF tooling ([demo-gifs.md](../demo-gifs.md)) records scripted scenes
 
 On by default (`showWhatsNew`). Existing installs have a `state.json` without `lastSeenVersion`, so the first update with this feature shows its highlights; installs after that remember from then on.
 
-The first release with highlights, 0.4.1, has six: `auto-download`, `chat-outline`, `slack-links`, `ask-button`, `prompt-suggestions` and `suggest-change`. The last three were added after beta 112 updated with no card: those features had shipped without highlights, which is why every new feature now adds one. Their GIFs are cropped from the README recordings (`scripts/demo/record.cjs` scenes `update-dismiss`, `chat-outline`, `slack-link`, `ask`, `prompt-suggestions` and `suggest-change`), which is another way to make one: crop the scene's video to a 16:9 region with the same ffmpeg filter.
+The first release with highlights, 0.4.1, has six: `auto-download`, `chat-outline`, `slack-links`, `ask-button`, `prompt-suggestions` and `suggest-change`. The last three were added after beta 112 updated with no card: those features had shipped without highlights, which is why every new feature now adds one. Their GIFs are cropped from the README recordings (`scripts/demo/record.cjs` scenes `update-dismiss`, `chat-outline`, `slack-link`, `ask`, `prompt-suggestions` and `suggest-change`), which is another way to make one: crop the scene's video to a 16:9 region with `CROP=` (see Recording a GIF). The first `prompt-suggestions` crop was too tight and looked cut off in the card, which is why the script now prints frames to check.
 
 ## Open questions
 
