@@ -1,0 +1,81 @@
+# PRD: Claude Duet dispatcher
+
+| | |
+|---|---|
+| Status | In progress (test build; needs a live check with Claude Duet before merge) |
+| Owner | Ben |
+| Requested by | Ben, 2026-12-04 |
+| Last updated | 2026-12-04 |
+
+## Problem
+
+Claude Duet is Anthropic's proactive assistant. It runs on its own cloud computer and reaches apps through Claude connectors, so it can't call anything that only exists on this computer. Ben wants Duet to hand work to Choo Choo: start a workspace, send a request to a project, follow up on a thread. Opening a port or tunnel for it is ruled out ([decision 0028](../decisions/0028-duet-through-remote-control.md)).
+
+> could we have a duet integration where when you enable duet integration a session runs that knows about your projects threads etc in CC and can handle the delegation to projects or threads?
+
+## Goals
+
+- One switch turns it on. From then on a Claude Code session named "Choo Choo dispatcher" is always running with Remote Control, and it knows Choo Choo's projects, threads and workspaces.
+- Duet (or claude.ai/code, or the Claude app) asks the dispatcher in words; the dispatcher routes the request: to a project chat, a thread, a workspace, or a new workspace.
+- Nothing on this computer listens to the internet.
+
+## Non-goals
+
+- A Duet connector, API or webhook: none exists.
+- The dispatcher doing the work itself. It has no shell, file edits or web tools.
+
+## User experience
+
+Settings › Integrations › **Claude Duet**:
+
+- Switch on: Choo Choo starts `claude remote-control` in its own folder and shows its state (Starting, Needs you, Connected, Stopped), the session link, and a terminal. The first time, Claude Code may ask to trust the folder and to enable Remote Control; the terminal opens so you can answer.
+- **Repos it may use**: all by default. A project shows up only when all its repos are picked.
+- **Start new workspaces in plan mode**: on by default.
+- **Ask me first**: off by default. When on, every start or message waits for Allow in a Choo Choo dialog (10 minutes, then it counts as Deny). Reading never asks.
+- **Restart**, and **Show terminal**.
+
+In Duet: "Ask my Choo Choo dispatcher session to start a workspace in my-app that fixes the login redirect."
+
+## Requirements
+
+1. The dispatcher runs the person's own Claude Code binary with Remote Control; Choo Choo never talks to claude.ai itself.
+2. It restarts when it exits: 6s, then doubling to 5 minutes; after 5 quick failures in a row it stops and says why.
+3. Its tools: `overview`, `send_to_project`, `send_to_thread`, `start_workspace`, `message_workspace`, `read`. Everything is filtered by the repo allowlist.
+4. Everything it sends starts with `[From Claude Duet]`, so threads and workspaces know where it came from.
+5. At most 3 workspaces it started run at once.
+6. Shell, file edits and web tools are denied; anything not allowed is refused without a prompt (`--permission-mode dontAsk`).
+
+## Design
+
+- `src/shared/duet.ts`: settings, the dispatcher's instructions, its `.mcp.json` and settings file, the MCP JSON-RPC handling and tool checks.
+- `src/main/duet.ts`: a local socket (`choo.sock` in a folder only this user can open; a named pipe on Windows) and the dispatcher process in a pty, restarted on exit. Each start makes a new random token.
+- The dispatcher's `choo-choo` MCP server is a tiny bridge script run by Choo Choo's own Electron as Node (`ELECTRON_RUN_AS_NODE`). It sends the token, then passes MCP lines between Claude Code and the socket.
+- `src/main/duetHost.ts`: what each tool does, through the same paths the person uses: `sendFromPerson` for project chats, threads and workspaces (it steers or queues a busy chat and reopens a resolved thread), `createWorkspace` + `sendToChat` for new workspaces.
+- Files: `<userData>/duet-dispatcher/` holds `settings.json` (passed with `--settings`; a folder's own settings are ignored until it is trusted), `choo-bridge.cjs`, the socket, and `session/` (the working folder with `CLAUDE.md` and `.mcp.json`).
+- IPC: `duet:status`, `duet:restart`. Setting: `Settings.duet`.
+
+## Compliance, privacy and security
+
+- Claude access: the unmodified `claude` binary with the person's own sign-in ([decision 0001](../decisions/0001-official-claude-access-only.md)). `ANTHROPIC_API_KEY` is cleared for it, since Remote Control needs the claude.ai sign-in.
+- Network: Remote Control makes outbound HTTPS requests to Anthropic only and opens no inbound port. Choo Choo's socket is local and needs a token.
+- Who can drive it: anyone who can use the person's Claude account (claude.ai/code, the Claude app, Duet). That is the same reach as Continue on phone. The allowlist, plan mode and Ask me first limit what that reaches.
+- What leaves the machine: what the dispatcher reads with its tools (project, thread and workspace names, statuses and recent messages) goes to Anthropic as part of that Claude Code session, like any session.
+
+## Testing
+
+`test/duet.test.ts`: settings, tool checks (allowlist, approval, plan mode, labels), restart backoff, and the bridge passing MCP over a real socket. Checked by hand that Claude Code loads the `.mcp.json` with the `--settings` file, connects through the bridge and calls `overview`.
+
+Not yet checked: Claude Duet itself finding and messaging the session. No Anthropic page says Duet can; one unofficial demo shows it.
+
+## Rollout
+
+Off by default. `normalizeDuet` fills the setting for existing saves.
+
+## Open questions
+
+- Does Duet reliably find a Remote Control session by name, and read its replies?
+- With `--settings`, Remote Control sessions don't get auto-compact. A long-lived dispatcher may need a Restart now and then.
+
+## Future work
+
+- Owner updates back to Duet (it reads the dispatcher's replies only when it asks).

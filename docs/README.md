@@ -34,6 +34,7 @@ Start here when you join the project, human or agent. These docs hold what the c
 | [Telemetry](prd/telemetry.md) | Shipped (PR #33, #37) |
 | [Review plan](prd/plan-review.md) | Shipped |
 | [Plan document](prd/plan-document.md) | Shipped |
+| [Claude Duet dispatcher](prd/claude-duet.md) | In progress: test build, needs a live check with Duet |
 | [Integrations](prd/integrations.md) | Notion shipped; Slack and Notion links without sign-in shipped (PR #193); Linear not merged |
 | [Pick up where you left off, and Slack and Notion mentions on Home](prd/home-recent.md) | In review |
 | [Add PR comments to chat](prd/pr-comments.md) | Shipped (PRs #48, #212) |
@@ -104,6 +105,7 @@ New feature? Copy [prd/TEMPLATE.md](prd/TEMPLATE.md) to `prd/<feature>.md` and a
 | [0024](decisions/0024-issue-prs-are-sandboxed-and-reviewed.md) | PRs from `claude`-labeled issues come from a sandboxed, read-only Claude job and are never auto-merged |
 | [0025](decisions/0025-linux-appimage-deb-unsigned.md) | Linux ships AppImage + deb, unsigned |
 | [0026](decisions/0026-windows-nsis-unsigned.md) | Windows ships an NSIS installer, unsigned until Azure Artifact Signing |
+| [0028](decisions/0028-duet-through-remote-control.md) | Claude Duet reaches Choo Choo through a Remote Control session, never an open port |
 
 New decision? Copy [decisions/TEMPLATE.md](decisions/TEMPLATE.md) to the next number.
 

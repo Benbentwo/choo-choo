@@ -1,0 +1,249 @@
+/**
+ * Claude Duet dispatcher: a long-lived `claude remote-control` session that Claude Duet (or
+ * claude.ai/code, or the Claude app) can talk to, with a small set of Choo Choo tools. See
+ * shared/duet.ts for the tools and docs/prd/claude-duet.md for the design.
+ *
+ * Two parts, both local:
+ * - A socket (a named pipe on Windows) that answers MCP for the dispatcher's `choo-choo` server.
+ *   It lives in a folder only this user can open, and every connection must send a token first.
+ * - The dispatcher itself: the official `claude` binary in a terminal, restarted if it exits.
+ *   Remote Control connects out to Anthropic under the person's sign-in; nothing listens online.
+ */
+import { randomBytes } from 'node:crypto'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { createServer, type Server, type Socket } from 'node:net'
+import { join } from 'node:path'
+import {
+  BRIDGE_SCRIPT,
+  DUET_TERMINAL_ID,
+  dispatcherArgs,
+  dispatcherInstructions,
+  dispatcherSettings,
+  handleRpc,
+  lineReader,
+  mcpConfig,
+  restartDelay,
+  sameSecret,
+  type DuetHost,
+  type DuetStatus,
+  type RpcRequest
+} from '@shared/duet'
+import * as pty from './pty'
+import { shellQuote } from './shell'
+import { claudeCommand, claudeLine, findSessionUrl } from './remote'
+
+export interface Runtime {
+  /** Folder for the dispatcher's files and socket. */
+  dir: string
+  /** How to run the bridge: a Node binary and any env it needs (Electron as Node). */
+  node: string
+  nodeEnv: Record<string, string>
+  version: string
+  host: DuetHost
+  onData: (id: string, d: string) => void
+  onExit: (id: string, code: number) => void
+  changed: () => void
+}
+
+let rt: Runtime | null = null
+let server: Server | null = null
+let token = ''
+let status: DuetStatus = { state: 'off', terminalId: DUET_TERMINAL_ID, restarts: 0 }
+let restartTimer: NodeJS.Timeout | null = null
+let failures = 0
+let startedAt = 0
+const sockets = new Set<Socket>()
+
+export const duetStatus = (): DuetStatus => status
+
+function setStatus(patch: Partial<DuetStatus>) {
+  status = { ...status, ...patch }
+  rt?.changed()
+}
+
+/**
+ * Where the socket lives. Windows uses a named pipe. A Unix socket path must stay under about 100
+ * bytes, so a long app folder falls back to a fresh private folder in the temp dir.
+ */
+export function socketPath(dir: string, tok: string, platform = process.platform): string {
+  if (platform === 'win32') return `\\\\.\\pipe\\choo-choo-duet-${tok.slice(0, 16)}`
+  const near = join(dir, 'choo.sock')
+  if (Buffer.byteLength(near) <= 100) return near
+  // mkdtemp makes the folder with mode 0700.
+  return join(mkdtempSync(join(tmpdir(), 'choo-duet-')), 's.sock')
+}
+
+function serve(r: Runtime, path: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const s = createServer((sock) => {
+      sockets.add(sock)
+      sock.setEncoding('utf8')
+      let authed = false
+      let queue = Promise.resolve()
+      const reply = (msg: unknown) => {
+        if (!sock.destroyed) sock.write(`${JSON.stringify(msg)}\n`)
+      }
+      const read = lineReader((line) => {
+        let msg: unknown
+        try {
+          msg = JSON.parse(line)
+        } catch {
+          return reply({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } })
+        }
+        if (!authed) {
+          // The first line must be the token from .mcp.json; anything else closes the connection.
+          authed = sameSecret(String((msg as { auth?: unknown })?.auth ?? ''), token)
+          if (!authed) sock.destroy()
+          return
+        }
+        // One at a time, in order: a tool call may wait on an approval prompt.
+        queue = queue.then(async () => {
+          const out = await handleRpc(msg as RpcRequest, r.host, r.version).catch((e) => ({ jsonrpc: '2.0', id: (msg as RpcRequest)?.id ?? null, error: { code: -32603, message: (e as Error).message } }))
+          if (out) reply(out)
+        })
+      })
+      sock.on('data', (d: string) => {
+        try {
+          read(d)
+        } catch {
+          sock.destroy()
+        }
+      })
+      sock.on('close', () => sockets.delete(sock))
+      sock.on('error', () => sock.destroy())
+    })
+    s.once('error', reject)
+    s.listen(path, () => {
+      s.off('error', reject)
+      if (process.platform !== 'win32') chmodSync(path, 0o600)
+      server = s
+      resolve()
+    })
+  })
+}
+
+/** The dispatcher's working folder (instructions and MCP config); its settings file sits next to it. */
+const workDir = (r: Runtime) => join(r.dir, 'session')
+const settingsFile = (r: Runtime) => join(r.dir, 'settings.json')
+
+/** Writes the dispatcher's files: instructions, MCP bridge and permissions. Rewritten on every start. */
+function writeFiles(r: Runtime, sock: string) {
+  const work = workDir(r)
+  mkdirSync(work, { recursive: true, mode: 0o700 })
+  if (process.platform !== 'win32') chmodSync(r.dir, 0o700)
+  const bridge = join(r.dir, 'choo-bridge.cjs')
+  writeFileSync(bridge, BRIDGE_SCRIPT)
+  writeFileSync(join(work, 'CLAUDE.md'), dispatcherInstructions())
+  writeFileSync(join(work, '.mcp.json'), `${JSON.stringify(mcpConfig({ node: r.node, nodeEnv: r.nodeEnv, bridge, socket: sock, token }), null, 2)}\n`, { mode: 0o600 })
+  writeFileSync(settingsFile(r), `${JSON.stringify(dispatcherSettings(), null, 2)}\n`)
+}
+
+// Questions Claude Code asks in the terminal before Remote Control connects.
+const ASKING = /trust (this|the files)|Enable Remote Control\?|Do you trust|\(y\/n\)/i
+
+function launch() {
+  const r = rt
+  if (!r) return
+  const args = dispatcherArgs(settingsFile(r))
+  const command = claudeLine([claudeCommand(), ...args])
+  let seen = ''
+  let found = false
+  startedAt = Date.now()
+  setStatus({ state: 'starting', url: undefined, error: undefined })
+  pty.kill(DUET_TERMINAL_ID)
+  pty.create(
+    DUET_TERMINAL_ID,
+    workDir(r),
+    // Remote Control needs the claude.ai sign-in; an API key would stop it from starting.
+    { ANTHROPIC_API_KEY: '' },
+    (i, d) => {
+      r.onData(i, d)
+      if (found) return
+      seen = (seen + d).slice(-8000)
+      const url = findSessionUrl(seen)
+      if (url) {
+        found = true
+        failures = 0
+        setStatus({ state: 'connected', url, error: undefined })
+      } else if (status.state !== 'waiting' && ASKING.test(seen.slice(-600))) setStatus({ state: 'waiting', error: 'Claude Code is asking something. Answer it in the terminal below.' })
+    },
+    (i, code) => {
+      r.onExit(i, code)
+      if (!rt) return
+      const next = restartDelay(failures, Date.now() - startedAt)
+      if (!next) {
+        setStatus({ state: 'stopped', url: undefined, error: `The dispatcher keeps stopping (last exit code ${code}). Check the terminal below, then turn it off and on again.` })
+        return
+      }
+      failures = next.failures
+      setStatus({ state: 'starting', url: undefined, error: `Stopped (exit code ${code}). Starting again in ${Math.round(next.delay / 1000)}s.`, restarts: status.restarts + 1 })
+      restartTimer = setTimeout(() => {
+        restartTimer = null
+        launch()
+      }, next.delay)
+    },
+    command,
+    `\x1b[2m$ claude ${args.map(shellQuote).join(' ')}\x1b[0m\r\n`
+  )
+  // No terminal support (a broken node-pty build): say so instead of starting forever.
+  if (!pty.isAlive(DUET_TERMINAL_ID)) setStatus({ state: 'stopped', error: "Couldn't start a terminal for the dispatcher. See the terminal below." })
+}
+
+/** Turns the dispatcher on: socket, files, then `claude remote-control`. Safe to call again. */
+export async function start(r: Runtime) {
+  if (rt) return
+  rt = r
+  failures = 0
+  token = randomBytes(32).toString('base64url')
+  status = { state: 'starting', terminalId: DUET_TERMINAL_ID, restarts: 0 }
+  try {
+    mkdirSync(r.dir, { recursive: true, mode: 0o700 })
+    const sock = socketPath(r.dir, token)
+    if (process.platform !== 'win32' && existsSync(sock)) rmSync(sock, { force: true })
+    await serve(r, sock)
+    writeFiles(r, sock)
+  } catch (e) {
+    rt = null
+    stopServer()
+    status = { state: 'stopped', terminalId: DUET_TERMINAL_ID, restarts: 0, error: `Couldn't start: ${(e as Error).message}` }
+    r.changed()
+    return
+  }
+  launch()
+}
+
+function stopServer() {
+  for (const s of sockets) s.destroy()
+  sockets.clear()
+  server?.close()
+  server = null
+}
+
+/** Turns it off: stops the dispatcher and closes the socket. */
+export function stop() {
+  const r = rt
+  rt = null
+  if (restartTimer) clearTimeout(restartTimer)
+  restartTimer = null
+  pty.kill(DUET_TERMINAL_ID)
+  stopServer()
+  token = ''
+  status = { state: 'off', terminalId: DUET_TERMINAL_ID, restarts: 0 }
+  r?.changed()
+}
+
+/** Starts or stops to match the setting. */
+export async function apply(enabled: boolean, make: () => Runtime) {
+  if (enabled && !rt) await start(make())
+  else if (!enabled && rt) stop()
+}
+
+/** Restarts the dispatcher now, for the Restart button. */
+export function restart() {
+  if (!rt) return
+  if (restartTimer) clearTimeout(restartTimer)
+  restartTimer = null
+  failures = 0
+  launch()
+}
