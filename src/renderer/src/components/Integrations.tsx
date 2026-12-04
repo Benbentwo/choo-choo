@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { IntegrationId, IntegrationStatus } from '@shared/types'
 import { reportError, useStore } from '../store'
+import { DuetSettingsBlock } from './DuetSettings'
 
 /** Settings → Integrations: one row per service, each signed in through the browser (OAuth). */
 export function IntegrationsSettings() {
@@ -63,6 +64,7 @@ export function IntegrationsSettings() {
           </div>
         </div>
       ))}
+      <DuetSettingsBlock />
     </div>
   )
 }

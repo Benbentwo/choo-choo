@@ -192,6 +192,8 @@ const api: Api = {
   quickStart: inv('repo:quickstart') as Api['quickStart'],
   listSources: inv('ws:sources') as Api['listSources'],
   listIntegrations: inv('integrations:list') as Api['listIntegrations'],
+  duetStatus: inv('duet:status') as Api['duetStatus'],
+  duetRestart: inv('duet:restart') as Api['duetRestart'],
   connectIntegration: inv('integrations:connect') as Api['connectIntegration'],
   disconnectIntegration: inv('integrations:disconnect') as Api['disconnectIntegration'],
   onNavigate: (cb) => on<[string, string, { key: string; viewId: string; repoId?: string } | undefined]>('navigate', cb),

@@ -53,6 +53,9 @@ import { onModelPicked } from '@shared/modelSwitch'
 import * as archive from './archive'
 import * as mentions from './mentions'
 import * as remote from './remote'
+import * as duet from './duet'
+import { makeDuetHost } from './duetHost'
+import { normalizeDuet, type DuetAction } from '@shared/duet'
 import * as desktop from './desktop'
 import * as checkIn from './checkIn'
 import { CHECK_IN_COMMAND, isStatusQuestion } from '@shared/liveStatus'
@@ -743,6 +746,59 @@ stack.init({
   defaultBranch: (ws) => store.get().repos.find((r) => r.id === ws.repoId)?.defaultBranch ?? ws.baseRef.replace(/^origin\//, ''),
   ignoredCommenters: (ws) => store.get().repos.find((r) => r.id === ws.repoId)?.ignoredCommenters
 })
+
+/**
+ * Asks the person before the Claude Duet dispatcher acts (Settings › Integrations › Claude Duet ›
+ * Ask me first). No answer within 10 minutes counts as no.
+ */
+async function approveDuet(a: DuetAction): Promise<boolean> {
+  if (Notification.isSupported()) new Notification({ title: 'Claude Duet is waiting for you', body: a.title }).show()
+  const ac = new AbortController()
+  const timer = setTimeout(() => ac.abort(), 10 * 60_000)
+  try {
+    const opts = { type: 'question' as const, buttons: ['Allow', 'Deny'], defaultId: 0, cancelId: 1, title: 'Claude Duet', message: a.title, detail: a.detail, signal: ac.signal }
+    const r = win ? await dialog.showMessageBox(win, opts) : await dialog.showMessageBox(opts)
+    return !ac.signal.aborted && r.response === 0
+  } catch {
+    return false
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+const duetHost = makeDuetHost({
+  createWorkspace: (repoId) => createWorkspace(repoId),
+  sendToChat: (chat, text) => sendToChat(chat, text),
+  sendFromPerson: (chat, text) => sendFromPerson(chat, text, []),
+  openProject: (groupId) => openGroupOrchestrator(groupId),
+  pendingChatIds: () => new Set(agent.pendingPermissions().map((p) => p.chatId)),
+  approve: approveDuet,
+  started: (ws, task) => {
+    if (!store.get().settings.notifications || !Notification.isSupported()) return
+    const n = new Notification({ title: 'Claude Duet started a workspace', body: `${ws.title}: ${task.split('\n')[0].slice(0, 120)}` })
+    n.on('click', () => {
+      win?.show()
+      win?.focus()
+    })
+    n.show()
+  },
+  changed: () => send('state:changed')
+})
+
+/** Starts or stops the Claude Duet dispatcher to match Settings. See main/duet.ts. */
+function applyDuet() {
+  return duet.apply(normalizeDuet(store.get().settings.duet).enabled, () => ({
+    dir: join(app.getPath('userData'), 'duet-dispatcher'),
+    // The bridge runs on Choo Choo's own Electron, as plain Node.
+    node: process.execPath,
+    nodeEnv: { ELECTRON_RUN_AS_NODE: '1' },
+    version: app.getVersion(),
+    host: duetHost,
+    onData: (i, d) => send('pty:data', i, d),
+    onExit: (i, c) => send('pty:exit', i, c),
+    changed: () => send('state:changed')
+  }))
+}
 
 /** What add-on views may ask the app to do; see addonApi.ts for the permission checks in front of it. */
 const addonDeps: addonHost.Deps = {
@@ -1603,7 +1659,9 @@ function registerIpc() {
     s.settings = { ...s.settings, ...patch }
     s.settings.extras = normalizeExtras(s.settings.extras)
     s.settings.telemetry = normalizeTelemetry(s.settings.telemetry)
+    s.settings.duet = normalizeDuet(s.settings.duet)
     store.save()
+    if ('duet' in patch) void applyDuet()
     if ('theme' in patch || 'customTheme' in patch) applyNativeTheme(s.settings)
     if ('archiveRetentionDays' in patch || 'archiveDeleteBranches' in patch) void archive.cleanupArchives()
     updates.onSettingsChanged(Object.keys(patch))
@@ -1865,6 +1923,8 @@ function registerIpc() {
     return pty.create(id, ws.path, workspaceEnv(ws), (i, d) => send('pty:data', i, d), (i, c) => send('pty:exit', i, c))
   })
   h('pty:attach', (id: string) => pty.attach(id))
+  h('duet:status', () => duet.duetStatus())
+  h('duet:restart', () => duet.restart())
   ipcMain.on('pty:write', (_e, id: string, d: string) => pty.write(id, d))
   ipcMain.on('pty:resize', (_e, id: string, c: number, r: number) => pty.resize(id, c, r))
   ipcMain.on('pty:kill', (_e, id: string) => pty.kill(id))
@@ -2195,6 +2255,7 @@ app.whenReady().then(async () => {
     sendToChat: (chat, text, images) => sendToChat(chat, text, images)
   })
   registerUiAsk()
+  void applyDuet()
   buildMenu()
   createWindow()
   automations.init({
@@ -2304,6 +2365,7 @@ app.on('before-quit', () => {
   // Turns cut off here pick up on the next launch (resumeInterrupted).
   if (agent.runningCount()) agent.markInterrupted(updates.isRestartingForUpdate() ? 'update' : 'quit')
   agent.stopAll()
+  duet.stop()
   store.flush()
   pty.killAll()
 })
