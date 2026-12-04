@@ -5,6 +5,7 @@ import type { Chat, FeedbackOptions, GithubStack, MergeThroughResult, PrInfo, St
 import { advanceStep, bottomFirst, feedbackSteps, githubLinkPlan, layerIndex, mergedBottom, mergeThroughPrs, nextLayerBranch, parentRef, prBaseFor, restackConflictPrompt, stackFeedbackPrompt } from '@shared/stack'
 import { summarizeChecks } from '@shared/prStatus'
 import * as gh from './github'
+import { withoutIgnored } from '@shared/prComments'
 
 /**
  * Stacked PRs: several branches in one worktree, each built on the one below. Restacking rebases each
@@ -57,9 +58,14 @@ export interface Host {
   /** A line in the chat, e.g. "Restacked #122 and #123". */
   note(chat: Chat, text: string): void
   defaultBranch(ws: Workspace): string
+  /** PR commenters (often bots) the workspace's repo ignores. */
+  ignoredCommenters?(ws: Workspace): string[] | undefined
 }
 
 let host: Host
+
+/** A PR's open feedback, without the commenters the repo ignores. */
+const feedback = async (ws: Workspace, cwd: string, pr: number) => withoutIgnored(await gh.prComments(cwd, pr), host.ignoredCommenters?.(ws))
 
 export function init(h: Host) {
   host = h
@@ -275,7 +281,7 @@ export async function status(ws: Workspace): Promise<StackStatus | null> {
       const [behind, commits, comments, checks] = await Promise.all([
         tip && ptip ? isAncestor(cwd, ptip, tip).then((a) => !a) : Promise.resolve(false),
         tryG(cwd, ['rev-list', '--count', `${parent}..${l.branch}`]).then((n) => Number(n?.trim()) || 0),
-        pr?.state === 'OPEN' ? gh.prComments(cwd, pr.number).then((c) => c.length, () => 0) : Promise.resolve(0),
+        pr?.state === 'OPEN' ? feedback(ws, cwd, pr.number).then((c) => c.length, () => 0) : Promise.resolve(0),
         pr?.state === 'OPEN' ? gh.checks(cwd, l.branch).then(summarizeChecks) : Promise.resolve(null)
       ])
       if (pr) l.pr = { number: pr.number, title: pr.title }
@@ -522,7 +528,7 @@ export async function addressFeedback(ws: Workspace, chat: Chat, opts: FeedbackO
   for (const b of bottomFirst(st, opts.branches)) {
     const pr = await prView(ws.path, b)
     if (pr?.state !== 'OPEN') continue
-    const n = (await gh.prComments(ws.path, pr.number).catch(() => [])).length
+    const n = (await feedback(ws, ws.path, pr.number).catch(() => [])).length
     if (n) order.push({ branch: b, number: pr.number, url: pr.url, comments: n })
   }
   if (!order.length) throw new Error('No open feedback on those PRs')
@@ -633,7 +639,7 @@ async function step(ws: Workspace, j: Job) {
       return
     }
     await switchLayer(ws, item.branch)
-    const comments = await gh.prComments(ws.path, item.number)
+    const comments = await feedback(ws, ws.path, item.number)
     const st = need(ws)
     j.view.steps = advanceStep(j.view.steps, 'doing')
     j.phase = 'fixing'

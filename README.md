@@ -49,6 +49,7 @@ Choo Choo is an open-source, community-driven option for people who want to keep
 - **Orchestrator.** Tell a repo's orchestrator what you want and it splits the work into workspaces, briefs each agent, reads their diffs and follows up.
 - **Projects** (on by default). One project per big goal, across several repos. The project chat routes each message to a thread, and each thread owns its workspaces and PRs. A thread whose work is all merged or closed resolves itself and leaves the sidebar, still a click or ⌘K away. Rename a thread, or let Haiku name it from the conversation. Drag projects to put them in any order. Automations run checks on a schedule or on GitHub events and open a workspace per finding.
 - **Split panels and resizable panes.** Put workspaces and chats side by side, drag either sidebar to size it, and expand the right panel with ⌘⇧E. With a chat beside your files, the next file you click opens on the file side; drag file tabs between panes, and right-click one to close the others, the ones to its right, or all of them.
+- **Pick up where you left off.** Home lists the threads and workspaces you were in last, with their latest message, whether they need you and where their PR stands. Turn on Slack and Notion mentions to see what's waiting on you there too, each a click from a new workspace.
 
 <p align="center">
   <img src="docs/media/gifs/projects-threads.gif" alt="A request in a project's chat starts a thread. The thread starts a workspace in each of two repos, and each agent makes its change in its own worktree." width="900"><br>
@@ -78,6 +79,10 @@ Choo Choo is an open-source, community-driven option for people who want to keep
 <p align="center">
   <img src="docs/media/gifs/file-tabs.gif" alt="A diff tab is right-clicked and split to the right of the chat. With the chat focused, the next file clicked in Changes still opens on the file side. A file tab is dragged into the chat's group, and Close all tabs from the right-click menu clears the file side." width="900"><br>
   <sub>Files open beside the chat, not over it. Drag file tabs between panes, and right-click one to close several at once.</sub>
+</p>
+
+<p align="center">
+  <img src="docs/media/gifs/home-recent.gif" alt="Home lists Pick up where you left off: two workspaces with their PRs and a project thread whose two PRs show in its row, each with its latest message. Also show Slack and Notion mentions adds a row of a Slack thread and a Notion task that mention you; Start workspace on the Slack one opens a new workspace with that thread as its source." width="900">
 </p>
 
 <p align="center">
@@ -114,14 +119,23 @@ Choo Choo is an open-source, community-driven option for people who want to keep
 - **PRs page.** Every open PR waiting on your review, plus your own, grouped by repo. One click opens a workspace on the PR's branch. "Since your review" shows only what the author changed.
 - **Stacked PRs.** Keep a stack of PRs in one workspace, switch layers in one click, and let the app restack the PRs above after a change.
 - **PRs in one click.** Create a PR or draft, watch checks, re-run failures and squash-merge, all through your `gh` login.
+- **Address PR comments your way.** Address N comments adds the PR's feedback to the message box as chips, so you can drop some and add a note before sending. Show comments lists them in the app, and Ignore @author leaves a bot out of that repo's feedback.
 - **GitHub link previews.** GitHub links in chat show as short pills like `web#488` with a state dot. Hover one for a small card with its title, state, checks, review and size, and open it in a workspace from there.
 
 <p align="center">
-  <img src="docs/media/gifs/ai-review.gif" alt="On a coworker's PR, the Review tab's Draft review comments runs an AI review. Three comments land in Your GitHub review, two with suggested changes. One is reworded in place, the diff shows the drafts on their lines with their suggestions, and the review is submitted with Request changes; the comment on a line outside the diff goes in the summary." width="900">
+  <img src="docs/media/gifs/ai-review.gif" alt="On a coworker's PR, the Review tab's Draft review comments runs an AI review. Three comments land in Your GitHub review as one-line summaries, two with suggested changes. One is reworded in place, the diff shows the drafts on their lines with their suggestions, and the review is submitted with Request changes; the comment on a line outside the diff goes in the summary." width="900">
+</p>
+
+<p align="center">
+  <img src="docs/media/gifs/review-walkthrough.gif" alt="After Draft review comments, Your GitHub review lists three AI drafts as one-line summaries. Go through in diff opens the first draft on its line in the diff, marked Draft 1 of 3; Next steps to the second and third, the review list's highlight following along, and Ready to submit returns to the Review tab." width="900">
 </p>
 
 <p align="center">
   <img src="docs/media/gifs/suggest-change.gif" alt="On a coworker's PR, a line number in the diff is clicked and a comment is typed; its inline code formats as it's typed. Suggest change opens the line in its own box, previewed as a diff, and it's rewritten to use ===. Added to the GitHub review, the comment shows the old line in red and the suggested line in green, as GitHub does." width="900">
+</p>
+
+<p align="center">
+  <img src="docs/media/gifs/pr-comments.gif" alt="On your own PR, Show comments in the PR menu lists four open comments: two from a reviewer on lines of CartSummary.tsx and two from a CI bot. Ignore @trail-ci[bot] leaves the bot out for this repo, and the button now reads Address 2 comments. Clicking it adds both comments to the message box as chips; a note is typed and sent, and the agent answers with what it changed for each comment." width="900">
 </p>
 
 <p align="center">

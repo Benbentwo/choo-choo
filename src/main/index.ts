@@ -51,6 +51,7 @@ import * as reflection from './reflect'
 import { isReflectTarget, type ReflectProposal } from '@shared/reflect'
 import { onModelPicked } from '@shared/modelSwitch'
 import * as archive from './archive'
+import * as mentions from './mentions'
 import * as remote from './remote'
 import * as desktop from './desktop'
 import * as checkIn from './checkIn'
@@ -739,7 +740,8 @@ stack.init({
     store.upsertItem(chat.id, item)
     emitChat(chat.id, { item })
   },
-  defaultBranch: (ws) => store.get().repos.find((r) => r.id === ws.repoId)?.defaultBranch ?? ws.baseRef.replace(/^origin\//, '')
+  defaultBranch: (ws) => store.get().repos.find((r) => r.id === ws.repoId)?.defaultBranch ?? ws.baseRef.replace(/^origin\//, ''),
+  ignoredCommenters: (ws) => store.get().repos.find((r) => r.id === ws.repoId)?.ignoredCommenters
 })
 
 /** What add-on views may ask the app to do; see addonApi.ts for the permission checks in front of it. */
@@ -1249,6 +1251,13 @@ function registerIpc() {
     if (r) r.systemPrompt = prompt?.text.trim() ? prompt : undefined
     store.save()
   })
+  h('repo:ignoredCommenters', (id: string, logins: string[]) => {
+    const r = store.get().repos.find((x) => x.id === id)
+    if (!r) return
+    const list = Array.isArray(logins) ? [...new Set(logins.filter((x) => typeof x === 'string').map((x) => x.trim()).filter(Boolean))] : []
+    r.ignoredCommenters = list.length ? list : undefined
+    store.save()
+  })
   h('repo:base', (id: string, branch: string) => {
     const r = store.get().repos.find((x) => x.id === id)
     if (r && branch.trim()) r.defaultBranch = branch.trim()
@@ -1294,6 +1303,14 @@ function registerIpc() {
   })
   h('ws:preview', (id: string) => archive.preview(findWs(id)))
   h('ws:activity', () => archive.activity())
+  h('home:chatActivity', () => archive.chatActivity())
+  h('home:mentions', (force?: boolean) => {
+    const settings = store.get().settings
+    if (!settings.homeMentions) return { items: [], sources: [], at: Date.now() }
+    const env: Record<string, string> = { ...agentShellEnv() }
+    if (settings.anthropicApiKey.trim()) env.ANTHROPIC_API_KEY = settings.anthropicApiKey.trim()
+    return mentions.mentions(env, !!force)
+  })
   h('ws:grep', (id: string, q: string) => git.grep(findWs(id).path, q))
   h('archive:cleanup', () => archive.cleanupArchives())
   h('ws:rename', (id: string, title: string) => {

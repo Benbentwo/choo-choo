@@ -1,13 +1,13 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { Workspace } from '@shared/types'
 import { draftProblem, goesInSummary, isTheirs, summaryWith, type ReviewEvent } from '@shared/prReview'
-import { useStore, openDoc, setCodeComments, destOf, codeCommentsMessage, reviewTarget, reportError, removeCodeComment, setDroppedDrafts, type CodeComment } from '../store'
+import { useStore, goToDraft, editCodeComment, gist, reviewOrder, setCodeComments, destOf, codeCommentsMessage, reviewTarget, reportError, removeCodeComment, setDroppedDrafts, type CodeComment } from '../store'
 import { draftChanges, type ReviewMemory } from '@shared/reviewLessons'
 import { normalizeReviewSettings } from '@shared/reviewUpdates'
 import { usePrDiffTarget, usePrReview, sendToAgent, useWorkspaceMode } from '../prReview'
 import { IconBot, IconGithub, IconX } from '../icons'
 import { SEVERITY_STYLE } from './RightTabs'
-import { DraftEditor, DraftText } from './DraftComment'
+import { CommentBody, DraftEditor, DraftText } from './DraftComment'
 
 const EVENTS: { id: ReviewEvent; label: string; theirsOnly?: boolean }[] = [
   { id: 'COMMENT', label: 'Comment' },
@@ -25,12 +25,18 @@ const where = (c: CodeComment) => (c.end > 0 ? `${c.file.split('/').pop()}:${lin
  */
 export function ReviewDrafts({ ws }: { ws: Workspace }) {
   const all = useStore((s) => s.codeComments[ws.id]) ?? []
+  const current = useStore((s) => s.currentDraft[ws.id])
+  const draftNav = useStore((s) => s.draftNav)
+  // Previous / Next in the diff move the highlight here too; keep it on screen.
+  useEffect(() => {
+    if (current) document.querySelector(`[data-draft-row="${current}"]`)?.scrollIntoView({ block: 'nearest' })
+  }, [current, draftNav])
   const review = usePrReview(ws)
   const open = review?.pr.state === 'OPEN'
   const theirs = open && isTheirs(review?.info)
   const { mode } = useWorkspaceMode(ws)
   const reviewing = open && mode === 'review'
-  const github = all.filter((c) => destOf(c) === 'github')
+  const github = reviewOrder(all)
   const agent = all.filter((c) => destOf(c) === 'agent')
   const target = usePrDiffTarget(ws, open && github.length > 0)
   const [body, setBody] = useState('')
@@ -87,11 +93,11 @@ export function ReviewDrafts({ ws }: { ws: Workspace }) {
     const d = destOf(c)
     const isEditing = editing === c.id
     return (
-      <div key={c.id} className="group flex items-start gap-2 border-t border-line/60 px-3 py-2" data-testid="review-draft">
+      <div key={c.id} className={`group flex items-start gap-2 border-t border-line/60 px-3 py-2 ${current === c.id ? 'bg-raised' : ''}`} data-testid="review-draft" data-draft-row={c.id} aria-current={current === c.id || undefined}>
         <span className="mt-0.5 w-4 shrink-0 text-right text-[11px] text-faint">{i + 1}</span>
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
-            <button className="min-w-0 truncate text-left font-mono text-[11px] text-faint hover:text-fg" title={`Open ${c.file} in the diff`} onClick={() => openDoc(ws.id, { kind: 'diff', path: c.file, ...(c.end > 0 && c.side === 'new' ? { line: c.end } : {}) })}>
+            <button className="min-w-0 truncate text-left font-mono text-[11px] text-faint hover:text-fg" title={`Open ${c.file} in the diff`} onClick={() => goToDraft(ws.id, c)}>
               {where(c)}
             </button>
             {c.severity && <span className={`text-[10.5px] font-medium uppercase ${SEVERITY_STYLE[c.severity]}`}>{c.severity}</span>}
@@ -120,13 +126,14 @@ export function ReviewDrafts({ ws }: { ws: Workspace }) {
               lines={c.end > 0 ? (c.start === c.end ? `line ${c.start}` : `lines ${lines(c)}`) : undefined}
               onCancel={() => setEditing(null)}
               onSave={(text) => {
-                update(c.id, { text, ...(c.reviewChat && text !== c.text ? { edited: true } : {}) })
+                editCodeComment(ws.id, c.id, text)
                 setEditing(null)
               }}
             />
           ) : (
-            <button className="block w-full cursor-text text-left" onDoubleClick={() => setEditing(c.id)} title="Double-click to edit">
-              <DraftText text={c.text} clamp={d === 'agent'} />
+            // An AI draft shows its gist; the whole comment and its suggested change are in the diff, a click away.
+            <button className="block w-full text-left" onClick={() => goToDraft(ws.id, c)} title="Open it in the diff">
+              {c.reviewChat ? <div data-testid="draft-tldr"><CommentBody className="line-clamp-2" text={gist(c)} /></div> : <DraftText text={c.text} clamp={d === 'agent'} />}
             </button>
           )}
           {d === 'github' && outside.has(c.id) && <div className="mt-0.5 text-[11.5px] text-faint">Goes in the review's summary: GitHub only takes line comments on lines in the PR's diff.</div>}
@@ -164,7 +171,12 @@ export function ReviewDrafts({ ws }: { ws: Workspace }) {
         <div className="rounded-lg border border-line bg-bg">
           <div className="flex items-center gap-2 border-b border-line px-3 py-2 font-medium">
             <IconGithub /> Your GitHub review
-            <span className="ml-auto rounded-full bg-raised px-2 text-[11px] font-normal text-muted">{github.length ? `${github.length} draft${github.length === 1 ? '' : 's'}${ai ? `, ${ai} from AI` : ''}, not posted yet` : 'empty'}</span>
+            {github.length > 0 && (
+              <button className="ml-auto text-[12px] font-normal text-sky-400 hover:underline" title="Open each draft on its code in turn, to edit it before you submit" onClick={() => goToDraft(ws.id, github.find((c) => c.id === current) ?? github[0])}>
+                {github.some((c) => c.id === current) ? 'Continue in diff' : 'Go through in diff'}
+              </button>
+            )}
+            <span className={`${github.length ? '' : 'ml-auto '}rounded-full bg-raised px-2 text-[11px] font-normal text-muted`}>{github.length ? `${github.length} draft${github.length === 1 ? '' : 's'}${ai ? `, ${ai} from AI` : ''}, not posted yet` : 'empty'}</span>
           </div>
           {github.length === 0 && <div className="px-3 py-2 text-[12.5px] text-faint">Draft comments with AI above, or click a line number in a diff to comment. Comments stay here as drafts until you submit.</div>}
           {github.map(item)}

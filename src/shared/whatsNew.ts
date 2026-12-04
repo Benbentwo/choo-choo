@@ -68,6 +68,27 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     title: 'Suggest a change in a review comment',
     body: 'Click a line number in a PR’s diff to comment. Suggest change opens the line for editing and previews it as a diff; in your GitHub review it shows as a suggestion the author can apply.',
     gif: 'suggest-change.gif'
+  },
+  {
+    version: '0.4.1',
+    id: 'review-walkthrough',
+    title: 'Go through AI review drafts on their code',
+    body: 'AI drafts in your GitHub review read as one-line summaries. Click one to open it on its lines, or Go through in diff to step through them with Next, then submit.',
+    gif: 'review-walkthrough.gif'
+  },
+  {
+    version: '0.4.1',
+    id: 'pr-comments',
+    title: 'Address PR comments with your own note',
+    body: 'Address N comments now adds the feedback to the message box as chips, so you can drop some and add a note before sending. Show comments in the PR menu lists them, and Ignore @author leaves a bot out for that repo.',
+    gif: 'pr-comments.gif'
+  },
+  {
+    version: '0.4.1',
+    id: 'home-recent',
+    title: 'Pick up where you left off',
+    body: 'Home lists the threads and workspaces you were in lately, with their newest message and PR. Turn on Slack and Notion mentions to start a workspace from a message that needs you.',
+    gif: 'home-recent.gif'
   }
 ]
 

@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import { newSince, parsePendingThreads, parsePrFeedback, prCommentsPrompt, type PrFeedbackResponse } from '../src/shared/prComments'
+import { feedbackWhere, freshFeedback, newSince, parsePendingThreads, parsePrFeedback, prCommentsPrompt, prOfComment, withoutIgnored, type PrFeedbackResponse } from '../src/shared/prComments'
+import type { PrComment } from '../src/shared/types'
 
 const res: PrFeedbackResponse = {
   data: {
@@ -74,5 +75,33 @@ describe('PR comments to chat', () => {
 
   it('returns nothing when there is no PR', () => {
     expect(parsePrFeedback({ data: { repository: { pullRequest: null } } })).toEqual([])
+  })
+})
+
+describe('queued PR comments and ignored commenters', () => {
+  const c = (author: string, extra: Partial<PrComment> = {}): PrComment => ({ id: author, kind: 'comment', author, body: 'Looks off', createdAt: '2026-01-01', url: 'https://github.com/o/r/pull/7#issuecomment-1', ...extra })
+
+  it('leaves out ignored authors, in any case and with or without [bot]', () => {
+    const items = [c('github-actions'), c('Lint-Bot'), c('alice')]
+    expect(withoutIgnored(items, ['github-actions[bot]', '@lint-bot']).map((x) => x.author)).toEqual(['alice'])
+    expect(withoutIgnored(items, undefined)).toBe(items)
+  })
+
+  it('keeps offering the comments not yet added when one is added on its own', () => {
+    const items = [c('a', { createdAt: '2026-01-01' }), c('b', { createdAt: '2026-01-02' }), c('d', { createdAt: '2026-01-03' })]
+    expect(freshFeedback(items, undefined, ['d']).map((x) => x.id)).toEqual(['a', 'b'])
+    expect(freshFeedback(items, '2026-01-01', ['b']).map((x) => x.id)).toEqual(['d'])
+  })
+
+  it('reads the PR from a comment link and names where each comment is', () => {
+    expect(prOfComment(c('alice'))).toEqual({ number: 7, url: 'https://github.com/o/r/pull/7' })
+    expect(feedbackWhere(c('a', { kind: 'inline', path: 'src/app.ts', line: 12, startLine: 10 }))).toBe('app.ts:10-12')
+    expect(feedbackWhere(c('a', { kind: 'review', state: 'CHANGES_REQUESTED' }))).toBe('changes requested')
+  })
+
+  it('puts what the person typed after the feedback, keeping the opening line the chat outline matches', () => {
+    const out = prCommentsPrompt({ number: 7, url: 'https://github.com/o/r/pull/7' }, [c('alice')], 'Skip the naming nit.')
+    expect(out.startsWith('Address the review feedback on PR #7 (')).toBe(true)
+    expect(out.endsWith('Skip the naming nit.')).toBe(true)
   })
 })

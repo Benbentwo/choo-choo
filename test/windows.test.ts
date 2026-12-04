@@ -15,14 +15,6 @@ import { isInside } from '../src/main/paths'
 const run = promisify(execFile)
 const win = process.platform === 'win32'
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
-const alive = (pid: number) => {
-  try {
-    process.kill(pid, 0)
-    return true
-  } catch {
-    return false
-  }
-}
 
 describe.runIf(win)('on Windows', () => {
   it('lists processes with their parents and command lines', async () => {
@@ -38,15 +30,28 @@ describe.runIf(win)('on Windows', () => {
     writeFileSync(join(dir, 'stay.js'), 'setInterval(() => {}, 1000)')
     const parent = spawn('cmd.exe', ['/d', '/c', 'node', 'stay.js'], { cwd: dir, stdio: 'ignore', windowsHide: true })
     const pid = parent.pid!
-    let below: number[] = []
-    for (let i = 0; i < 40 && !below.length; i++) {
+    let tree: { pid: number; command: string }[] = []
+    for (let i = 0; i < 40 && tree.length < 2; i++) {
       await sleep(250)
-      below = descendantsOf(await listProcesses(), pid).map((p) => p.pid)
+      const list = await listProcesses()
+      const below = descendantsOf(list, pid)
+      const me = list.find((p) => p.pid === pid)
+      tree = me && below.length ? [me, ...below] : []
     }
-    expect(below.length).toBeGreaterThan(0)
+    expect(tree.length).toBeGreaterThan(1)
     expect(await killTree(pid)).toBeGreaterThan(1)
-    for (let i = 0; i < 40 && [pid, ...below].some(alive); i++) await sleep(250)
-    expect([pid, ...below].filter(alive)).toEqual([])
+    // Windows hands a freed pid to a new process within seconds on a busy runner, so a pid only counts
+    // as left over while it still runs the same command (as killLeftovers checks).
+    const left = async () => {
+      const now = new Map((await listProcesses()).map((p) => [p.pid, p.command]))
+      return tree.filter((p) => now.get(p.pid) === p.command).map((p) => p.pid)
+    }
+    let still = await left()
+    for (let i = 0; i < 40 && still.length; i++) {
+      await sleep(250)
+      still = await left()
+    }
+    expect(still).toEqual([])
   }, 60_000)
 
   it('finds Git Bash and runs a repo script in the workspace folder', async () => {

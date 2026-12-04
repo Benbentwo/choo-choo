@@ -4,6 +4,7 @@ import { useStore, addRepository, openOrchestrator } from '../store'
 import { IconAddon, IconEye, IconFolder, IconFolderPlus, IconGear, IconGlobe, IconOrchestrator, IconSidebar, IconTool } from '../icons'
 import { BrandMark } from './BrandMark'
 import { ContinueCard } from './ContinueWork'
+import { RecentWork } from './RecentWork'
 import { isMac, lightsGap } from '../platform'
 
 const TOOLS: Record<string, { name: string; install: string }> = {
@@ -108,6 +109,7 @@ export function Home() {
           Choo Choo
         </h1>
         <p className="mb-8 text-muted">Run Claude Code agents in parallel, each in its own git worktree.</p>
+        <RecentWork />
         <ContinueCard />
         <MissingToolsCard />
         <div className="grid grid-cols-3 gap-3">

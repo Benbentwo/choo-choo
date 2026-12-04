@@ -3,13 +3,13 @@ import { TitleBarSpacer } from './TitleBarSpacer'
 import { createPortal } from 'react-dom'
 import type { CheckRun, FileChange, PrComment, PrInfo, Workspace } from '@shared/types'
 import { canUpdateBranch, fixChecksPrompt, nextPrAction, resolveConflictsPrompt, summarizeChecks } from '@shared/prStatus'
-import { newSince, prCommentsPrompt } from '@shared/prComments'
+import { feedbackWhere, freshFeedback, loginKey, withoutIgnored } from '@shared/prComments'
 import { isTheirs, type PrReviewInfo } from '@shared/prReview'
-import { useStore, reportError, openDoc, destOf, savePanelWidth, toggleRightExpanded, type RightTab } from '../store'
+import { useStore, reportError, openDoc, destOf, commentCounts, queuePrComments, savePanelWidth, toggleRightExpanded, type RightTab } from '../store'
 import { CHAT_MIN, RIGHT, rightMax, rightWidth, sidebarWidth } from '@shared/panelWidths'
 import { PanelEdge } from './PanelEdge'
 import { PaneClose, closeRightPane } from './PaneToggle'
-import { useFollowPrHead, useWorkspaceMode, type WsMode } from '../prReview'
+import { useFollowPrHead, usePrReview, useWorkspaceMode, type WsMode } from '../prReview'
 import { IconCollapse, IconComment, IconDown, IconEye, IconExpand, IconPR, IconRight, IconSearch } from '../icons'
 import { changeTree, type ChangeNode } from '../changeTree'
 import { keyLabel } from '../keys'
@@ -97,7 +97,8 @@ export function RightPanel({ ws }: { ws: Workspace }) {
 
   return (
     <RightAside>
-      <div className="drag flex h-11 shrink-0 items-center justify-end gap-2 border-b border-line px-3">
+      {/* Clipped sideways: a long PR button on a narrow panel must not draw over the chat header. */}
+      <div className="drag flex h-11 shrink-0 items-center justify-end gap-2 overflow-x-clip border-b border-line px-3">
         <TitleBarSpacer />
         {split && (
           <span className="mr-auto flex min-w-0 items-center gap-1.5 text-[12.5px]" title="The right panel follows the focused pane">
@@ -214,6 +215,9 @@ function ChangesList({ ws, changes: all }: { ws: Workspace; changes: FileChange[
   const add = changes.reduce((n, c) => n + c.additions, 0)
   const del = changes.reduce((n, c) => n + c.deletions, 0)
   const [view, setView] = useChangesView()
+  // Comments on each file, as a GitHub PR's file list shows them: your drafts and the PR's open threads.
+  const review = usePrReview(ws)
+  const counts = commentCounts(s.codeComments[ws.id] ?? [], review?.pr.state === 'OPEN' ? [...review.info.feedback, ...(review.info.pending ?? [])] : [])
   // Folders the person closed; every folder starts open.
   const [closed, setClosed] = useState<Set<string>>(new Set())
   const row = (c: FileChange, label: string, indent: number) => {
@@ -231,6 +235,12 @@ function ChangesList({ ws, changes: all }: { ws: Workspace; changes: FileChange[
           {slash >= 0 && <span className="text-faint">{label.slice(0, slash + 1)}</span>}
           <span className={`${c.status === 'D' ? 'line-through' : ''} ${viewed?.isViewed(c.path) ? 'text-faint' : ''}`}>{label.slice(slash + 1)}</span>
         </span>
+        {!!counts.get(c.path) && (
+          <span className="flex items-center gap-0.5 text-[11px] text-muted" title={`${counts.get(c.path)} comment${counts.get(c.path) === 1 ? '' : 's'} on this file`} data-testid="file-comment-count">
+            <IconComment width={11} height={11} />
+            {counts.get(c.path)}
+          </span>
+        )}
         {viewed?.isViewed(c.path) && (
           <span className="text-[11px] text-add" title="Viewed on GitHub">
             ✓
@@ -337,9 +347,14 @@ function PrButton({ ws, hasChanges }: { ws: Workspace; hasChanges: boolean }) {
   const setPr = (p: PrInfo | null) => setLoaded({ wsId: ws.id, pr: p })
   const [menu, setMenu] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [comments, setComments] = useState<PrComment[]>([])
+  const [allComments, setComments] = useState<PrComment[]>([])
+  const [viewer, setViewer] = useState<{ top: number; right: number } | null>(null)
+  const ignored = repo?.ignoredCommenters
+  const comments = withoutIgnored(allComments, ignored)
   const [checks, setChecks] = useState<CheckRun[]>([])
   const [addedAt, setAddedAt] = useState(() => localStorage.getItem(addedKey(ws.id)) ?? undefined)
+  const [handed, setHanded] = useState(() => loadHanded(ws.id))
+  const queued = s.prQueue[ws.id]
   const chats = s.chats.filter((c) => c.workspaceId === ws.id)
   const chatId = s.activeChat[ws.id] && chats.some((c) => c.id === s.activeChat[ws.id]) ? s.activeChat[ws.id] : chats[0]?.id
   const agentBusy = chats.some((c) => c.status === 'running')
@@ -374,6 +389,7 @@ function PrButton({ ws, hasChanges }: { ws: Workspace; hasChanges: boolean }) {
         if (live) setLoaded((l) => (l?.wsId === ws.id ? l : { wsId: ws.id, pr: null }))
       })
     setAddedAt(localStorage.getItem(addedKey(ws.id)) ?? undefined)
+    setHanded(loadHanded(ws.id))
     load()
     return () => {
       live = false
@@ -396,21 +412,40 @@ function PrButton({ ws, hasChanges }: { ws: Workspace; hasChanges: boolean }) {
     }
   }
 
-  const fresh = newSince(comments, addedAt)
+  const fresh = freshFeedback(comments, addedAt, [...handed, ...(queued ?? []).map((c) => c.id)])
 
-  /** Conductor's "Add all comments to chat": hands every open comment to the agent with file and line context. */
-  const addComments = async () => {
+  /**
+   * Conductor's "Add all comments to chat", as chips in the composer: the person sends them, with anything
+   * they type, when they choose. Queuing counts as handing them off, so the button moves on to what's next.
+   */
+  const addComments = (items = comments) => {
     setMenu(false)
-    if (!chatId || !pr || !comments.length) return
-    s.setActiveChat(ws.id, chatId)
-    try {
-      await window.api.sendMessage(chatId, prCommentsPrompt(pr, comments))
-      const newest = comments.reduce((m, c) => (c.createdAt > m ? c.createdAt : m), '')
-      localStorage.setItem(addedKey(ws.id), newest)
-      setAddedAt(newest)
-    } catch (e) {
-      reportError(e)
+    if (!chatId || !items.length) return
+    queuePrComments(ws.id, chatId, items)
+    // Picked one by one: remember which, since older ones may still be waiting. All of them: move the marker.
+    if (items.length < comments.length) {
+      const next = [...new Set([...handed, ...items.map((c) => c.id)])].slice(-200)
+      localStorage.setItem(handedKey(ws.id), JSON.stringify(next))
+      return setHanded(next)
     }
+    const newest = items.reduce((m, c) => (c.createdAt > m ? c.createdAt : m), addedAt ?? '')
+    localStorage.setItem(addedKey(ws.id), newest)
+    setAddedAt(newest)
+  }
+
+  /** Leaves a commenter (usually a bot) out of this repo's PR feedback, or brings them back. */
+  const setIgnored = (logins: string[]) => {
+    if (!repo) return
+    const next = logins.length ? logins : undefined
+    void window.api.setRepoIgnoredCommenters(repo.id, logins).then(
+      () => useStore.getState().set({ repos: useStore.getState().repos.map((r) => (r.id === repo.id ? { ...r, ignoredCommenters: next } : r)) }),
+      reportError
+    )
+  }
+  const openViewer = (e: React.MouseEvent) => {
+    setMenu(false)
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect()
+    setViewer({ top: r.bottom + 6, right: Math.max(8, window.innerWidth - r.right) })
   }
 
   /** Starts a new branch built on this PR's branch, turning the workspace into a stack. */
@@ -477,6 +512,8 @@ function PrButton({ ws, hasChanges }: { ws: Workspace; hasChanges: boolean }) {
     }
   }
   const { mode } = useWorkspaceMode(ws)
+  // The Address button already says how many comments are new; the count would only crowd the header.
+  const addressing = !!pr && mode !== 'review' && action !== 'resolve' && action !== 'fix' && action !== 'merge' && pr.state === 'OPEN' && fresh.length > 0
   const drafts = (s.codeComments[ws.id] ?? []).filter((c) => destOf(c) === 'github').length
   const color = pr?.state === 'MERGED' ? 'text-violet-400' : pr?.state === 'CLOSED' ? 'text-del' : pr?.isDraft ? 'text-muted' : 'text-add'
   // No default while the PR lookup is in flight: the chip and button appear once we know.
@@ -501,13 +538,37 @@ function PrButton({ ws, hasChanges }: { ws: Workspace; hasChanges: boolean }) {
             ) : (
               <span className={`h-2 w-2 rounded-full ${sum.failed.length ? 'bg-del' : 'bg-add'}`} />
             ))}
-          {pr.state === 'OPEN' && comments.length > 0 && (
-            <span className={`flex items-center gap-0.5 ${fresh.length && addedAt ? 'text-accent' : 'text-muted'}`}>
-              <IconComment width={12} height={12} /> {comments.length}
-            </span>
-          )}
         </button>
       )}
+      {pr && pr.state === 'OPEN' && !addressing && (comments.length > 0 || allComments.length > 0) && (
+        <button
+          className={`no-drag flex items-center gap-0.5 rounded-md px-1 py-1 hover:bg-hover ${fresh.length && addedAt ? 'text-accent' : 'text-muted'}`}
+          onClick={openViewer}
+          title="Show the PR's open comments"
+          data-testid="pr-comments-count"
+        >
+          <IconComment width={12} height={12} /> {comments.length}
+        </button>
+      )}
+      {viewer && pr &&
+        createPortal(
+          <PrCommentsViewer
+            at={viewer}
+            pr={pr}
+            comments={comments}
+            hidden={allComments.length - comments.length}
+            ignored={ignored ?? []}
+            canAdd={!!chatId && mode === 'build'}
+            add={(items) => {
+              addComments(items)
+              setViewer(null)
+            }}
+            ignore={(login) => setIgnored([...(ignored ?? []), login])}
+            unignore={(login) => setIgnored((ignored ?? []).filter((x) => loginKey(x) !== loginKey(login)))}
+            close={() => setViewer(null)}
+          />,
+          document.body
+        )}
       {/* One line, never squeezed by the breadcrumb; the button's tint follows the rounded border. */}
       <div className="no-drag relative flex shrink-0 items-center rounded-md border border-line whitespace-nowrap [&>button:first-child]:rounded-l-md [&>button:last-of-type]:rounded-r-md">
         {pr && mode === 'review' ? (
@@ -527,7 +588,7 @@ function PrButton({ ws, hasChanges }: { ws: Workspace; hasChanges: boolean }) {
             <IconPR /> Fix checks
           </button>
         ) : pr && pr.state === 'OPEN' && fresh.length > 0 && action !== 'merge' ? (
-          <button className="flex items-center gap-1.5 bg-accent/15 px-2.5 py-1 text-accent hover:bg-accent/25 disabled:opacity-40" disabled={agentBusy} onClick={() => void addComments()} title="Hand the open review comments to the agent">
+          <button className="flex items-center gap-1.5 bg-accent/15 px-2.5 py-1 text-accent hover:bg-accent/25" onClick={() => addComments(fresh)} title="Add the new review comments to the chat box, to send when you're ready">
             <IconComment /> Address {fresh.length} comment{fresh.length === 1 ? '' : 's'}
           </button>
         ) : pr && action === 'merge' ? (
@@ -558,7 +619,8 @@ function PrButton({ ws, hasChanges }: { ws: Workspace; hasChanges: boolean }) {
                 <MenuBtn label={`Open #${pr.number} on GitHub`} onClick={() => { setMenu(false); void window.api.openExternal(pr.url) }} />
                 {pr.state === 'OPEN' && sum.total > 0 && <MenuBtn label={sum.failed.length ? `Fix ${sum.failed.length} failing check${sum.failed.length === 1 ? '' : 's'}` : 'Show checks'} onClick={() => { setMenu(false); if (sum.failed.length && mode === 'build') void ask(fixChecksPrompt(pr, sum.failed)); else s.set({ rightTab: 'checks' }) }} />}
                 {pr.state === 'OPEN' && mode === 'build' && <MenuBtn label={busy ? 'Merging…' : 'Squash and merge'} onClick={() => void merge()} />}
-                {pr.state === 'OPEN' && mode === 'build' && comments.length > 0 && <MenuBtn label={`Add all comments to chat (${comments.length})`} onClick={() => void addComments()} />}
+                {pr.state === 'OPEN' && (comments.length > 0 || allComments.length > 0) && <MenuBtn label={`Show comments (${comments.length})`} onClick={openViewer} />}
+                {pr.state === 'OPEN' && mode === 'build' && comments.length > 0 && <MenuBtn label={`Add all comments to chat (${comments.length})`} onClick={() => addComments()} />}
                 {pr.state === 'OPEN' && pr.isDraft && <MenuBtn label={busy ? 'Marking ready…' : 'Mark ready for review'} onClick={() => void markReady()} />}
                 {canUpdateBranch(pr) && !agentBusy && (
                   <MenuBtn label={busy ? 'Updating…' : `Update branch${pr.behindBy ? ` (${pr.behindBy} behind ${pr.baseRefName ?? 'base'})` : ''}`} onClick={() => void updateBranch()} />
@@ -580,8 +642,109 @@ function PrButton({ ws, hasChanges }: { ws: Workspace; hasChanges: boolean }) {
 
 /** localStorage key for when a workspace's PR comments were last added to chat. */
 const addedKey = (wsId: string) => `prCommentsAddedAt:${wsId}`
+/** Comments added to chat one at a time, by id. */
+const handedKey = (wsId: string) => `prCommentsHanded:${wsId}`
+function loadHanded(wsId: string): string[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(handedKey(wsId)) ?? '[]')
+    return Array.isArray(v) ? v : []
+  } catch {
+    return []
+  }
+}
 
-function MenuBtn(p: { label: string; onClick: () => void }) {
+/** The PR's open feedback, readable in the app: add some or all to the chat box, or ignore an author in this repo. */
+function PrCommentsViewer(p: {
+  at: { top: number; right: number }
+  pr: PrInfo
+  comments: PrComment[]
+  hidden: number
+  ignored: string[]
+  canAdd: boolean
+  add: (items: PrComment[]) => void
+  ignore: (login: string) => void
+  unignore: (login: string) => void
+  close: () => void
+}) {
+  const queued = useStore((s) => s.prQueue)
+  const { close } = p
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && close()
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [close])
+  return (
+    <div className="no-drag fixed inset-0 z-50" onMouseDown={(e) => e.target === e.currentTarget && p.close()}>
+      <div
+        className="absolute flex max-h-[70vh] w-[420px] flex-col rounded-lg border border-line bg-raised text-fg shadow-xl"
+        style={{ top: p.at.top, right: p.at.right }}
+        data-testid="pr-comments-viewer"
+      >
+        <div className="flex items-center gap-2 border-b border-line px-3 py-2">
+          <span className="flex-1 font-semibold">
+            Comments on #{p.pr.number} ({p.comments.length})
+          </span>
+          {p.canAdd && p.comments.length > 0 && (
+            <button className="rounded-md bg-accent/15 px-2 py-0.5 text-[12px] text-accent hover:bg-accent/25" onClick={() => p.add(p.comments)}>
+              Add all to chat
+            </button>
+          )}
+        </div>
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          {p.comments.length === 0 && <div className="px-3 py-3 text-[12px] text-faint">No open comments{p.hidden ? ' from authors you follow' : ''}.</div>}
+          {p.comments.map((c) => {
+            const inChat = Object.values(queued).some((l) => l.some((x) => x.id === c.id))
+            return (
+              <div key={c.id} className="group border-b border-line px-3 py-2 last:border-0">
+                <div className="flex items-center gap-2 text-[11.5px]">
+                  <span className="font-medium">@{c.author}</span>
+                  <span className="min-w-0 truncate font-mono text-faint" title={c.path}>
+                    {feedbackWhere(c)}
+                    {c.outdated ? ' (outdated)' : ''}
+                  </span>
+                  <span className="flex-1" />
+                  <span className="hidden shrink-0 items-center gap-2 group-hover:flex">
+                    <button className="text-faint hover:text-fg" onClick={() => p.ignore(c.author)} title={`Leave comments by @${c.author} out of this repo's PR feedback`}>
+                      Ignore @{c.author}
+                    </button>
+                    <button className="text-faint hover:text-fg" onClick={() => void window.api.openExternal(c.url)}>
+                      GitHub
+                    </button>
+                  </span>
+                  {p.canAdd &&
+                    (inChat ? (
+                      <span className="shrink-0 text-faint">In chat</span>
+                    ) : (
+                      <button className="shrink-0 text-accent hover:underline" onClick={() => p.add([c])}>
+                        Add to chat
+                      </button>
+                    ))}
+                </div>
+                <div className="selectable mt-1 line-clamp-6 text-[12.5px] whitespace-pre-wrap text-fg/85">{c.body || 'Changes requested.'}</div>
+                {(c.replies?.length ?? 0) > 0 && <div className="mt-1 text-[11px] text-faint">{c.replies!.length} repl{c.replies!.length === 1 ? 'y' : 'ies'}</div>}
+              </div>
+            )
+          })}
+        </div>
+        {p.ignored.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5 border-t border-line px-3 py-2 text-[11.5px] text-faint">
+            <span>Ignored in this repo{p.hidden ? ` (${p.hidden} hidden)` : ''}:</span>
+            {p.ignored.map((l) => (
+              <span key={l} className="flex items-center gap-1 rounded bg-hover px-1.5 py-0.5">
+                @{l}
+                <button className="hover:text-fg" title={`Show comments by @${l} again`} onClick={() => p.unignore(l)}>
+                  ×
+                </button>
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function MenuBtn(p: { label: string; onClick: (e: React.MouseEvent) => void }) {
   return (
     <button onClick={p.onClick} className="block w-full rounded px-2 py-1.5 text-left hover:bg-hover">
       {p.label}
