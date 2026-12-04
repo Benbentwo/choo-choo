@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ACCENTS, DEFAULT_APPEARANCE, THEMES, resolveAccent, resolveTheme } from '../src/shared/themes'
+import { ACCENTS, DEFAULT_APPEARANCE, THEMES, TOKEN_LABELS, isDarkColor, resolveAccent, resolveTheme } from '../src/shared/themes'
 
 describe('themes', () => {
   it('gives every theme the same set of color tokens', () => {
@@ -27,6 +27,27 @@ describe('themes', () => {
     expect(resolveTheme('system', true).id).toBe('choo')
     expect(resolveTheme('system', false).id).toBe('choo-light')
     expect(resolveTheme('nope', false).id).toBe('choo')
+  })
+
+  it('resolves a custom theme, with light or dark from its background', () => {
+    const paper = THEMES.find((t) => t.id === 'paper')!.tokens
+    expect(resolveTheme('custom', true, { ...paper, fg: '#112233' })).toMatchObject({ id: 'custom', dark: false, tokens: { bg: paper.bg, fg: '#112233' } })
+    expect(resolveTheme('custom', false, { ...paper, bg: '#101010' }).dark).toBe(true)
+  })
+
+  it('fills bad custom colors from Choo Choo and falls back when there is no custom theme', () => {
+    const t = resolveTheme('custom', true, { bg: 'red', fg: '#abcdef' })
+    expect(t.tokens).toMatchObject({ bg: '#202226', fg: '#abcdef', line: '#383b42' })
+    expect(Object.keys(t.tokens).sort()).toEqual(Object.keys(THEMES[0].tokens).sort())
+    expect(resolveTheme('custom', false).id).toBe('choo')
+  })
+
+  it('names every token for the custom theme editor', () => {
+    expect(TOKEN_LABELS.map((l) => l.key).sort()).toEqual(Object.keys(THEMES[0].tokens).sort())
+  })
+
+  it('tells dark colors from light ones', () => {
+    for (const t of THEMES) expect(isDarkColor(t.tokens.bg)).toBe(t.dark)
   })
 
   it('picks the accent shade for the theme and passes custom colors through', () => {

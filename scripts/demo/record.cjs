@@ -796,6 +796,43 @@ const scenes = {
       await d.shot?.('2-chat-menu')
     }),
 
+  // Settings > Appearance > Build your own: a palette docks beside a real workspace and recolors it live.
+  'custom-theme': () =>
+    record('custom-theme', { script: 'pr-comments.json' }, async (d) => {
+      await d.wait(500)
+      await d.menu('toggle-terminal')
+      await startWorkspace(d, 'Add a promo code to the cart summary')
+      await d.page.getByText('Added a ', { exact: false }).first().waitFor({ timeout: 40_000 })
+      await d.wait(800)
+      d.startGif()
+      await d.menu('settings')
+      await d.wait(700)
+      await d.click(d.page.getByText('Appearance', { exact: true }).first())
+      await d.wait(900)
+      await d.click(d.page.getByText('Build your own', { exact: true }).first())
+      const palette = d.page.getByText('Custom theme', { exact: true }).first()
+      await palette.waitFor()
+      await d.wait(1200)
+      await d.shot?.('1-palette')
+      const start = d.page.locator('select').filter({ has: d.page.locator('option', { hasText: 'Forest' }) }).first()
+      await d.click(start)
+      await start.selectOption({ label: 'Forest' })
+      await d.wait(1400)
+      const hex = (label) => d.page.locator('label').filter({ hasText: new RegExp(`^${label}`) }).locator('input:not([type=color])').first()
+      for (const [label, color] of [['Background', '#10231c'], ['Panels', '#163027'], ['Sidebar', '#0c1c16']]) {
+        const box = hex(label)
+        await d.click(box)
+        await box.selectText()
+        await d.type(color, 60)
+        await d.wait(600)
+      }
+      await d.wait(1000)
+      await d.shot?.('2-edited')
+      await d.click(d.page.getByRole('button', { name: 'Done', exact: true }).first())
+      await d.wait(1800)
+      await d.shot?.('3-done')
+    }),
+
   'settings-search': () =>
     record('settings-search', {}, async (d) => {
       await d.wait(600)

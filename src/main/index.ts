@@ -1604,7 +1604,7 @@ function registerIpc() {
     s.settings.extras = normalizeExtras(s.settings.extras)
     s.settings.telemetry = normalizeTelemetry(s.settings.telemetry)
     store.save()
-    if ('theme' in patch) applyNativeTheme(s.settings)
+    if ('theme' in patch || 'customTheme' in patch) applyNativeTheme(s.settings)
     if ('archiveRetentionDays' in patch || 'archiveDeleteBranches' in patch) void archive.cleanupArchives()
     updates.onSettingsChanged(Object.keys(patch))
     if ('reviews' in patch) reviewWatch.reschedule()
@@ -2013,7 +2013,7 @@ function buildMenu() {
 
 /** Match native chrome (menus, window background) to the chosen theme. */
 function applyNativeTheme(settings: Settings) {
-  nativeTheme.themeSource = settings.theme === 'system' ? 'system' : resolveTheme(settings.theme, true).dark ? 'dark' : 'light'
+  nativeTheme.themeSource = settings.theme === 'system' ? 'system' : resolveTheme(settings.theme, true, settings.customTheme).dark ? 'dark' : 'light'
   win?.setBackgroundColor(windowBackground(settings))
   updateTitleBarOverlay(settings)
 }
@@ -2022,14 +2022,14 @@ function applyNativeTheme(settings: Settings) {
 function updateTitleBarOverlay(settings: Settings) {
   if (!win || win.isDestroyed() || process.platform === 'darwin') return
   try {
-    win.setTitleBarOverlay(titleBarOverlay(resolveTheme(settings.theme, nativeTheme.shouldUseDarkColors)))
+    win.setTitleBarOverlay(titleBarOverlay(resolveTheme(settings.theme, nativeTheme.shouldUseDarkColors, settings.customTheme)))
   } catch {
     // Window without an overlay.
   }
 }
 
 function windowBackground(settings: Settings) {
-  return resolveTheme(settings.theme, nativeTheme.shouldUseDarkColors).tokens.bg
+  return resolveTheme(settings.theme, nativeTheme.shouldUseDarkColors, settings.customTheme).tokens.bg
 }
 
 /**
@@ -2063,7 +2063,7 @@ function createWindow() {
       ? { titleBarStyle: 'hiddenInset' as const, trafficLightPosition: { x: 14, y: 14 } }
       : {
           titleBarStyle: 'hidden' as const,
-          titleBarOverlay: titleBarOverlay(resolveTheme(store.get().settings.theme, nativeTheme.shouldUseDarkColors))
+          titleBarOverlay: titleBarOverlay(resolveTheme(store.get().settings.theme, nativeTheme.shouldUseDarkColors, store.get().settings.customTheme))
         }),
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),

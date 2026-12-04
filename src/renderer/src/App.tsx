@@ -11,6 +11,7 @@ import { ContinueWorkPage, QueueDialog } from './components/ContinueWork'
 import { UsagePage } from './components/UsagePage'
 import { NewWorkspace } from './components/NewWorkspace'
 import { Modals } from './components/Modals'
+import { ThemeEditor } from './components/ThemeEditor'
 import { TitleTips } from './components/Tip'
 import { WhatsNewHost } from './components/WhatsNewCard'
 import { useAppearance } from './appearance'
@@ -204,6 +205,7 @@ export function App() {
         )}
       </div>
       <Modals />
+      <ThemeEditor />
       <WhatsNewHost />
       <QueueDialog />
       <TitleTips />

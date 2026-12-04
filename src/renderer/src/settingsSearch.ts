@@ -60,7 +60,7 @@ export const SETTINGS_INDEX: SettingEntry[] = [
   { section: 'general', label: 'Also delete their branches', keywords: 'archive branch delete cleanup workspace names reuse' },
 
   // Appearance
-  { section: 'appearance', label: 'Theme', keywords: 'dark light mode color scheme skin' },
+  { section: 'appearance', label: 'Theme', keywords: 'dark light mode color scheme skin custom build your own create palette' },
   { section: 'appearance', label: 'Accent', hint: 'Used for highlights, unread dots, focus rings, links and the cursor.', keywords: 'color colour highlight' },
   { section: 'appearance', label: 'Interface size', hint: 'Scales text and controls together.', keywords: 'zoom text size font size bigger smaller scale' },
   { section: 'appearance', label: 'Density', hint: 'How much space sits around rows, buttons and panels.', keywords: 'compact comfortable spacing padding' },

@@ -127,6 +127,8 @@ interface UI {
   reflects: Record<string, { feedback: string; archiveAfter: boolean } | undefined>
   settings: Settings
   modal: 'settings' | 'palette' | 'create' | 'quickstart' | 'conductor' | 'share' | 'open-share' | 'usage' | 'group' | 'remove-repo' | null
+  /** The custom theme's color palette is open beside the app (Settings › Appearance › Build your own). */
+  themeEditor: boolean
   /** Project the Remove project dialog is for. */
   removeRepoId: string | null
   leftovers: Leftover[]
@@ -228,6 +230,7 @@ export const useStore = create<UI>((set, get) => ({
   reflects: {},
   settings: { ...DEFAULT_SETTINGS, ...readCachedAppearance() },
   modal: null,
+  themeEditor: false,
   groups: [],
   editGroup: null,
   usageChat: null,

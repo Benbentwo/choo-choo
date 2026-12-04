@@ -313,9 +313,58 @@ export type Density = (typeof DENSITIES)[number]
 /** Tailwind spacing unit per density (default Tailwind is 0.25rem). */
 export const DENSITY_SPACING: Record<Density, string> = { compact: '0.22rem', comfortable: '0.25rem', spacious: '0.285rem' }
 
+/** Plain-language names for each token, in the order the custom theme editor lists them. */
+export const TOKEN_LABELS: { key: keyof ThemeTokens; label: string }[] = [
+  { key: 'bg', label: 'Background' },
+  { key: 'panel', label: 'Panels' },
+  { key: 'sidebar', label: 'Sidebar' },
+  { key: 'raised', label: 'Raised' },
+  { key: 'hover', label: 'Hover' },
+  { key: 'line', label: 'Lines' },
+  { key: 'fg', label: 'Text' },
+  { key: 'muted', label: 'Muted text' },
+  { key: 'faint', label: 'Faint text' },
+  { key: 'add', label: 'Added' },
+  { key: 'del', label: 'Removed' },
+  { key: 'code', label: 'Code blocks' },
+  { key: 'scroll', label: 'Scrollbar' }
+]
+
+export const CUSTOM_THEME_ID = 'custom'
+
+/** Whether a #rrggbb color is dark (relative luminance under the midpoint). */
+export function isDarkColor(hex: string): boolean {
+  const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex)
+  if (!m) return true
+  const [r, g, b] = m.slice(1).map((h) => {
+    const c = parseInt(h, 16) / 255
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+  })
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b < 0.18
+}
+
+/**
+ * The person's own theme, usually started from a preset's colors. Missing or malformed tokens fall
+ * back to Choo Choo's, and light or dark follows the background color, so syntax colors, the accent
+ * shade and native chrome stay readable.
+ */
+export function customTheme(tokens: Partial<ThemeTokens> | undefined): Theme | null {
+  if (!tokens || typeof tokens !== 'object') return null
+  const base = THEMES[0].tokens
+  const clean = Object.fromEntries(
+    (Object.keys(base) as (keyof ThemeTokens)[]).map((k) => {
+      const v = tokens[k]
+      return [k, typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v : base[k]]
+    })
+  ) as ThemeTokens
+  return { id: CUSTOM_THEME_ID, label: 'Custom', dark: isDarkColor(clean.bg), tokens: clean }
+}
+
 export interface AppearanceSettings {
-  /** A theme id, or "system" to follow macOS light/dark. */
+  /** A theme id, "custom" for `customTheme`, or "system" to follow macOS light/dark. */
   theme: string
+  /** Colors for the custom theme, kept when another theme is picked. */
+  customTheme?: ThemeTokens
   /** An accent preset id, or a #rrggbb color. */
   accent: string
   uiScale: number
@@ -335,8 +384,9 @@ export const DEFAULT_APPEARANCE: AppearanceSettings = {
   reduceMotion: false
 }
 
-export function resolveTheme(id: string, systemDark: boolean): Theme {
+export function resolveTheme(id: string, systemDark: boolean, custom?: Partial<ThemeTokens>): Theme {
   if (id === 'system') id = systemDark ? 'choo' : 'choo-light'
+  if (id === CUSTOM_THEME_ID) return customTheme(custom) ?? THEMES[0]
   return THEMES.find((t) => t.id === id) ?? THEMES[0]
 }
 

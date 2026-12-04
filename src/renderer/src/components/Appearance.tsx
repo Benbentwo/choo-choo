@@ -1,16 +1,19 @@
 import type { Settings } from '@shared/types'
 import {
   ACCENTS,
+  CUSTOM_THEME_ID,
   DEFAULT_APPEARANCE,
   DENSITIES,
   MONO_FONTS,
   THEMES,
   UI_FONTS,
   UI_SCALES,
+  customTheme,
   resolveAccent,
   type Theme
 } from '@shared/themes'
 import { useStore } from '../store'
+import { openThemeEditor } from './ThemeEditor'
 
 /** Updates the store right away so changes preview live, then persists. */
 async function save(patch: Partial<Settings>) {
@@ -67,10 +70,10 @@ function Preview({ theme, accent }: { theme: Theme; accent: string }) {
   )
 }
 
-function ThemeCard({ id, label, selected, children }: { id: string; label: string; selected: boolean; children: React.ReactNode }) {
+function ThemeCard({ id, label, selected, onClick, children }: { id: string; label: string; selected: boolean; onClick?: () => void; children: React.ReactNode }) {
   return (
     <button
-      onClick={() => void save({ theme: id })}
+      onClick={onClick ?? (() => void save({ theme: id }))}
       className={`group rounded-lg border p-1.5 text-left ${selected ? 'border-accent ring-2 ring-accent/30' : 'border-line hover:border-faint'}`}
     >
       <div className="transition-transform duration-150 group-hover:-translate-y-px">{children}</div>
@@ -82,6 +85,7 @@ function ThemeCard({ id, label, selected, children }: { id: string; label: strin
 export function AppearanceSettings() {
   const s = useStore((x) => x.settings)
   const a = { ...DEFAULT_APPEARANCE, ...s }
+  const custom = customTheme(a.customTheme)
   const dark = THEMES.find((t) => t.id === 'choo')!
   const light = THEMES.find((t) => t.id === 'choo-light')!
   const isCustom = a.accent.startsWith('#')
@@ -104,7 +108,27 @@ export function AppearanceSettings() {
               <Preview theme={t} accent={resolveAccent(a.accent, t.dark)} />
             </ThemeCard>
           ))}
+          <ThemeCard
+            id={CUSTOM_THEME_ID}
+            label={custom ? 'Custom' : 'Build your own'}
+            selected={a.theme === CUSTOM_THEME_ID}
+            onClick={openThemeEditor}
+          >
+            {custom ? (
+              <Preview theme={custom} accent={resolveAccent(a.accent, custom.dark)} />
+            ) : (
+              <div className="flex h-14 items-center justify-center rounded-md border border-dashed border-line text-[18px] text-faint">+</div>
+            )}
+          </ThemeCard>
         </div>
+        {a.theme === CUSTOM_THEME_ID && custom && (
+          <div className="mt-3 flex items-center gap-3 text-[12px]">
+            <button className="rounded-md border border-line bg-bg px-2.5 py-1 text-fg hover:bg-hover" onClick={openThemeEditor}>
+              Edit colors
+            </button>
+            <span className="text-faint">Opens the palette beside the app so you can see each color in place.</span>
+          </div>
+        )}
       </Section>
 
       <Section title="Accent" hint="Used for highlights, unread dots, focus rings, links and the cursor.">
