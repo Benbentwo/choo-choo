@@ -17,6 +17,17 @@ if (args[0] === 'auth' && args[1] === 'status') process.exit(0)
 const pr = data.pr
 const git = (...a) => require('node:child_process').execFileSync('git', a, { encoding: 'utf8' }).trim()
 const branch = () => { try { return git('rev-parse', '--abbrev-ref', 'HEAD') } catch { return '' } }
+// `gh pr view <number>` for a PR on the PRs page lists (opening one as a workspace): its head branch is
+// `branch`, or pr-<number>, which a scene pushes to the repo's origin first.
+const listed = /^\d+$/.test(args[2] ?? '') ? [...(data.review ?? []), ...(data.reviewed ?? []), ...(data.mine ?? [])].find((p) => p.number === Number(args[2])) : undefined
+if (listed && args[0] === 'pr' && args[1] === 'view') {
+  const p = listed
+  process.stdout.write(JSON.stringify({
+    number: p.number, url: `https://github.com/${p.repo}/pull/${p.number}`, state: 'OPEN', isDraft: !!p.draft, title: p.title,
+    headRefName: p.branch ?? `pr-${p.number}`, baseRefName: 'main', isCrossRepository: false
+  }))
+  process.exit(0)
+}
 if (pr && args[0] === 'pr' && args[1] === 'view' && branch() && branch() !== 'main') {
   const own = Object.entries(pr.branches ?? {}).find(([end]) => branch().endsWith(end))?.[1]
   const p = { ...pr, ...own }

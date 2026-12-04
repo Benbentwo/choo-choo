@@ -47,7 +47,7 @@ Choo Choo is an open-source, community-driven option for people who want to keep
 - **Markdown as you type.** The message box formats `code`, **bold**, lists, links and code blocks in place, Slack-style, and sends plain Markdown.
 - **Check in without stopping.** A running chat says what it's doing and for how long, such as "Waiting on run 48213 · 14m", or "Compacting" while Claude Code summarizes a long conversation. Press Check in, type `/btw` and a question, or just ask "how's it going?" to get a quick answer while Claude keeps working.
 - **Orchestrator.** Tell a repo's orchestrator what you want and it splits the work into workspaces, briefs each agent, reads their diffs and follows up.
-- **Projects** (on by default). One project per big goal, across several repos. The project chat routes each message to a thread, and each thread owns its workspaces and PRs. A thread whose work is all merged or closed resolves itself and leaves the sidebar, still a click or ⌘K away. Rename a thread, or let Haiku name it from the conversation. Drag projects to put them in any order. Automations run checks on a schedule or on GitHub events and open a workspace per finding.
+- **Projects** (on by default). One project per big goal, across several repos. The project chat routes each message to a thread, and each thread owns its workspaces and PRs. Add an existing PR to a project or thread, yours or a colleague's, and move work between threads and projects. A thread whose work is all merged or closed resolves itself and leaves the sidebar, still a click or ⌘K away. Rename a thread, or let Haiku name it from the conversation. Drag projects to put them in any order. Automations run checks on a schedule or on GitHub events and open a workspace per finding.
 - **Split panels and resizable panes.** Put workspaces and chats side by side, drag either sidebar to size it, and expand the right panel with ⌘⇧E. With a chat beside your files, the next file you click opens on the file side; drag file tabs between panes, and right-click one to close the others, the ones to its right, or all of them.
 - **Pick up where you left off.** Home lists the threads and workspaces you were in last, with their latest message, whether they need you and where their PR stands. Turn on Slack and Notion mentions to see what's waiting on you there too, each a click from a new workspace.
 
@@ -64,6 +64,11 @@ Choo Choo is an open-source, community-driven option for people who want to keep
 <p align="center">
   <img src="docs/media/gifs/project-prs.gif" alt="A colleague's PR, Promo code in the cart, has been opened into the Trip checkout project to review, and the project's thread has started two workspaces with PRs of their own. The Pull requests row lists only the colleague's PR; the thread's two PRs stay under the thread. The row folds and unfolds, and clicking the PR opens its review." width="900"><br>
   <sub>PRs you opened into a project to review get their own list; PRs a thread started stay under that thread.</sub>
+</p>
+
+<p align="center">
+  <img src="docs/media/gifs/add-pr.gif" alt="Right-clicking the Trip checkout project shows Add pull request. Its dialog lists your PRs and those waiting on your review; typing weather filters to Show trip weather on the itinerary, and clicking it opens the PR under the project's Pull requests row. Move to on the PR's right-click menu then sends it to the Faster itineraries project." width="900"><br>
+  <sub>Add any PR to a project or thread by link or from your list, and move work between threads and projects.</sub>
 </p>
 
 <p align="center">
