@@ -26,7 +26,7 @@ Worktrees live at `~/choo-choo/workspaces/<repo>/<city-name>`, like Conductor's 
 - ✅ Breadcrumb header: repo › branch, workspace menu (Reveal in Finder, copy path/branch, copy the active chat's `claude --resume` command, archive)
 - ✅ Back/forward between workspaces
 - ✅ Split panels (beyond Conductor): workspaces and add-on pages side by side, chats/diffs/files/terminals split inside a workspace pane, drag to split, saved layouts; files open on the file side, file tabs drag between groups and have a right-click menu (close others, to the right, all) ([PRD](prd/split-panels.md))
-- ✅ Home view with recent workspaces: Pick up where you left off lists your recent project threads and workspaces with their last message, status and PR; an opt-in row lists Slack threads and Notion pages that mention you, each with Start workspace (choo-choo addition, [PRD](prd/home-recent.md))
+- ✅ Home view with recent workspaces: Pick up where you left off lists your recent project threads and workspaces with their last message, status and PR; an opt-in row lists Slack threads and Notion pages that mention you, each with Start workspace and Open in project (choo-choo addition, [PRD](prd/home-recent.md))
 - ✅ Command palette (⌘K) with All / Workspaces / Projects / Actions / Settings tabs; recent workspaces include archived ones (dimmed, accent bar, opening restores)
 - ✅ File picker (⌘P) and search in files (⌘⇧F)
 - ✅ Sidebar hover: archive button and preview card (branch, diff size, status, title, latest message, Create PR, last active)

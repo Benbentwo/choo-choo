@@ -5,7 +5,7 @@
 | Status | In review |
 | Owner | Ben |
 | Requested by | Ben, 2026-12-03 |
-| Last updated | 2026-12-03 |
+| Last updated | 2026-12-04 (Open in project on mentions) |
 
 ## Problem
 
@@ -38,6 +38,7 @@ Home shows the app's name, three start buttons and Explore, so coming back to th
 - Opening Home asks Claude Code, at most every 15 minutes, for the Slack threads that @-mention or DM you without a reply, and the Notion pages or tasks assigned to or mentioning you, from the last 3 days. Refresh asks again now.
 - Each row shows a Slack (#) or Notion (N) mark, a one-line summary of what's asked, the channel or database, who, and when. Clicking the title opens the link.
 - **Start workspace** opens the new-workspace composer on the repo you last started work in, with the link as its source, the same as pasting it in the source menu ([integrations](integrations.md)).
+- **Open in project** (Ben, 2026-12-04: "I should be able to open a slack message into a project. Projects are the preferred way to work now a days"), shown when Projects are on and there is at least one: picks a project from a menu, starts a new thread there and opens it. The thread's first message is the mention's summary (so the thread takes it as its title), the channel and who, the link, and a request to read it with the Slack or Notion tools and suggest how the project should handle it, without starting work or replying until asked ([projects](projects.md)).
 - With no Slack or Notion tools in Claude Code the row says so and points at Claude's connectors and Settings › MCP servers. A failed run shows its error and keeps the last list.
 
 ## Requirements
@@ -47,14 +48,14 @@ Home shows the app's name, three start buttons and Explore, so coming back to th
 3. The section is on by default and can be turned off (Settings › General › Pick up where you left off).
 4. The mentions row is off by default; turning it on is the person's choice, on Home or in Settings.
 5. The mentions run can only read: no built-in tools, and only Slack or Notion MCP tools whose names read (search, read, fetch, get, list…) and never write (send, post, create, update, react…).
-6. Start workspace never sends anything on its own: it fills in the composer and the person presses Create.
+6. Start workspace never sends anything on its own: it fills in the composer and the person presses Create. Open in project sends the thread's first message, since picking a project is the person's go-ahead; that message asks the agent to read and suggest only, never to reply in Slack or Notion or start work.
 
 ## Design
 
 - `src/shared/homeRecent.ts`: `recentWork()` picks and orders the rows; `parseMentions()` cleans up the mention list (Slack links must be on slack.com, Notion links on notion.so or notion.site, https only).
 - `src/main/archive.ts` `chatActivity()` (IPC `home:chatActivity`): each chat's newest message time, its plain-text start and who wrote it.
 - `src/main/mentions.ts` (IPC `home:mentions`): one Agent SDK run on Haiku with `tools: []`, `settingSources: ['user']` so the person's connectors load, `canUseTool` allowing only `allowedMentionTool()`, at most 12 turns and 2 minutes. Cached in memory for 15 minutes; one run at a time.
-- `src/renderer/src/components/RecentWork.tsx` draws both, on Home (`Home.tsx`). PR chips use `usePrState` (shared cache with the sidebar). Start workspace sets the store's `draftSource`, which `NewWorkspace` takes once.
+- `src/renderer/src/components/RecentWork.tsx` draws both, on Home (`Home.tsx`). PR chips use `usePrState` (shared cache with the sidebar). Start workspace sets the store's `draftSource`, which `NewWorkspace` takes once. Open in project opens the project's orchestrator workspace, creates a chat there (a new thread) and sends `mentionThreadPrompt()` (`src/shared/homeRecent.ts`).
 - Settings: `homeRecent` (on unless false), `homeMentions` (off unless true).
 
 ## Compliance, privacy and security
@@ -66,7 +67,7 @@ Home shows the app's name, three start buttons and Explore, so coming back to th
 
 ## Testing
 
-`test/homeRecent.test.ts` covers ordering, what's left out, thread folding, the cap, mention parsing and the tool filter. The `home-recent` demo scene (`scripts/demo/record.cjs`) drives the real app: a project thread with two PRs, two workspaces, then the mentions row from the stand-in Claude's `oneShots` reply and Start workspace.
+`test/homeRecent.test.ts` covers ordering, what's left out, thread folding, the cap, mention parsing, the tool filter and the Open in project prompt. The `home-recent` demo scene (`scripts/demo/record.cjs`) drives the real app: a project thread with two PRs, two workspaces, then the mentions row from the stand-in Claude's `oneShots` reply and Start workspace.
 
 ## Rollout
 
