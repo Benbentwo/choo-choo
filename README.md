@@ -179,7 +179,7 @@ Choo Choo is an open-source, community-driven option for people who want to keep
 **Make it yours**
 - **Add-ons.** Claude Code plugins with a Choo Choo manifest add views, buttons and tools. Install them from any git repo, including private ones for your team. See [Writing an add-on](docs/addon-api.md).
 - **Integrations.** Start a workspace from a Slack thread or Notion page link; agents read it with the Slack and Notion connectors you already use in Claude Code, so there's nothing to set up. Sign in to Notion here to search pages too. MCP servers, plugins and skills are managed in Settings.
-- **Appearance.** Themes, accents, fonts, size and density.
+- **Appearance.** Themes, accents, fonts, size and density, or build your own theme with a palette that recolors the app as you pick.
 - **Output style.** Pick how Claude writes in every chat: Claude Code's built-in styles, ones from your plugins, or your own prompt. A chat can still pick its own from its model menu.
 - **Suggested next prompts.** After a reply, the message box shows Claude Code's guess at what you'll ask next. Press Tab to use it.
 - **Searchable Settings.** Press ⌘F in Settings and type; Enter jumps to the setting and highlights it.
@@ -195,6 +195,10 @@ Choo Choo is an open-source, community-driven option for people who want to keep
 
 <p align="center">
   <img src="docs/media/gifs/settings-search.gif" alt="Typing notif in Settings search lists matching settings from General, Reviews and Continue work. Enter opens one and highlights it, then dark mode finds Theme." width="900">
+</p>
+
+<p align="center">
+  <img src="docs/media/gifs/custom-theme.gif" alt="Settings › Appearance › Build your own closes Settings and docks a Custom theme palette beside a workspace. Start from Forest turns the app green, then typing new Background, Panels and Sidebar colors recolors it as each one is entered, and Done keeps the theme." width="900">
 </p>
 
 <p align="center">

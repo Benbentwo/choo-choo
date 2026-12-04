@@ -89,6 +89,13 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     title: 'Pick up where you left off',
     body: 'Home lists the threads and workspaces you were in lately, with their newest message and PR. Turn on Slack and Notion mentions to start a workspace from a message that needs you.',
     gif: 'home-recent.gif'
+  },
+  {
+    version: '0.4.1',
+    id: 'custom-theme',
+    title: 'Build your own theme',
+    body: 'Settings › Appearance › Build your own docks a palette beside your workspace. Start from any theme and pick each color; the app recolors as you go.',
+    gif: 'custom-theme.gif'
   }
 ]
 
