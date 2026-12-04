@@ -1,0 +1,26 @@
+{
+  "titles": [
+    {
+      "match": "Save for later",
+      "title": "Save cart items for later",
+      "branch": "save-for-later"
+    }
+  ],
+  "turns": [
+    {
+      "match": "Save for later",
+      "steps": [
+        { "sleep": 900, "text": "Looking at how the cart stores its items." },
+        {
+          "tool": "Read",
+          "input": { "file_path": "src/components/CartSummary.tsx" },
+          "result": "export function CartSummary() { … }",
+          "wait": 1200
+        },
+        {
+          "text": "Here's the plan:\n\n1. Add a **Save for later** button to each cart row.\n2. Move saved items to a `savedForLater` list in the cart store, kept across visits.\n3. Show them under the cart with **Move to cart**.\n4. Tests for moving items both ways.\n\nI'm in plan mode, so I'll wait for your OK before editing anything."
+        }
+      ]
+    }
+  ]
+}

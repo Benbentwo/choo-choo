@@ -215,7 +215,7 @@ function text(t: string) {
   return { content: [{ type: 'text' as const, text: t }] }
 }
 
-function lastAssistantText(chatId: string): string {
+export function lastAssistantText(chatId: string): string {
   const list = store.chatItems(chatId)
   for (let i = list.length - 1; i >= 0; i--) {
     const it = list[i]

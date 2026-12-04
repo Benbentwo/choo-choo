@@ -96,6 +96,13 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     title: 'Build your own theme',
     body: 'Settings › Appearance › Build your own docks a palette beside your workspace. Start from any theme and pick each color; the app recolors as you go.',
     gif: 'custom-theme.gif'
+  },
+  {
+    version: '0.4.1',
+    id: 'claude-duet',
+    title: 'Hand work over from Claude Duet',
+    body: 'Settings › Integrations › Claude Duet keeps a Remote Control session with Choo Choo’s tools. Ask Duet or the Claude app to start a workspace or message a project, and it lands here. Nothing listens to the internet.',
+    gif: 'claude-duet.gif'
   }
 ]
 
