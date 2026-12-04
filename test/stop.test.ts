@@ -253,6 +253,20 @@ describe('Stop', () => {
     expect(marker(chat)?.text).toBe('Stopped by the orchestrator')
   })
 
+  it("ends a finished turn waiting on its suggestion even when Claude Code won't exit", async () => {
+    behave = { ...DEFAULT, abort: 'ignored', exit: 'hangs' }
+    const chat = newChat('c-linger')
+    // Suggestions only follow a resumed session.
+    chat.sdkSessionId = 's0'
+    const t = await startTurn(chat)
+    lastQuery!.emit({ type: 'result', subtype: 'success', is_error: false, session_id: 's1' })
+    await vi.waitFor(() => expect(agent.isRunning(chat.id)).toBe(false))
+    // Archiving stops every chat first; this used to wait forever.
+    await agent.stop(chat.id)
+    await t.turn
+    expect(store.get().chats.find((c) => c.id === chat.id)?.status).toBe('idle')
+  })
+
   it('a new turn clears the stopped state', async () => {
     const chat = newChat('c-again-turn')
     let t = await startTurn(chat)
