@@ -440,6 +440,16 @@ function ProjectRepoWork({ name, workspaces, folded, onFold }: { name: string; w
   )
 }
 
+/** A work row's dot: amber when asking, pulsing while running, else the PR's state
+ *  (grey draft or no PR, green ready for review, purple merged). Approved shows a green check instead. */
+function workDot(pr: PrInfo | null, asking: boolean, running: boolean): string {
+  if (asking) return 'bg-amber-400'
+  if (running) return 'animate-pulse bg-add'
+  if (pr?.state === 'MERGED') return 'bg-violet-400'
+  if (pr?.state === 'OPEN' && !pr.isDraft) return 'bg-add'
+  return 'bg-faint'
+}
+
 /** One piece of a project's work: its PR number and title once there is a PR, else the workspace name. */
 function ProjectWorkRow({ ws, pr }: { ws: Workspace; pr: PrInfo | null }) {
   const s = useStore()
@@ -481,7 +491,11 @@ function ProjectWorkRow({ ws, pr }: { ws: Workspace; pr: PrInfo | null }) {
       title={ws.branch}
       className={`group flex h-8 items-center gap-2 rounded-md pr-2 pl-14 ${selected ? 'bg-raised text-fg' : 'text-muted hover:bg-hover hover:text-fg'}`}
     >
-      <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${asking ? 'bg-amber-400' : running ? 'animate-pulse bg-add' : pr?.state === 'MERGED' ? 'bg-violet-400' : 'bg-faint'}`} />
+      {!asking && !running && pr?.state === 'OPEN' && !pr.isDraft && pr.reviewDecision === 'APPROVED' ? (
+        <IconCheck width={10} height={10} className="-mx-0.5 shrink-0 text-add" aria-label="Approved" />
+      ) : (
+        <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${workDot(pr, asking, running)}`} />
+      )}
       {pr && <span className="shrink-0 font-mono text-[11.5px] text-sky-400">#{pr.number}</span>}
       <span className={`flex-1 truncate ${unread ? 'font-semibold text-fg' : ''}`}>{pr?.title ?? ws.title}</span>
       {asking ? (
