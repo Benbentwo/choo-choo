@@ -1,4 +1,5 @@
 import { parser as mdParser, GFM } from '@lezer/markdown'
+import { wordDiff, type Seg } from './wordDiff'
 
 /**
  * The rendered Markdown diff: both versions of a file split into Markdown blocks (paragraphs,
@@ -91,6 +92,90 @@ export function previewBlocks(rows: PreviewRow[]): PreviewBlock[] {
     }
   }
   return out.sort((a, b) => a.at - b.at).map((x) => x.b)
+}
+
+/**
+ * The words that changed inside edited blocks, as ranges of each block's source, by block index.
+ * A run of old blocks (removed or before an edit) followed by a run of new ones (added or after) is
+ * paired nth with nth, as GitHub pairs lines; pairs that share too little are left whole.
+ */
+export function blockWordMarks(blocks: PreviewBlock[]): Map<number, [number, number][]> {
+  const out = new Map<number, [number, number][]>()
+  const ranges = (segs: Seg[]) => {
+    const r: [number, number][] = []
+    let at = 0
+    for (const s of segs) {
+      if (s.changed && s.text.trim()) r.push([at, at + s.text.length])
+      at += s.text.length
+    }
+    return r
+  }
+  for (let i = 0; i < blocks.length; ) {
+    if (blocks[i].side !== 'old') {
+      i++
+      continue
+    }
+    let d = i
+    while (d < blocks.length && blocks[d].side === 'old') d++
+    let a = d
+    while (a < blocks.length && blocks[a].side === 'new' && blocks[a].status !== 'same') a++
+    for (let k = 0; k < Math.min(d - i, a - d); k++) {
+      const w = wordDiff(blocks[i + k].source, blocks[d + k].source)
+      if (!w) continue
+      out.set(i + k, ranges(w.old))
+      out.set(d + k, ranges(w.new))
+    }
+    i = a
+  }
+  return out
+}
+
+/** A hast node as a rehype plugin sees it (only the parts used here). */
+interface HastTree {
+  type: string
+  tagName?: string
+  value?: string
+  properties?: Record<string, unknown>
+  position?: { start: { offset?: number }; end: { offset?: number } }
+  children?: HastTree[]
+}
+
+/**
+ * A rehype plugin that wraps the rendered text inside `ranges` of `source` in spans with `className`.
+ * Text nodes are matched to the source by position, character by character, so markup that renders
+ * no text (`**`, backticks, escapes) is stepped over; a node that can't be matched is left alone.
+ * Fenced code is skipped: its syntax colors and Mermaid diagrams need the plain text.
+ */
+export function rehypeMarkRanges(source: string, ranges: [number, number][], className: string) {
+  const inRange = (o: number) => ranges.some(([a, b]) => o >= a && o < b)
+  const mark = (node: HastTree): HastTree[] => {
+    const v = node.value ?? ''
+    const s = node.position?.start.offset
+    const e = node.position?.end.offset
+    if (s === undefined || e === undefined || !v) return [node]
+    const changed: boolean[] = []
+    for (let i = 0, j = s; i < v.length; j++) {
+      if (j >= e) return [node]
+      if (v[i] === source[j]) changed[i++] = inRange(j)
+    }
+    if (!changed.some(Boolean)) return [node]
+    const parts: HastTree[] = []
+    for (let i = 0; i < v.length; ) {
+      let k = i
+      while (k < v.length && changed[k] === changed[i]) k++
+      const text: HastTree = { type: 'text', value: v.slice(i, k) }
+      parts.push(changed[i] && text.value!.trim() ? { type: 'element', tagName: 'span', properties: { className: [className] }, children: [text] } : text)
+      i = k
+    }
+    return parts
+  }
+  const walk = (node: HastTree) => {
+    if (!node.children || node.tagName === 'pre') return
+    node.children = node.children.flatMap((c) => (c.type === 'text' ? mark(c) : (walk(c), [c])))
+  }
+  return () => (tree: unknown) => {
+    if (ranges.length) walk(tree as HastTree)
+  }
 }
 
 /** Narrows a block's lines to the ones GitHub can take a comment on (those in the PR's diff), when there are any. */

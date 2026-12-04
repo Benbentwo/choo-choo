@@ -1,10 +1,10 @@
-import { useEffect, useState, type ComponentProps, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ComponentProps, type ReactNode } from 'react'
 import ReactMarkdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import type { Parser } from '@lezer/common'
 import { MARKDOWN_COMPONENTS } from './CodeBlock'
 import { highlightLines, parserForLang } from '../syntax'
-import { mermaidSource, type MdView, type PreviewBlock } from '../mdPreview'
+import { blockWordMarks, mermaidSource, rehypeMarkRanges, type MdView, type PreviewBlock } from '../mdPreview'
 import { MermaidDiagram } from './MermaidDiagram'
 
 /** A fenced code block in the preview, colored like the code diff. */
@@ -101,12 +101,15 @@ export function MarkdownDiff({
   onPick?: (i: number, e: React.MouseEvent) => void
   below: (i: number) => ReactNode
 }) {
+  // The words that changed inside an edited block, shaded like the code diff's word highlights.
+  const marks = useMemo(() => blockWordMarks(blocks), [blocks])
   if (!blocks.length) return <div className="p-6 font-sans text-faint">This file is empty.</div>
   return (
     <div className="py-3 font-sans text-[13px] leading-normal">
       {blocks.map((b, i) => {
         const l = label(b)
         const picked = i >= lo && i <= hi
+        const words = marks.get(i)
         return (
           <div key={`${b.side}:${b.start}`} className="mb-1" data-new-line={b.side === 'new' ? b.start : undefined}>
             <div className="group/block flex items-stretch">
@@ -127,7 +130,7 @@ export function MarkdownDiff({
                 className={`prose-chat md-preview min-w-0 max-w-3xl flex-1 rounded-r-md border-l-[3px] px-3 py-0.5 mr-4 ${picked ? 'border-accent bg-accent/15' : BLOCK_STYLE[`${b.side}:${b.status}`]} ${b.side === 'old' ? 'opacity-80' : ''}`}
                 title={b.side === 'old' ? (b.status === 'del' ? 'Removed' : 'Before this change') : b.status === 'add' ? 'Added' : b.status === 'changed' ? 'Changed' : undefined}
               >
-                <ReactMarkdown remarkPlugins={[remarkGfm]} components={COMPONENTS}>
+                <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={words ? [rehypeMarkRanges(b.source, words, `rounded-[3px] ${b.side === 'old' ? 'bg-del/35' : 'bg-add/35'}`)] : undefined} components={COMPONENTS}>
                   {b.source}
                 </ReactMarkdown>
               </div>
