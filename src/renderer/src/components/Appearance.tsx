@@ -1,14 +1,19 @@
 import type { Settings } from '@shared/types'
 import {
   ACCENTS,
+  CUSTOM_THEME_ID,
   DEFAULT_APPEARANCE,
   DENSITIES,
   MONO_FONTS,
   THEMES,
   UI_FONTS,
+  TOKEN_LABELS,
   UI_SCALES,
+  customTheme,
   resolveAccent,
-  type Theme
+  resolveTheme,
+  type Theme,
+  type ThemeTokens
 } from '@shared/themes'
 import { useStore } from '../store'
 
@@ -67,10 +72,10 @@ function Preview({ theme, accent }: { theme: Theme; accent: string }) {
   )
 }
 
-function ThemeCard({ id, label, selected, children }: { id: string; label: string; selected: boolean; children: React.ReactNode }) {
+function ThemeCard({ id, label, selected, onClick, children }: { id: string; label: string; selected: boolean; onClick?: () => void; children: React.ReactNode }) {
   return (
     <button
-      onClick={() => void save({ theme: id })}
+      onClick={onClick ?? (() => void save({ theme: id }))}
       className={`group rounded-lg border p-1.5 text-left ${selected ? 'border-accent ring-2 ring-accent/30' : 'border-line hover:border-faint'}`}
     >
       <div className="transition-transform duration-150 group-hover:-translate-y-px">{children}</div>
@@ -79,9 +84,53 @@ function ThemeCard({ id, label, selected, children }: { id: string; label: strin
   )
 }
 
+/** Color pickers for each token of the custom theme, plus a preset to start over from. */
+function CustomThemeEditor({ tokens }: { tokens: ThemeTokens }) {
+  const set = (patch: Partial<ThemeTokens>) => void save({ customTheme: { ...tokens, ...patch } })
+  return (
+    <div className="mt-3 rounded-lg border border-line bg-bg p-3">
+      <div className="mb-3 flex flex-wrap items-center gap-2 text-[12px] text-muted">
+        <label className="flex items-center gap-2">
+          Start from
+          <select
+            className="rounded-md border border-line bg-panel px-2 py-1 text-fg outline-none"
+            value=""
+            onChange={(e) => {
+              const t = THEMES.find((x) => x.id === e.target.value)
+              if (t) set(t.tokens)
+            }}
+          >
+            <option value="" disabled>
+              Choose a theme…
+            </option>
+            {THEMES.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <span className="text-faint">Light or dark follows the background color.</span>
+      </div>
+      <div className="grid grid-cols-4 gap-x-4 gap-y-2">
+        {TOKEN_LABELS.map(({ key, label }) => (
+          <label key={key} className="flex cursor-pointer items-center gap-2 text-[12px] text-muted hover:text-fg">
+            <span className="relative h-5 w-5 shrink-0 overflow-hidden rounded border border-line" style={{ background: tokens[key] }}>
+              <input type="color" className="absolute inset-0 cursor-pointer opacity-0" value={tokens[key]} onChange={(e) => set({ [key]: e.target.value })} />
+            </span>
+            {label}
+          </label>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 export function AppearanceSettings() {
   const s = useStore((x) => x.settings)
   const a = { ...DEFAULT_APPEARANCE, ...s }
+  const custom = customTheme(a.customTheme)
+  const current = resolveTheme(a.theme, window.matchMedia('(prefers-color-scheme: dark)').matches, a.customTheme)
   const dark = THEMES.find((t) => t.id === 'choo')!
   const light = THEMES.find((t) => t.id === 'choo-light')!
   const isCustom = a.accent.startsWith('#')
@@ -104,7 +153,21 @@ export function AppearanceSettings() {
               <Preview theme={t} accent={resolveAccent(a.accent, t.dark)} />
             </ThemeCard>
           ))}
+          <ThemeCard
+            id={CUSTOM_THEME_ID}
+            label={custom ? 'Custom' : 'Build your own'}
+            selected={a.theme === CUSTOM_THEME_ID}
+            // The first time, start from whatever theme is showing now.
+            onClick={() => void save(custom ? { theme: CUSTOM_THEME_ID } : { theme: CUSTOM_THEME_ID, customTheme: { ...current.tokens } })}
+          >
+            {custom ? (
+              <Preview theme={custom} accent={resolveAccent(a.accent, custom.dark)} />
+            ) : (
+              <div className="flex h-14 items-center justify-center rounded-md border border-dashed border-line text-[18px] text-faint">+</div>
+            )}
+          </ThemeCard>
         </div>
+        {a.theme === CUSTOM_THEME_ID && custom && <CustomThemeEditor tokens={custom.tokens} />}
       </Section>
 
       <Section title="Accent" hint="Used for highlights, unread dots, focus rings, links and the cursor.">

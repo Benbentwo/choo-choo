@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| Status | Shipped (PR #15; brand kit PR #17) |
+| Status | Shipped (PR #15; brand kit PR #17; custom theme) |
 | Requested by | Ben, 2026-11-06 |
-| Last updated | 2026-11-12 |
+| Last updated | 2026-12-03 |
 
 ## Problem
 
@@ -19,7 +19,8 @@ People spend all day in this window. They want it to look the way they like, and
 
 Settings > Appearance:
 
-- **Theme**: Choo Choo (dark), Choo Choo Light, Dark, Light, Midnight, Graphite, Forest, Plum, Cyber Wave (from Warp), Paper, or System (follows macOS, using the Choo Choo pair).
+- **Theme**: Choo Choo (dark), Choo Choo Light, Dark, Light, Midnight, Graphite, Forest, Plum, Cyber Wave (from Warp), Paper, System (follows macOS, using the Choo Choo pair), or Custom.
+- **Custom theme** ("Build your own" until first used): the first click copies the theme on screen; while Custom is selected, a color picker per token (background, panels, sidebar, raised, hover, lines, text, muted and faint text, added, removed, code blocks, scrollbar) edits it live, and "Start from" copies any built-in theme's colors. Light or dark (syntax colors, accent shade, native chrome) follows the background color. The colors are kept when another theme is picked and when Reset appearance runs.
 - **Accent**: Choo Choo Orange (default), Sky, Blue, Violet, Pink, Orange, Amber, Green, Teal, Cyber Wave Magenta, or any `#rrggbb`.
 - **Size** (interface zoom), **density** (comfortable or compact).
 - **UI font**: Manrope (bundled, default), System, Inter, Rounded, Serif. **Code font**: JetBrains Mono (bundled, default), SF Mono, Fira Code, Menlo.
@@ -31,7 +32,8 @@ Settings > Appearance:
 1. All colors and font stacks live in `src/shared/themes.ts`. Re-skin there, not in `styles.css`.
 2. Appearance is cached so the first paint uses the saved theme (no flash).
 3. Each accent has a dark and a light variant with readable contrast.
-4. The chat format only changes how the chat is drawn, never what Claude sees. Grouping lives in `src/renderer/src/chatGroups.ts`.
+4. A custom theme is stored as `customTheme` in settings and resolved by `resolveTheme` in both processes; missing or invalid colors fall back to Choo Choo's.
+5. The chat format only changes how the chat is drawn, never what Claude sees. Grouping lives in `src/renderer/src/chatGroups.ts`.
 
 ## Design
 

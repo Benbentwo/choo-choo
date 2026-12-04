@@ -27,7 +27,7 @@ const LIGHT_OVERRIDES: Record<string, string> = {
 }
 
 export function resolved(a: AppearanceSettings) {
-  const theme = resolveTheme(a.theme, systemDark())
+  const theme = resolveTheme(a.theme, systemDark(), a.customTheme)
   return { theme, accent: resolveAccent(a.accent, theme.dark), mono: monoFontStack(a.monoFont) }
 }
 
@@ -77,8 +77,8 @@ export function applyCachedAppearance() {
 }
 
 export function pickAppearance(s: AppearanceSettings): AppearanceSettings {
-  const { theme, accent, uiScale, density, uiFont, monoFont, reduceMotion } = { ...DEFAULT_APPEARANCE, ...s }
-  return { theme, accent, uiScale, density, uiFont, monoFont, reduceMotion }
+  const { theme, customTheme, accent, uiScale, density, uiFont, monoFont, reduceMotion } = { ...DEFAULT_APPEARANCE, ...s }
+  return { theme, customTheme, accent, uiScale, density, uiFont, monoFont, reduceMotion }
 }
 
 /** Keeps the document in sync with saved settings and with macOS light/dark when the theme is "system". */
