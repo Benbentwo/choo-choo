@@ -1,7 +1,9 @@
-import { useEffect, useMemo, useState } from 'react'
-import type { Repo, Workspace } from '@shared/types'
-import { recentWork, type ChatActivity, type Mention, type MentionsResult, type RecentItem } from '@shared/homeRecent'
-import { useStore, ago, newWorkspace, reportError } from '../store'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import type { Repo, RepoGroup, Workspace } from '@shared/types'
+import { mentionThreadPrompt, recentWork, type ChatActivity, type Mention, type MentionsResult, type RecentItem } from '@shared/homeRecent'
+import { useStore, ago, newWorkspace, refreshState, reportError } from '../store'
+import { Menu, type MenuItem } from './Menu'
+import { ProjectIcon } from './ProjectIcon'
 import { usePrState } from '../prState'
 import { IconBranch, IconOrchestrator, IconRefresh } from '../icons'
 
@@ -170,6 +172,35 @@ function startFrom(m: Mention) {
   newWorkspace(repoId)
 }
 
+/** Starts a new thread in a project with the mention as its first message, and opens it. */
+async function startInProject(m: Mention, groupId: string) {
+  try {
+    const { workspace } = await window.api.openGroupOrchestrator(groupId)
+    const chat = await window.api.createChat(workspace.id)
+    await refreshState()
+    useStore.getState().setActiveChat(workspace.id, chat.id)
+    useStore.getState().selectWorkspace(workspace.id)
+    await window.api.sendMessage(chat.id, mentionThreadPrompt(m))
+  } catch (e) {
+    reportError(e)
+  }
+}
+
+/** "Open in project": a menu of projects; picking one starts a thread there about the mention. */
+function ProjectButton({ m, groups }: { m: Mention; groups: RepoGroup[] }) {
+  const [menu, setMenu] = useState(false)
+  const ref = useRef<HTMLButtonElement>(null)
+  const items: MenuItem[] = [{ kind: 'label', label: 'New thread in' }, ...groups.map((g): MenuItem => ({ label: g.name, icon: <ProjectIcon group={g} />, onClick: () => void startInProject(m, g.id) }))]
+  return (
+    <>
+      <button ref={ref} className={btn} data-testid="mention-project" onClick={() => setMenu(true)} title="Start a thread in a project whose agent reads this with your Slack or Notion tools">
+        Open in project
+      </button>
+      {menu && <Menu anchor={ref.current} items={items} onClose={() => setMenu(false)} />}
+    </>
+  )
+}
+
 /** The Slack and Notion row: off until turned on here or in Settings › General. */
 function Mentions() {
   const s = useStore()
@@ -195,6 +226,7 @@ function Mentions() {
     )
   }
   const items = res?.items ?? []
+  const projects = s.settings.experimentalProjects ? s.groups : []
   return (
     <div className="mt-3 overflow-hidden rounded-lg border border-line bg-panel" data-testid="mentions">
       <div className="flex items-center gap-2.5 border-b border-line px-3.5 py-2.5">
@@ -222,6 +254,7 @@ function Mentions() {
             </button>
             <div className="truncate text-[12px] text-faint">{[m.where, m.who, m.at ? since(m.at) : null].filter(Boolean).join(' · ')}</div>
           </div>
+          {projects.length > 0 && <ProjectButton m={m} groups={projects} />}
           <button className={btn} onClick={() => startFrom(m)} title="Open a new workspace whose agent reads this with your Slack or Notion tools">
             Start workspace
           </button>

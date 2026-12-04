@@ -39,5 +39,18 @@
         ]
       }
     }
+  ],
+  "turns": [
+    {
+      "match": "Gift card balance shows \\$0 after a refund, any idea why\\?\\n#support",
+      "steps": [
+        {
+          "sleep": 1200
+        },
+        {
+          "text": "Jordan in #support-escalations says a gift card shows a $0 balance after a refund, so the refund never reached the card.\n\nThis fits the checkout work: refunds go back to the original payment method, and gift cards aren't one of them yet. I suggest a thread that credits refunds back to the gift card, with a test for a partly refunded order. Want me to start it?"
+        }
+      ]
+    }
   ]
 }

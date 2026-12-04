@@ -92,6 +92,13 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   },
   {
     version: '0.4.1',
+    id: 'open-in-project',
+    title: 'Open a mention in a project',
+    body: 'Each Slack or Notion mention on Home has Open in project. Pick a project and a new thread starts there, reads the message with your Slack or Notion tools and suggests what to do, without replying or starting work until you say so.',
+    gif: 'open-in-project.gif'
+  },
+  {
+    version: '0.4.1',
     id: 'custom-theme',
     title: 'Build your own theme',
     body: 'Settings › Appearance › Build your own docks a palette beside your workspace. Start from any theme and pick each color; the app recolors as you go.',

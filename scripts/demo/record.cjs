@@ -1102,6 +1102,17 @@ const scenes = {
       await d.type('Find why it fails on CI and fix it', 26)
       await d.wait(900)
       await d.shot?.('4-composer')
+      // Open in project: the mention becomes a new thread in a project, which reads it and suggests a plan.
+      await home()
+      const gift = d.page.getByTestId('mention-row').filter({ hasText: 'Gift card balance' }).first()
+      await gift.waitFor({ timeout: 10_000 })
+      await d.click(gift.getByTestId('mention-project'))
+      await d.wait(700)
+      await d.shot?.('5-open-in-project')
+      await d.click(d.page.getByRole('button', { name: 'Trip checkout', exact: true }).last())
+      await d.page.getByText('Want me to start it?', { exact: false }).first().waitFor({ timeout: 40_000 })
+      await d.wait(2500)
+      await d.shot?.('6-project-thread')
     }),
 
   'resolve-threads': () =>

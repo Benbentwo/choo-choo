@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { parseMentions, recentWork, type ChatActivity } from '../src/shared/homeRecent'
+import { mentionThreadPrompt, parseMentions, recentWork, type ChatActivity } from '../src/shared/homeRecent'
+import { threadTitle } from '../src/shared/projects'
 import { allowedMentionTool } from '../src/main/mentions'
 import type { Chat, Repo, RepoGroup, Workspace } from '../src/shared/types'
 
@@ -77,6 +78,21 @@ describe('parseMentions', () => {
 
   it('handles a reply with no JSON', () => {
     expect(parseMentions(null)).toEqual({ items: [], sources: [] })
+  })
+})
+
+describe('mentionThreadPrompt', () => {
+  it('leads with the summary so the thread is named after it, and carries the link', () => {
+    const text = mentionThreadPrompt({ source: 'slack', title: 'Review the signup copy', url: 'https://acme.slack.com/archives/C1/p1', where: '#web-team', who: 'Sam' })
+    expect(threadTitle(text)).toBe('Review the signup copy')
+    expect(text).toContain('#web-team · Sam')
+    expect(text).toContain('https://acme.slack.com/archives/C1/p1')
+    expect(text).toContain('Slack tools')
+  })
+
+  it('skips the where/who line when there is none', () => {
+    const text = mentionThreadPrompt({ source: 'notion', title: 'Launch v2 onboarding', url: 'https://www.notion.so/acme/Launch-v2-123' })
+    expect(text.split('\n')[1]).toMatch(/^This Notion page mentions me/)
   })
 })
 

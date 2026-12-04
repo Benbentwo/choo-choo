@@ -97,6 +97,23 @@ export interface Mention {
   at?: number
 }
 
+/**
+ * The first message of a project thread started from a mention. Its first line is the mention's
+ * summary, so the thread takes that as its title; the agent reads the link with its own connectors.
+ */
+export function mentionThreadPrompt(m: Mention): string {
+  const app = m.source === 'slack' ? 'Slack' : 'Notion'
+  const what = m.source === 'slack' ? 'Slack thread' : 'Notion page'
+  return [
+    m.title,
+    [m.where, m.who].filter(Boolean).join(' · '),
+    `This ${what} mentions me: ${m.url}`,
+    `Read it with your ${app} tools, tell me what's being asked, and suggest how this project should handle it. Don't start work or reply in ${app} until I say so.`
+  ]
+    .filter(Boolean)
+    .join('\n')
+}
+
 export interface MentionsResult {
   items: Mention[]
   /** When this list was fetched. */
