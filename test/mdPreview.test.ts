@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { clampToDiff, markdownBlocks, mermaidSource, previewBlocks, type PreviewRow } from '../src/renderer/src/mdPreview'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { MarkdownDiff } from '../src/renderer/src/components/MarkdownDiff'
+import { blockWordMarks, clampToDiff, markdownBlocks, mermaidSource, previewBlocks, type PreviewRow } from '../src/renderer/src/mdPreview'
 import { highlightDiff, highlightLines, mergeRuns } from '../src/renderer/src/syntax'
 import { parser as jsParser } from '@lezer/javascript'
 
@@ -124,5 +127,40 @@ describe('mermaidSource', () => {
     expect(mermaidSource(pre(undefined, 'graph TD'))).toBeNull()
     expect(mermaidSource(pre(['language-mermaid'], '  \n'))).toBeNull()
     expect(mermaidSource(undefined)).toBeNull()
+  })
+})
+
+describe('word marks in the Markdown preview', () => {
+  const draw = (lines: string[]) => {
+    const blocks = previewBlocks(rows(lines))
+    return renderToStaticMarkup(createElement(MarkdownDiff, { blocks, lo: -1, hi: -1, below: () => null }))
+  }
+  const marked = (html: string, cls: string) => [...html.matchAll(new RegExp(`<span class="rounded-\\[3px\\] ${cls}">([^<]*)</span>`, 'g'))].map((m) => m[1])
+
+  it('pairs an edited one-line paragraph and marks the changed words', () => {
+    expect(blockWordMarks(previewBlocks(rows(['-Launch v2 onboarding next week.', '+Launch v3 onboarding next month.']))).size).toBe(2)
+    const html = draw(['-Launch v2 onboarding next week.', '+Launch v3 onboarding next month.'])
+    expect(marked(html, 'bg-del/35')).toEqual(['v2', 'week'])
+    expect(marked(html, 'bg-add/35')).toEqual(['v3', 'month'])
+  })
+
+  it('lands on the right text through bold and inline code', () => {
+    const html = draw(['-Run **the old** step with `npm test` today.', '+Run **the new** step with `npm run check` today.'])
+    expect(marked(html, 'bg-del/35')).toEqual(['old', 'test'])
+    expect(marked(html, 'bg-add/35')).toEqual(['new', 'run check'])
+    expect(html).toContain('<strong>the <span')
+  })
+
+  it('pairs replaced list items one to one', () => {
+    const html = draw([' # Plan', ' ', '-- Write the docs', '-- Ship the beta', '+- Write the guide', '+- Ship the release'])
+    expect(marked(html, 'bg-del/35')).toEqual(['docs', 'beta'])
+    expect(marked(html, 'bg-add/35')).toEqual(['guide', 'release'])
+  })
+
+  it('leaves rewrites and fenced code whole', () => {
+    expect(marked(draw(['-Totally different words here.', '+Nothing alike at all, really.']), 'bg-add/35')).toEqual([])
+    const code = draw(['-```js', '-run(1)', '-```', '+```js', '+run(2)', '+```'])
+    expect(marked(code, 'bg-add/35')).toEqual([])
+    expect(code).toContain('run(2)')
   })
 })
