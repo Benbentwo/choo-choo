@@ -1,0 +1,12 @@
+[
+  { "sleep": 5500, "tool": "overview" },
+  {
+    "sleep": 300,
+    "tool": "start_workspace",
+    "arguments": {
+      "repo": "trailhead-web",
+      "title": "Save cart items for later",
+      "task": "Add a Save for later button to cart items. Saved items move to a list under the cart and can be moved back."
+    }
+  }
+]

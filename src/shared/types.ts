@@ -137,6 +137,8 @@ export interface Workspace {
   orchestrator?: boolean
   /** Started by the orchestrator. */
   orchestrated?: boolean
+  /** Started by the Claude Duet dispatcher (shared/duet.ts). */
+  duetStarted?: boolean
   /** Which orchestrator started it: a repo id or a project group id. */
   orchestratorId?: string
   /** Set on a project group's orchestrator. It runs in the first repo's checkout. */
@@ -651,6 +653,8 @@ export interface Settings extends AppearanceSettings {
   extras: Extras
   /** Give agents Notion's MCP tools when Notion is connected. */
   notionAgentTools: boolean
+  /** Claude Duet dispatcher: a Remote Control session with Choo Choo tools (shared/duet.ts). Off by default. */
+  duet?: import('./duet').DuetSettings
   /** Instructions for every Claude agent. A repo's own prompt adds to or replaces this. */
   systemPrompt?: PromptCustom
   /** OpenTelemetry export for Claude agents. Off by default. */
@@ -1060,6 +1064,10 @@ export interface Api {
   createWorkspace(repoId: string, source?: WorkspaceSource, folders?: string[], opts?: { reuse?: boolean }): Promise<{ workspace: Workspace; chat: Chat; context?: string }>
   listSources(repoId: string, kind: WorkspaceSource['kind'], query: string): Promise<SourceOption[]>
   listIntegrations(): Promise<IntegrationStatus[]>
+  /** The Claude Duet dispatcher's state (shared/duet.ts). */
+  duetStatus(): Promise<import('./duet').DuetStatus>
+  /** Starts the Claude Duet dispatcher again now. */
+  duetRestart(): Promise<void>
   /** Opens the service's sign-in page in the browser and resolves once the app has a token. */
   connectIntegration(id: IntegrationId): Promise<IntegrationStatus>
   disconnectIntegration(id: IntegrationId): Promise<void>
