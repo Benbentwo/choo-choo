@@ -20,7 +20,9 @@ const fail = (msg) => {
   process.stderr.write(msg + '\n')
   process.exit(1)
 }
-const git = (args, cwd) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim()
+// A fixed identity, so commit-tree works on machines with no git user set (like a fresh CI runner).
+const gitEnv = { ...process.env, GIT_AUTHOR_NAME: 'GH', GIT_AUTHOR_EMAIL: 'g@h', GIT_COMMITTER_NAME: 'GH', GIT_COMMITTER_EMAIL: 'g@h' }
+const git = (args, cwd) => execFileSync('git', args, { cwd, encoding: 'utf8', env: gitEnv }).trim()
 const apiStack = (s) => ({ number: s.number, pull_requests: s.prs.map((n) => ({ number: n, state: 'open', merged_at: null })) })
 const branchOf = (n) => Object.keys(st.prs).find((b) => st.prs[b].number === n)
 
