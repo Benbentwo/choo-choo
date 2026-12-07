@@ -153,8 +153,9 @@ async function downloadApp() {
   try {
     await autoUpdater.checkForUpdates()
   } catch (e) {
-    // Downloading in place failed; the release page still works. (The 'error' event may have done this already.)
-    if ((status.app.state as UpdateStatus['app']['state']) === 'downloading') setApp({ state: 'available', method: 'download', error: updateError(e) })
+    // Downloading in place failed, often a dropped connection: Download update tries again, and the card
+    // offers the release page beside it. (The 'error' event may have done this already.)
+    if ((status.app.state as UpdateStatus['app']['state']) === 'downloading') setApp({ state: 'available', error: updateError(e) })
   }
 }
 
@@ -331,8 +332,8 @@ export function startUpdater(sender: Send, opts: { busy?: () => number } = {}) {
   autoUpdater.on('update-not-available', () => status.app.state === 'downloading' && setApp({ state: 'available', method: 'download' }))
   autoUpdater.on('error', (e) => {
     console.warn('[updater]', message(e))
-    // Downloading in place failed; the release page still works.
-    if (status.app.state === 'downloading') setApp({ state: 'available', method: 'download', error: updateError(e) })
+    // Downloading in place failed: keep it in-app so Download update retries (the card also offers the release page).
+    if (status.app.state === 'downloading') setApp({ state: 'available', error: updateError(e) })
   })
   setTimeout(scheduled, 5_000)
   setInterval(scheduled, EVERY)
