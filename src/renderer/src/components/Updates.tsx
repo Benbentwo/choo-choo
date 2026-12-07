@@ -25,11 +25,16 @@ const ago = (t?: number) => {
 
 const btn = 'rounded-md border border-line px-2.5 py-1 hover:bg-hover disabled:opacity-50'
 const primary = 'rounded-md bg-fg px-2.5 py-1 text-[12px] font-medium text-bg disabled:opacity-50'
+const RELEASES = 'https://github.com/Benbentwo/choo-choo/releases'
+
+/** A signed build whose in-app download failed: Download update retries, and the release page is the way around it. */
+const downloadFailed = (a: UpdateStatus['app']) => a.state === 'available' && a.method === 'auto' && !!a.error
 
 function appAction(a: UpdateStatus['app']): string | null {
   if (a.state === 'ready') return a.running ? 'Restart when idle' : 'Restart to update'
   if (a.state === 'installing') return a.method === 'brew' ? 'Updating…' : 'Restarting…'
   if (a.state !== 'available') return null
+  if (downloadFailed(a)) return 'Try again'
   return a.method === 'brew' ? 'Update with Homebrew' : a.method === 'auto' ? 'Download update' : 'Download'
 }
 
@@ -41,6 +46,7 @@ function appLine(a: UpdateStatus['app']): string {
       return `Up to date · ${ago(a.checkedAt)}`
     case 'available':
       // An error here means downloading in place failed, not that the build is unsigned.
+      if (downloadFailed(a)) return `${a.latest} is available, but its download stopped. Try again, or get it from the release page.`
       if (a.method === 'download' && a.error) return `${a.latest} is available. It couldn’t download in the app, so Download opens the release page.`
       return `${a.latest} is available${a.method === 'download' ? '. This build isn’t signed, so it can’t update itself.' : ''}`
     case 'downloading':
@@ -139,6 +145,7 @@ export function UpdatesSettings({ settings, save }: { settings: Settings; save: 
         }
       >
         <WhatsNewButton app={a} />
+        <ReleasePageButton app={a} />
         <RestartButtons app={a} action={action} />
         <button className={btn} disabled={a.state === 'checking' || a.state === 'downloading' || a.state === 'installing'} onClick={() => check('app')}>
           Check now
@@ -247,10 +254,13 @@ export function UpdateBanners({ openSettings }: { openSettings: () => void }) {
                 ? a.method === 'brew'
                   ? 'Updating with Homebrew…'
                   : 'Restarting…'
-                : `Choo Choo ${a.latest} is out. You have ${a.current}.${a.running && a.method === 'brew' ? ` ${busyLine(a.running)}` : ''}`}
+                : downloadFailed(a)
+                  ? `Choo Choo ${a.latest} didn’t finish downloading (${a.error}).`
+                  : `Choo Choo ${a.latest} is out. You have ${a.current}.${a.running && a.method === 'brew' ? ` ${busyLine(a.running)}` : ''}`}
           </div>
           <div className="flex flex-wrap gap-2">
             <RestartButtons app={a} action={action} />
+            <ReleasePageButton app={a} />
             <WhatsNewButton app={a} />
             {canDismissApp(a) && (
               <button
@@ -352,6 +362,16 @@ function RestartButtons({ app: a, action }: { app: UpdateStatus['app']; action: 
   )
 }
 
+/** After a failed in-app download, a way to get the update by hand next to Try again. */
+function ReleasePageButton({ app: a }: { app: UpdateStatus['app'] }) {
+  if (!downloadFailed(a)) return null
+  return (
+    <button className={`${btn} text-[12px]`} onClick={() => void window.api.openExternal(a.url ?? RELEASES).catch(reportError)}>
+      Release page
+    </button>
+  )
+}
+
 /** "What's new" next to the install button, whenever a newer version is known. */
 export function WhatsNewButton({ app: a }: { app: UpdateStatus['app'] }) {
   const [open, setOpen] = useState(false)
@@ -400,7 +420,7 @@ export function WhatsNew({ app: a, close }: { app: UpdateStatus['app']; close: (
           {error ? (
             <div className="text-[12.5px] text-muted">
               Couldn’t load the release notes ({error}).{' '}
-              <button className="text-accent hover:underline" onClick={() => void window.api.openExternal(a.url ?? 'https://github.com/Benbentwo/choo-choo/releases')}>
+              <button className="text-accent hover:underline" onClick={() => void window.api.openExternal(a.url ?? RELEASES)}>
                 Open the release page
               </button>
             </div>
