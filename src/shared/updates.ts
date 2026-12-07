@@ -90,6 +90,11 @@ export function updateFile(platform: string): string {
  * One short line for a failed update. electron-updater's errors carry the whole HTTP response and a stack
  * trace ("Cannot find latest-mac.yml in the latest release artifacts (…): HttpError: 404 … Headers: {…} at …").
  */
+/** A failed in-app download is worth retrying in the app, unless the release has no update file for this build. */
+export function canRetryDownload(text: string | undefined): boolean {
+  return !/Cannot find \S+\.yml/.test(text ?? '')
+}
+
 export function shortUpdateError(text: string | undefined): string | undefined {
   if (!text) return text
   const missing = text.match(/Cannot find (\S+\.yml)/)
