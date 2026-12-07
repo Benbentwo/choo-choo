@@ -69,7 +69,7 @@ Worktrees live at `~/choo-choo/workspaces/<repo>/<city-name>`, like Conductor's 
 - ✅ @mention file autocomplete, /command autocomplete (built-ins, project and user commands, skills)
 - ✅ Attach images and any other file (paste, drop or pick); other files go to the agent as paths it reads ([PRD](prd/file-attachments.md)); add folders for the agent
 - ✅ Plan mode (⇧Tab) with "Approve and build"
-- ✅ Plan document (choo-choo addition): Plan doc opens the chat's plan file as a tab that updates while Claude writes it, can be edited (Claude re-reads it on Approve), and compares the versions Claude presented. Project threads can write plan files, and a plan card with no plan shows the one the agent wrote in the chat. See [PRD](prd/plan-document.md).
+- ✅ Plan document (choo-choo addition): Plan doc opens the chat's plan file as a tab that updates while Claude writes it, can be edited (Claude re-reads it on Approve), takes comments on individual sections that go to Claude in one message, and compares the versions Claude presented. Project threads can write plan files, and a plan card with no plan shows the one the agent wrote in the chat. See [PRD](prd/plan-document.md).
 - ✅ Next unread (button and ⌘⇧U)
 - ✅ Chat outline and jump to latest: a tick per message you wrote on the chat's right edge that opens a list on hover, scrolls to each one and marks where you are, and a down arrow at the bottom whenever you've scrolled up (choo-choo addition, [PRD](prd/chat-outline.md))
 - ✅ Revert to here: restores files and forks the conversation

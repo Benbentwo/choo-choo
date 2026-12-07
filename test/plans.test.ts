@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { ChatItem } from '@shared/types'
 import { isPlanFile, planFileOf, planFilesOnlyHook, plansDir, writePlanFile } from '../src/main/plans'
-import { approveMessage, lineDiffRows, planTextOf, planVersions } from '@shared/plans'
+import { approveMessage, lineDiffRows, planCommentsMessage, planTextOf, planVersions } from '@shared/plans'
 
 const root = mkdtempSync(join(tmpdir(), 'plans-'))
 const dir = join(root, 'plans')
@@ -115,6 +115,29 @@ describe('lineDiffRows', () => {
     const rows = lineDiffRows('x\ny', 'y\nz\nx')
     expect(rows.filter((r) => r.kind !== 'add').map((r) => r.text)).toEqual(['x', 'y'])
     expect(rows.filter((r) => r.kind !== 'del').map((r) => r.text)).toEqual(['y', 'z', 'x'])
+  })
+})
+
+describe('planCommentsMessage', () => {
+  it('quotes every line of each section and asks for a revision', () => {
+    const msg = planCommentsMessage(
+      [
+        { id: 'a', quote: '- Ship the v2 onboarding flow\n- Track sign-ups', start: 3, end: 4, text: 'Split these into two phases. ' },
+        { id: 'b', quote: '## Rollout', start: 9, end: 9, text: 'Add a feature flag' }
+      ],
+      '/p/plan.md'
+    )
+    expect(msg).toContain('On lines 3–4:\n> - Ship the v2 onboarding flow\n> - Track sign-ups\n\nSplit these into two phases.')
+    expect(msg).toContain('On line 9:\n> ## Rollout\n\nAdd a feature flag')
+    expect(msg).toContain('Revise the plan file (/p/plan.md)')
+  })
+
+  it('cuts long sections short', () => {
+    const quote = Array.from({ length: 30 }, (_, i) => `line ${i}`).join('\n')
+    const msg = planCommentsMessage([{ id: 'a', quote, start: 1, end: 30, text: 'Too long' }], null)
+    expect(msg).toContain('> line 11\n> …')
+    expect(msg).not.toContain('line 12')
+    expect(msg).toContain('Revise the plan to')
   })
 })
 

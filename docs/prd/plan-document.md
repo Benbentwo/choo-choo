@@ -5,7 +5,7 @@
 | Status | Shipped |
 | Owner | Claude |
 | Requested by | Ben, 2026-11-24 ("we should have better plan support") |
-| Last updated | 2026-12-01 |
+| Last updated | 2026-12-07 |
 
 ## Problem
 
@@ -19,11 +19,11 @@ Project threads (the orchestrator) had a worse problem: they ran with Write turn
 - A plan card that arrives with no plan still shows the plan the agent wrote in the chat, and Review plan works on it.
 - The plan opens as a document beside the chat. It updates while Claude writes it, the person can edit it, and they can compare each version Claude presented.
 - Edits the person makes reach Claude when they approve.
+- The person can comment on individual sections of the plan and send the comments to Claude in one message.
 
 ## Non-goals
 
 - Turning a plan into a Plan board task graph. That is a possible follow-up (see Future work).
-- Comments on parts of the plan. Reply in chat or use Review plan.
 - Plans for Codex chats, which have no plan file.
 
 ## User experience
@@ -33,7 +33,9 @@ Project threads (the orchestrator) had a worse problem: they ran with Write turn
 3. The plan card has **Open as document** on the latest plan.
 4. **Edit** turns the document into a Markdown editor (the same live-formatting editor as the message box). **Save** (⌘S) writes the plan file. Editing is off while Claude is working, and starting a turn leaves edit mode.
 5. After an edit the header says "Edited since Claude presented it". **Approve and build** then tells Claude the plan was edited and to re-read the file first. Review plan reads the file as it is now.
-6. **Changes** compares versions: each plan card is a version, and "Your edits" compares the latest card with the file. Added, changed and removed blocks are drawn as in the Markdown diff.
+6. In **Plan**, hovering a section (a heading, paragraph, list item, table or code block) shows **+ Comment** in its gutter. Click it to comment on that section, shift-click another to take in the sections between. ⌘↵ adds the comment under the section; Esc cancels. Comments can be deleted before sending.
+7. With comments added, the header shows **Send N comments to Claude** (disabled while Claude is working). It sends one message quoting each section with its comment and asking Claude to revise the plan file and present it again, then clears the comments.
+8. **Changes** compares versions: each plan card is a version, and "Your edits" compares the latest card with the file. Added, changed and removed blocks are drawn as in the Markdown diff.
 
 ## Requirements
 
@@ -43,14 +45,16 @@ Project threads (the orchestrator) had a worse problem: they ran with Write turn
 4. The renderer never passes a path. Main finds the chat's plan file from its tool calls (the last plan-file Write or Edit, or ExitPlanMode's `planFilePath`) and only reads or writes that file.
 5. Saving is refused while the chat is running.
 6. Approve sends the "re-read the file" message only when the file differs from the latest card.
+7. Unsent plan comments last while the app runs, across moving, splitting or closing the tab. A comment finds its section by the section's text; when Claude or the person changes that section, the comment moves above the plan with "The section this was on has changed" and a snippet of the old text, so none is dropped silently.
+8. Sending comments is refused while the chat is running. Long sections are quoted up to 12 lines.
 
 ## Design
 
 - [src/main/plans.ts](../../src/main/plans.ts): `plansDir()`, `isPlanFile()` (containment plus realpath check), `planFilesOnlyHook()` (a PreToolUse hook that denies Edit, MultiEdit, Write and NotebookEdit outside the plans folder, and denies when it can't tell; it doesn't set `onFailure: 'block'`, which an older installed Claude Code would refuse at startup), and `planFileOf(items)`.
 - [src/main/orchestrator.ts](../../src/main/orchestrator.ts) `queryOptions()`: `hooks: planFilesOnlyHook()` replaces `disallowedTools: ['Edit', 'MultiEdit', 'Write', 'NotebookEdit']`. It's a hook because project threads usually skip permission prompts, which skips `canUseTool`, and hooks also run in subagents.
-- [src/shared/plans.ts](../../src/shared/plans.ts): `planTextOf()`, `planVersions()`, `lineDiffRows()` (whole-file line diff fed to `previewBlocks`) and `approveMessage()`.
+- [src/shared/plans.ts](../../src/shared/plans.ts): `planTextOf()`, `planVersions()`, `lineDiffRows()` (whole-file line diff fed to `previewBlocks`), `planCommentsMessage()` and `approveMessage()`.
 - IPC: `plan:read` → `Api.readPlan(chatId)` returns `{ file, text, edited }`; `plan:write` → `Api.writePlan(chatId, text)`. The handlers live in `agent.ts` (`readPlan`, `writePlan`, `currentPlanText`).
-- UI: a `plan` doc kind in [src/shared/layout.ts](../../src/shared/layout.ts) (`path` is the chat id), drawn by [PlanView.tsx](../../src/renderer/src/components/PlanView.tsx). It re-reads the file when a Write, Edit or ExitPlanMode call finishes or the chat's status changes, not on every streamed token. `MarkdownDiff` takes no `onPick` here, so it draws no comment buttons.
+- UI: a `plan` doc kind in [src/shared/layout.ts](../../src/shared/layout.ts) (`path` is the chat id), drawn by [PlanView.tsx](../../src/renderer/src/components/PlanView.tsx). It re-reads the file when a Write, Edit or ExitPlanMode call finishes or the chat's status changes, not on every streamed token. Plan mode draws the plan through `MarkdownDiff` with every block unchanged (`planBlocks()`), passing `onPick` so each block gets the comment gutter used in the diff view. Changes passes no `onPick`, so versions take no comments. Unsent comments sit in a module-level map keyed by chat id.
 
 ## Compliance, privacy and security
 
@@ -60,7 +64,7 @@ Project threads (the orchestrator) had a worse problem: they ran with Write turn
 
 ## Testing
 
-`test/plans.test.ts` covers containment (`..`, symlinks, non-Markdown), the hook's decisions for each edit tool, finding the plan file, the card fallback, versions, the line diff and the approve message. Manual check in `npm run dev`: a project thread in plan mode saves its plan file, the card shows the plan and Review plan runs, after Approve a Write to a repo file is still denied, and Plan doc updates live, saves edits, and shows Changes.
+`test/plans.test.ts` covers containment (`..`, symlinks, non-Markdown), the hook's decisions for each edit tool, finding the plan file, the card fallback, versions, the line diff, the comments message and the approve message. Manual check in `npm run dev`: a project thread in plan mode saves its plan file, the card shows the plan and Review plan runs, after Approve a Write to a repo file is still denied, and Plan doc updates live, saves edits, shows Changes, and sends section comments that Claude answers with a revised plan.
 
 ## Rollout
 
@@ -75,4 +79,3 @@ README GIF: `plan-document`, recorded from the real app by `scripts/demo/record.
 ## Future work
 
 - **Send to Plan board**: a button on the plan card that turns a large plan into `.choo-choo/plans/<name>.plan.md` through the orchestrator's `plan_write` tool.
-- Comment on a block of the plan and send the comments to Claude, as in the diff view.
