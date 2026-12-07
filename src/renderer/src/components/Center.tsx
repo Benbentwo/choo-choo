@@ -533,6 +533,16 @@ function GroupView({ ws, leaf, group, focused, accent }: { ws: Workspace; leaf: 
           </button>
         )}
         <div className="flex-1" />
+        {groups.length > 1 && (
+          <button
+            data-testid="unsplit"
+            className="mb-2.5 shrink-0 rounded px-1.5 py-0.5 text-[12px] text-muted hover:bg-hover hover:text-fg"
+            onClick={() => mergeGroups(leaf.id)}
+            title="Put every tab back into one group"
+          >
+            Unsplit
+          </button>
+        )}
       </div>
 
       {/* An open diff or file takes the place of the chat history; the composer stays below it. */}
