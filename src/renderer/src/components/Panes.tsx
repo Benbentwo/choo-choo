@@ -13,6 +13,7 @@ import {
   setGroupSizes,
   dropOnLeaf,
   applyPreset,
+  unsplitPanes,
   saveLayoutAs,
   openSavedLayout,
   deleteSavedLayout,
@@ -120,6 +121,14 @@ function PanesTitleBar({ layout }: { layout: L.Layout }) {
           <IconMaximize width={12} height={12} /> Show all panes
         </button>
       )}
+      <button
+        data-testid="unsplit-panes"
+        className="no-drag rounded-md px-2 py-0.5 text-[12px] text-muted hover:bg-hover hover:text-fg"
+        onClick={() => unsplitPanes()}
+        title="Back to one pane: keep the focused one and close the others"
+      >
+        Unsplit
+      </button>
       <button className="no-drag rounded p-1 text-muted hover:bg-hover hover:text-fg" onClick={() => splitPane('right')} title={keyLabel('Split right (⌘\\)')}>
         <IconSplitRight width={16} height={16} />
       </button>

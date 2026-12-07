@@ -33,6 +33,7 @@ import {
   showDoc,
   splitFocused,
   syncWorkspace,
+  unsplit,
   workspaceView,
   type Layout,
   type PaneView
@@ -183,6 +184,15 @@ describe('split panels layout', () => {
     expect(wsIds(l)).toEqual(['a', 'empty', 'empty'])
     l = applyPreset(l, 'single')
     expect(wsIds(l)).toEqual(['a'])
+  })
+
+  it('unsplits to the focused pane, or to one showing something when the focused one is empty', () => {
+    let l = show(null, ws('a'))
+    l = show(l, ws('b'), 'right')
+    expect(wsIds(unsplit(l))).toEqual(['b'])
+    l = splitFocused(l, 'right')
+    expect(wsIds(l)).toEqual(['a', 'b', 'empty'])
+    expect(wsIds(unsplit(l))).toEqual(['a'])
   })
 })
 
