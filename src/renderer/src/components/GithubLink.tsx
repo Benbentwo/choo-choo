@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { githubLinkLabel, isBareLink, parseGithubLink, previewDot, shortAge, type GithubLink, type LinkPreview } from '@shared/githubLink'
 import { inboxPr, prBranch } from '@shared/prInbox'
@@ -6,8 +6,9 @@ import { workspaceForIssue, workspaceForPr } from '@shared/workspaceFor'
 import type { LinkPreviewResult } from '@shared/types'
 import { BARE_URL } from '@shared/linkHref'
 import { formatMessage } from '../livePreview'
-import { openPrWorkspace, refreshState, reportError, useStore } from '../store'
-import { IconCheck, IconCopy, IconFile, IconGithub, IconMerged, IconPR, IconRefresh, IconRepo } from '../icons'
+import { openArtifact, openPrWorkspace, refreshState, reportError, useStore } from '../store'
+import { artifactLabel, parseArtifactLink, type ArtifactLink } from '@shared/artifacts'
+import { IconArtifact, IconCheck, IconCopy, IconFile, IconGithub, IconMerged, IconPR, IconRefresh, IconRepo } from '../icons'
 
 /**
  * GitHub links in chat: a short pill (`repo#12 ●`) in place of a bare URL, and a small card that
@@ -148,12 +149,50 @@ export function FormattedUserText({ text }: { text: string }) {
 }
 
 /** react-markdown's `a`: GitHub links get the pill and the hover card; every other link is left alone. */
+/** The workspace of the chat a link is in, so an artifact link opens as a tab beside that chat. */
+export const ChatWorkspace = createContext<string | null>(null)
+
 export function ChatLink(props: ComponentProps<'a'> & { node?: unknown }) {
   const { node: _node, href, children, ...rest } = props
   const enabled = useStore((s) => s.settings.githubLinkPreviews !== false)
+  const artifactsInApp = useStore((s) => s.settings.artifactLinksInApp !== false)
+  const wsId = useContext(ChatWorkspace)
+  const artifact = artifactsInApp ? parseArtifactLink(href) : null
+  if (artifact && href) return <ArtifactAnchor artifact={artifact} wsId={wsId} bare={isBareLink(textOf(children), href)} rest={rest}>{children}</ArtifactAnchor>
   const link = enabled ? parseGithubLink(href) : null
   if (!link || !href) return <a href={href} {...rest}>{children}</a>
   return <GithubAnchor link={link} href={href} bare={isBareLink(textOf(children), href)} rest={rest}>{children}</GithubAnchor>
+}
+
+/**
+ * A claude.ai artifact link: opens the artifact live in a tab beside the chat (docs/prd/artifacts.md).
+ * ⌘-click (Ctrl-click) opens it in the browser instead. A bare link shows as a short pill.
+ */
+function ArtifactAnchor({ artifact, wsId, bare, rest, children }: { artifact: ArtifactLink; wsId: string | null; bare: boolean; rest: ComponentProps<'a'>; children: ReactNode }) {
+  const title = useStore((s) => s.artifactTitles[artifact.url])
+  return (
+    <a
+      href={artifact.url}
+      {...rest}
+      className={bare ? 'gh-pill' : undefined}
+      data-artifact-link={artifact.id}
+      title="Open the artifact here. ⌘-click opens it in your browser."
+      onClick={(e) => {
+        e.preventDefault()
+        if (e.metaKey || e.ctrlKey) return void window.api.openExternal(artifact.url).catch(reportError)
+        openArtifact(artifact.url, wsId ? { wsId } : {})
+      }}
+    >
+      {bare ? (
+        <>
+          <IconArtifact width={12} height={12} className="mr-1 inline-block align-[-1px]" />
+          {title || artifactLabel(artifact.url)}
+        </>
+      ) : (
+        children
+      )}
+    </a>
+  )
 }
 
 function GithubAnchor({ link, href, bare, rest, children }: { link: GithubLink; href: string; bare: boolean; rest: ComponentProps<'a'>; children: ReactNode }) {

@@ -1,0 +1,31 @@
+{
+  "titles": [
+    {
+      "match": "milestone",
+      "title": "Onboarding milestone plan",
+      "branch": "onboarding-plan"
+    }
+  ],
+  "turns": [
+    {
+      "match": "milestone",
+      "steps": [
+        {
+          "text": "Reading the milestone's tickets and which PRs are open."
+        },
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "gh pr list --search onboarding",
+            "description": "Find the open onboarding PRs"
+          },
+          "result": "#229 Invite teammates\n#231 Empty states",
+          "wait": 600
+        },
+        {
+          "text": "4 of 9 tickets are done. Invite teammates (#229) blocks both Empty states and Onboarding analytics, so it's the one to land next.\n\nThe visual plan is here: https://claude.ai/artifact/Mi1estonePlanV2"
+        }
+      ]
+    }
+  ]
+}

@@ -191,6 +191,7 @@ Choo Choo is an open-source, community-driven option for people who want to keep
 
 **Make it yours**
 - **Add-ons.** Claude Code plugins with a Choo Choo manifest add views, buttons and tools. Install them from any git repo, including private ones for your team. See [Writing an add-on](docs/addon-api.md).
+- **Claude artifacts, live.** A claude.ai artifact link in chat opens the artifact in a tab beside the chat, working just as it does on claude.ai, and stays loaded while you switch tabs. Sign in to claude.ai once, on its own page, to see private and shared artifacts. Add-ons can open one too, such as a visual plan next to their page.
 - **Integrations.** Start a workspace from a Slack thread or Notion page link; agents read it with the Slack and Notion connectors you already use in Claude Code, so there's nothing to set up. Sign in to Notion here to search pages too. MCP servers, plugins and skills are managed in Settings.
 - **Appearance.** Themes, accents, fonts, size and density, or build your own theme with a palette that recolors the app as you pick.
 - **Output style.** Pick how Claude writes in every chat: Claude Code's built-in styles, ones from your plugins, or your own prompt. A chat can still pick its own from its model menu.
@@ -216,6 +217,10 @@ Choo Choo is an open-source, community-driven option for people who want to keep
 
 <p align="center">
   <img src="docs/media/gifs/ask.gif" alt="Clicking the Ask bubble at the bottom right opens a box. Asked how to review a coworker's PR with AI comments, Claude answers from the app's docs with the steps. Then Point at something is clicked, the PRs link in the sidebar is clicked, and Claude says what the PRs page is and what can be done there." width="900">
+</p>
+
+<p align="center">
+  <img src="docs/media/gifs/artifacts.gif" alt="An agent answers with a link to a claude.ai artifact, shown in chat as a pill. Clicking it opens the artifact, a milestone plan of nine tickets and what blocks what, in a tab beside the chat. Hovering a ticket lights up the tickets it blocks and the ones blocking it. Going back to the chat and to the artifact's tab again shows it still loaded." width="900">
 </p>
 
 <p align="center">

@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { isReviewing } from '@shared/prInbox'
-import { useStore, refreshState, refreshStats, addRepository, newWorkspace, newChatTab, closeChatTab, goToNextUnread, addPermission, removePermission, openPalette, loadModelDetails, refreshAddons, refreshPrInbox, applyPrInbox, openPrWorkspace, reviewingPr, loadStack, splitPane, closePane, toggleMaximize, focusDir, openWorkspaceBeside, reportError, toggleRightExpanded, isRightOpen, setRightOpen } from './store'
+import { useStore, refreshState, refreshStats, addRepository, newWorkspace, newChatTab, closeChatTab, goToNextUnread, addPermission, removePermission, openPalette, loadModelDetails, refreshAddons, refreshPrInbox, applyPrInbox, openPrWorkspace, reviewingPr, loadStack, splitPane, closePane, toggleMaximize, focusDir, openWorkspaceBeside, openArtifact, reportError, toggleRightExpanded, isRightOpen, setRightOpen } from './store'
 import { Sidebar } from './components/Sidebar'
 import { Panes } from './components/Panes'
 import { OrchestratorPanel, RightPanel } from './components/RightPanel'
@@ -163,7 +163,11 @@ export function App() {
       useStore.getState().setActiveChat(wsId, chatId)
       useStore.getState().selectWorkspace(wsId)
     })
+    const offArtifact = window.api.onArtifactOpen((url, beside) => openArtifact(url, beside ? { beside } : {}))
+    const offArtifactSession = window.api.onArtifactSignedIn(() => useStore.getState().set({ artifactSession: useStore.getState().artifactSession + 1 }))
     return () => {
+      offArtifact()
+      offArtifactSession()
       offStack()
       offInbox()
       offReviewOpen()

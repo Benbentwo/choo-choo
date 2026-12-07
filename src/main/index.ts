@@ -58,6 +58,7 @@ import { makeDuetHost } from './duetHost'
 import { normalizeDuet, type DuetAction } from '@shared/duet'
 import * as desktop from './desktop'
 import * as checkIn from './checkIn'
+import * as claudeArtifacts from './artifacts'
 import { CHECK_IN_COMMAND, isStatusQuestion } from '@shared/liveStatus'
 import * as cloud from './cloud'
 import { registerIntegrationsIpc } from './integrations'
@@ -825,6 +826,10 @@ const addonDeps: addonHost.Deps = {
         if (workspaceId) addonDeps.host.openWorkspace(workspaceId)
       })
       n.show()
+    },
+    openArtifact: (url, beside) => {
+      win?.show()
+      send('artifact:open', url, beside)
     },
     openWorkspace: (workspaceId, beside) => {
       const chat = store.get().chats.find((c) => c.workspaceId === workspaceId && !c.review) ?? store.get().chats.find((c) => c.workspaceId === workspaceId)
@@ -1950,6 +1955,8 @@ function registerIpc() {
   h('updates:update-claude', () => updates.updateClaude())
   h('whats-new:get', () => whatsNew.whatsNew())
   h('whats-new:seen', (ids: string[]) => whatsNew.seen(ids))
+  h('artifacts:sign-in', (url?: string) => claudeArtifacts.openSignIn(typeof url === 'string' ? url : undefined))
+  h('artifacts:sign-out', () => claudeArtifacts.signOut())
   h('shell:open', (url: string) => {
     if (/^https?:\/\//.test(url)) return shell.openExternal(url)
   })
@@ -2111,6 +2118,8 @@ function windowBackground(settings: Settings) {
  * and plain links that would navigate the window away from the app alike.
  */
 app.on('web-contents-created', (_e, contents) => {
+  // Artifact panes and the claude.ai sign-in window have their own rules (artifacts.ts).
+  if (claudeArtifacts.isArtifactContents(contents)) return
   contents.setWindowOpenHandler(({ url }) => {
     if (/^https?:\/\//.test(url)) void shell.openExternal(url)
     return { action: 'deny' }
@@ -2142,7 +2151,9 @@ function createWindow() {
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       sandbox: false,
-      contextIsolation: true
+      contextIsolation: true,
+      // Only for Claude artifact panes; artifacts.ts checks every webview as it attaches.
+      webviewTag: true
     }
   })
   win.once('ready-to-show', () => win?.show())
@@ -2246,6 +2257,7 @@ app.whenReady().then(async () => {
     store.save()
     send('state:changed')
   })
+  claudeArtifacts.setupArtifacts({ send, window: () => win })
   registerIpc()
   addonHost.start(addonDeps)
   cloud.recoverAfterRestart()

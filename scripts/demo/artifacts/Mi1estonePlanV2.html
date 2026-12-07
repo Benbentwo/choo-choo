@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Milestone: Launch v2 onboarding - Claude</title>
+<style>
+  :root { --bg: #faf9f5; --card: #fff; --line: #e4e1d8; --fg: #29261b; --muted: #6f6b5e; --done: #3f8f5a; --doing: #c97a2b; --todo: #8a8578; --accent: #d97757; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 ui-sans-serif, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--fg); }
+  header { padding: 22px 28px 8px; }
+  h1 { margin: 0; font-size: 21px; font-weight: 650; letter-spacing: -0.01em; }
+  .sub { color: var(--muted); margin-top: 4px; }
+  .bar { display: flex; gap: 18px; align-items: center; padding: 10px 28px 14px; color: var(--muted); font-size: 12.5px; }
+  .meter { flex: 0 0 220px; height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; }
+  .meter > i { display: block; height: 100%; width: 42%; background: var(--done); }
+  .key { display: inline-flex; align-items: center; gap: 6px; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+  .board { position: relative; margin: 0 28px 28px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; height: 470px; overflow: hidden; }
+  svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .col { position: absolute; top: 12px; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+  .t { position: absolute; width: 168px; padding: 9px 11px; border-radius: 9px; border: 1px solid var(--line); background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.05); cursor: default; transition: transform .15s, box-shadow .15s; }
+  .t:hover { transform: translateY(-2px); box-shadow: 0 6px 16px rgba(0,0,0,.09); }
+  .t b { display: block; font-size: 13px; font-weight: 600; }
+  .t small { color: var(--muted); font-size: 11.5px; }
+  .t .s { position: absolute; top: 10px; right: 10px; }
+  .t.done { border-left: 4px solid var(--done); } .t.doing { border-left: 4px solid var(--doing); } .t.todo { border-left: 4px solid var(--todo); }
+  .t.hl { outline: 2px solid var(--accent); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Milestone: Launch v2 onboarding</h1>
+  <div class="sub">9 tickets · what blocks what · updated today</div>
+</header>
+<div class="bar">
+  <div class="meter"><i></i></div><span>4 of 9 done</span>
+  <span class="key"><span class="dot" style="background:var(--done)"></span>Done</span>
+  <span class="key"><span class="dot" style="background:var(--doing)"></span>In review</span>
+  <span class="key"><span class="dot" style="background:var(--todo)"></span>To do</span>
+</div>
+<div class="board" id="board">
+  <svg id="edges"></svg>
+  <div class="col" style="left:24px">Foundations</div>
+  <div class="col" style="left:254px">Flows</div>
+  <div class="col" style="left:484px">Polish</div>
+  <div class="col" style="left:714px">Launch</div>
+</div>
+<script>
+  const T = [
+    ['a', 'Account model v2', 'ONB-101 · #212', 'done', 24, 44],
+    ['b', 'Email verification', 'ONB-102 · #215', 'done', 24, 164],
+    ['c', 'Feature flags', 'ONB-103 · #218', 'done', 24, 284],
+    ['d', 'Welcome checklist', 'ONB-110 · #224', 'done', 254, 64],
+    ['e', 'Invite teammates', 'ONB-111 · #229', 'doing', 254, 204],
+    ['f', 'Sample project', 'ONB-112', 'todo', 254, 344],
+    ['g', 'Empty states', 'ONB-120 · #231', 'doing', 484, 104],
+    ['h', 'Onboarding analytics', 'ONB-121', 'todo', 484, 264],
+    ['i', 'Launch to 10%', 'ONB-130', 'todo', 714, 184]
+  ]
+  const E = [['a','d'],['b','d'],['a','e'],['c','f'],['d','g'],['e','g'],['e','h'],['f','h'],['g','i'],['h','i']]
+  const board = document.getElementById('board')
+  const svg = document.getElementById('edges')
+  const color = { done: '#3f8f5a', doing: '#c97a2b', todo: '#8a8578' }
+  const pos = {}
+  for (const [id, title, sub, st, x, y] of T) {
+    const el = document.createElement('div')
+    el.className = 't ' + st
+    el.style.left = x + 'px'; el.style.top = y + 'px'
+    el.innerHTML = `<b>${title}</b><small>${sub}</small><span class="s dot" style="background:${color[st]}"></span>`
+    el.dataset.id = id
+    board.appendChild(el)
+    pos[id] = { x, y, el }
+  }
+  const lines = []
+  for (const [a, b] of E) {
+    const p = pos[a], q = pos[b]
+    const x1 = p.x + 168, y1 = p.y + 28, x2 = q.x, y2 = q.y + 28, mx = (x1 + x2) / 2
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path')
+    path.setAttribute('d', `M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}`)
+    path.setAttribute('fill', 'none'); path.setAttribute('stroke', '#cfcabd'); path.setAttribute('stroke-width', '1.6')
+    svg.appendChild(path)
+    lines.push({ a, b, path })
+  }
+  // Hover a ticket: light up what it blocks and what blocks it.
+  board.addEventListener('mouseover', (e) => {
+    const t = e.target.closest('.t'); if (!t) return
+    const id = t.dataset.id
+    for (const l of lines) { const on = l.a === id || l.b === id; l.path.setAttribute('stroke', on ? '#d97757' : '#cfcabd'); l.path.setAttribute('stroke-width', on ? '2.4' : '1.6') }
+    for (const k in pos) pos[k].el.classList.toggle('hl', k === id || lines.some((l) => (l.a === id && l.b === k) || (l.b === id && l.a === k)))
+  })
+  board.addEventListener('mouseleave', () => { for (const l of lines) { l.path.setAttribute('stroke', '#cfcabd'); l.path.setAttribute('stroke-width', '1.6') } for (const k in pos) pos[k].el.classList.remove('hl') })
+</script>
+</body>
+</html>

@@ -95,6 +95,10 @@ interface UI {
   prInbox: PrInbox | null
   /** Temporary filters on the PRs page. In memory only: kept while switching pages, gone after Reset or a restart. */
   prsFilters: PrFilters
+  /** Page titles of open Claude artifacts, by link, for their tabs. In memory only. */
+  artifactTitles: Record<string, string>
+  /** Bumped on claude.ai sign-in or sign-out, so artifact panes reload. */
+  artifactSession: number
   prInboxError: string | null
   prInboxLoading: boolean
   activeChat: Record<string, string>
@@ -213,6 +217,8 @@ export const useStore = create<UI>((set, get) => ({
   automationRuns: [],
   prInbox: readInboxCache(),
   prsFilters: NO_FILTERS,
+  artifactTitles: {},
+  artifactSession: 0,
   prInboxError: null,
   prInboxLoading: false,
   activeChat: {},
@@ -646,6 +652,26 @@ export function reportError(e: unknown) {
 /** Opens the new-workspace composer for a repo. The worktree is created when the person presses Create. */
 export function newWorkspace(repoId: string) {
   useStore.getState().set({ selectedWs: null, draftRepo: repoId, addonPage: null, prsPage: false, automationsPage: false, continuePage: false, usagePage: false, panesShown: false })
+}
+
+/**
+ * Shows a live Claude artifact (docs/prd/artifacts.md). A link in a chat opens as a tab in that
+ * chat's workspace, like a file. From an add-on page with `beside`, it opens in a pane next to the
+ * page. Anywhere else it joins the focused workspace's tabs, or gets a pane of its own.
+ */
+export function openArtifact(url: string, opts: { wsId?: string; beside?: { key: string; viewId: string; repoId?: string } } = {}) {
+  const l = cur()
+  if (opts.beside) {
+    const page = l && L.leafOfAddon(l, opts.beside.key, opts.beside.viewId, opts.beside.repoId)
+    if (l && page) return applyLayout(L.openBeside(l, page.id, { kind: 'artifact', url }))
+  }
+  const st = useStore.getState()
+  const wsId = opts.wsId ?? (st.panesShown && l ? (L.focusedLeaf(l).view as { wsId?: string }).wsId : undefined)
+  if (wsId && st.workspaces.some((w) => w.id === wsId)) {
+    if (!st.panesShown || !(l && L.leafOfWorkspace(l, wsId))) st.selectWorkspace(wsId)
+    return openDoc(wsId, { kind: 'artifact', path: url })
+  }
+  showView({ kind: 'artifact', url }, st.panesShown && l ? 'right' : undefined)
 }
 
 /** Shows an add-on's view in the center. */

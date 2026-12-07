@@ -1,3 +1,5 @@
+import { ArtifactView, useArtifactTitle } from './ArtifactView'
+import { IconArtifact } from '../icons'
 import { lightsGap } from '../platform'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { TitleBarSpacer } from './TitleBarSpacer'
@@ -502,6 +504,8 @@ function GroupView({ ws, leaf, group, focused, accent }: { ws: Workspace; leaf: 
               <button className="flex min-w-0 items-center gap-2" onClick={() => setGroupDoc(leaf.id, group.id, d)}>
                 {d.kind === 'plan' ? (
                   <span className="truncate text-[12px]">Plan</span>
+                ) : d.kind === 'artifact' ? (
+                  <ArtifactTabLabel url={d.path} />
                 ) : (
                   <>
                     <span className="truncate font-mono text-[12px]">{d.path.split('/').pop()}</span>
@@ -514,7 +518,7 @@ function GroupView({ ws, leaf, group, focused, accent }: { ws: Workspace; leaf: 
                   <IconSplitRight width={12} height={12} />
                 </button>
               )}
-              <button title="Close file" className={`${on ? '' : 'invisible group-hover:visible'} text-faint hover:text-fg`} onClick={() => closeGroupDoc(leaf.id, group.id, d)}>
+              <button title={d.kind === 'artifact' ? 'Close artifact' : 'Close file'} className={`${on ? '' : 'invisible group-hover:visible'} text-faint hover:text-fg`} onClick={() => closeGroupDoc(leaf.id, group.id, d)}>
                 <IconX width={12} height={12} />
               </button>
             </div>
@@ -545,8 +549,22 @@ function GroupView({ ws, leaf, group, focused, accent }: { ws: Workspace; leaf: 
         )}
       </div>
 
+      {/*
+        Artifact tabs stay loaded while another tab shows, so switching back doesn't reload the page or
+        lose its place: the shown one fills the space, the others wait out of sight.
+      */}
+      {L.docTabs(group)
+        .filter((d) => d.kind === 'artifact')
+        .map((d) => {
+          const on = doc?.kind === 'artifact' && doc.path === d.path
+          return (
+            <div key={d.path} className={on ? 'flex min-h-0 flex-1 flex-col' : 'pointer-events-none invisible absolute h-0 w-0 overflow-hidden'} aria-hidden={!on}>
+              <ArtifactView url={d.path} />
+            </div>
+          )
+        })}
       {/* An open diff or file takes the place of the chat history; the composer stays below it. */}
-      {doc?.kind === 'diff' ? (
+      {doc?.kind === 'artifact' ? null : doc?.kind === 'diff' ? (
         <DiffView ws={ws} file={doc.path} line={doc.line} />
       ) : doc?.kind === 'file' ? (
         <FileView ws={ws} file={doc.path} line={doc.line} />
@@ -622,7 +640,7 @@ function DocTabMenu({ leafId, group, groups, doc, at, onClose }: { leafId: strin
             ]),
         ...(elsewhere.length === 1 ? [{ label: 'Move to the other pane', onClick: () => moveDocTab(leafId, group.id, doc, elsewhere[0].id) }] : []),
         // A plan tab's path is the chat id, not a file path.
-        ...(doc.kind === 'plan' ? [] : [{ kind: 'sep' as const }, { label: 'Copy path', onClick: () => void navigator.clipboard.writeText(doc.path) }])
+        ...(doc.kind === 'plan' ? [] : [{ kind: 'sep' as const }, { label: doc.kind === 'artifact' ? 'Copy link' : 'Copy path', onClick: () => void navigator.clipboard.writeText(doc.path) }])
       ]}
     />
   )
@@ -681,5 +699,16 @@ function ModeSwitch({ ws }: { ws: Workspace }) {
         </span>
       )}
     </span>
+  )
+}
+
+/** An artifact tab: its page title once loaded. */
+function ArtifactTabLabel({ url }: { url: string }) {
+  const title = useArtifactTitle(url)
+  return (
+    <>
+      <IconArtifact width={12} height={12} className="shrink-0 text-accent" />
+      <span className="truncate text-[12px]">{title}</span>
+    </>
   )
 }

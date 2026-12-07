@@ -1,3 +1,5 @@
+import { ArtifactView, useArtifactTitle } from './ArtifactView'
+import { IconArtifact } from '../icons'
 import { lightsGap } from '../platform'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { TitleBarSpacer } from './TitleBarSpacer'
@@ -89,6 +91,7 @@ function LeafView({ leaf, framed, focused }: { leaf: L.Leaf; framed: boolean; fo
   const ws = useStore((s) => (leaf.view.kind === 'workspace' ? s.workspaces.find((w) => w.id === (leaf.view as { wsId: string }).wsId) : undefined))
   if (leaf.view.kind === 'workspace') return ws ? <Center ws={ws} leaf={leaf} framed={framed} focused={focused} /> : null
   if (leaf.view.kind === 'addon') return <AddonPane leaf={leaf} view={leaf.view} framed={framed} focused={focused} />
+  if (leaf.view.kind === 'artifact') return <ArtifactPane leaf={leaf} url={leaf.view.url} framed={framed} focused={focused} />
   return <EmptyPane leaf={leaf} framed={framed} focused={focused} />
 }
 
@@ -98,7 +101,7 @@ function PanesTitleBar({ layout }: { layout: L.Layout }) {
   const all = L.leaves(layout)
   const wsIds = all.flatMap((l) => (l.view.kind === 'workspace' ? [l.view.wsId] : []))
   const repos = new Set(wsIds.map((id) => s.workspaces.find((w) => w.id === id)?.repoId).filter(Boolean))
-  const pages = all.filter((l) => l.view.kind === 'addon').length
+  const pages = all.filter((l) => l.view.kind === 'addon' || l.view.kind === 'artifact').length
   const parts = [
     wsIds.length ? `${wsIds.length} workspace${wsIds.length === 1 ? '' : 's'}` : '',
     repos.size > 1 ? `${repos.size} repos` : '',
@@ -526,6 +529,45 @@ function EmptyPane({ leaf, framed, focused }: { leaf: L.Leaf; framed: boolean; f
           </button>
         )}
       </div>
+    </div>
+  )
+}
+
+/** A live Claude artifact in a pane of its own (docs/prd/artifacts.md). */
+function ArtifactPane({ leaf, url, framed, focused }: { leaf: L.Leaf; url: string; framed: boolean; focused: boolean }) {
+  const s = useStore()
+  const title = useArtifactTitle(url)
+  return (
+    <div className="flex h-full min-w-0 flex-col bg-bg">
+      {framed ? (
+        <header className={`flex h-[42px] shrink-0 items-center gap-2 border-b border-line pr-1.5 pl-1 ${focused ? 'bg-accent/[0.07]' : 'bg-panel'}`}>
+          <PaneGrip leafId={leaf.id} />
+          <IconArtifact width={14} height={14} className="shrink-0 text-accent" />
+          <span className="min-w-0 truncate text-[15px] font-bold whitespace-nowrap text-fg">{title}</span>
+          <span className="shrink-0 rounded border border-line px-1.5 py-px text-[11px] text-muted">Claude artifact</span>
+          <div className="min-w-0 flex-1" />
+          <DotsMenu title="Pane actions" align="right" menu={(close) => <PaneMenuItems leafId={leaf.id} close={close} />} />
+          <button className="shrink-0 rounded p-1 text-faint hover:bg-hover hover:text-fg" title={keyLabel('Close pane (⌘⌥W)')} onClick={() => closePane(leaf.id)}>
+            <IconX />
+          </button>
+        </header>
+      ) : (
+        <header className="drag flex h-11 shrink-0 items-center gap-2 border-b border-line px-3">
+          <TitleBarSpacer />
+          {!s.sidebarOpen && (
+            <button title="Show sidebar" className={`no-drag ${lightsGap()} rounded p-1 text-muted hover:bg-hover`} onClick={() => s.set({ sidebarOpen: true })}>
+              <IconSidebar width={16} height={16} />
+            </button>
+          )}
+          <IconArtifact width={14} height={14} className="shrink-0 text-accent" />
+          <span className="truncate">{title}</span>
+          <div className="flex-1" />
+          <button className="no-drag rounded p-1 text-muted hover:bg-hover hover:text-fg" onClick={() => splitPane('right')} title={keyLabel('Split right (⌘\\)')}>
+            <IconSplitRight width={16} height={16} />
+          </button>
+        </header>
+      )}
+      <ArtifactView key={url} url={url} />
     </div>
   )
 }

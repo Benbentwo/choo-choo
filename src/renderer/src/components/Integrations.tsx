@@ -64,7 +64,46 @@ export function IntegrationsSettings() {
           </div>
         </div>
       ))}
+      <ArtifactSettingsBlock />
       <DuetSettingsBlock />
+    </div>
+  )
+}
+
+/** Claude artifacts: open claude.ai artifact links inside Choo Choo, signed in on claude.ai's own page. */
+function ArtifactSettingsBlock() {
+  const on = useStore((s) => s.settings.artifactLinksInApp !== false)
+  const [note, setNote] = useState<string | null>(null)
+  const signIn = async () => {
+    setNote('Finish signing in in the claude.ai window…')
+    const ok = await window.api.artifactSignIn().catch((e) => (reportError(e), false))
+    setNote(ok ? 'Signed in.' : null)
+  }
+  const signOut = async () => {
+    await window.api.artifactSignOut().catch(reportError)
+    setNote('Signed out. Artifact tabs show claude.ai’s sign-in page until you sign in again.')
+  }
+  return (
+    <div className="flex items-start gap-4 border-b border-line px-5 py-3.5" data-tour="artifact-settings">
+      <div className="flex-1">
+        <div>Claude artifacts</div>
+        <div className="mt-0.5 text-[12px] text-faint">
+          Artifact links from claude.ai open live in a tab beside the chat. Sign in to claude.ai once, on claude.ai’s own page, to see private and shared artifacts. The sign-in stays in Choo Choo’s artifact tabs; Choo Choo never reads it.
+        </div>
+        <label className="mt-2 flex items-center gap-2 text-[12px] text-muted">
+          <input type="checkbox" checked={on} onChange={async (e) => useStore.getState().set({ settings: await window.api.saveSettings({ artifactLinksInApp: e.target.checked }) })} />
+          Open artifact links in Choo Choo
+        </label>
+        {note && <div className="mt-1 text-[12px] text-muted">{note}</div>}
+      </div>
+      <div className="flex shrink-0 gap-2">
+        <button className="rounded-md border border-line px-2.5 py-1 text-muted hover:bg-hover hover:text-fg" onClick={() => void signOut()}>
+          Sign out
+        </button>
+        <button className="rounded-md bg-fg px-2.5 py-1 font-medium text-bg" onClick={() => void signIn()}>
+          Sign in to claude.ai
+        </button>
+      </div>
     </div>
   )
 }

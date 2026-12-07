@@ -181,6 +181,7 @@ const PERMISSIONS: Record<string, PermissionText> = {
   storage: { label: 'Keep its own data on this Mac', detail: 'Up to 1 MB, only readable by this add-on.' },
   notify: { label: 'Show notifications', detail: 'System notifications with a title and a line of text.' },
   'orchestrator:tools': { label: 'Give the orchestrator tools', detail: 'The orchestrator can call the tools this add-on lists, and acts on what they answer.' },
+  'artifacts:open': { label: 'Show Claude artifacts', detail: 'Open claude.ai artifact links inside Choo Choo, where you see them signed in with your own claude.ai account. The add-on can only open the link; it never sees the page or your sign-in.' },
   'ui:buttons': { label: 'Add buttons to the app', detail: 'Buttons on workspaces, projects and in the command palette. Each one says in its tooltip that it comes from this add-on, and pressing it tells the add-on which workspace or project you were on.' }
 }
 
@@ -211,6 +212,7 @@ export function describePermission(p: string): PermissionText {
 export const METHOD_PERMISSION: Record<string, string | null> = {
   'app.info': null,
   'ui.openWorkspace': null,
+  'ui.openArtifact': 'artifacts:open',
   'ui.notify': 'notify',
   'repos.list': 'repos:read',
   'workspaces.list': 'workspaces:read',
