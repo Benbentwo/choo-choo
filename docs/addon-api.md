@@ -211,6 +211,7 @@ The client sets CSS variables on `<html>` and keeps them current: `--choo-bg`, `
 | `choo.store.get(key)` / `set(key, value)` / `delete(key)` / `keys()` | `storage` | Your add-on's own JSON storage on this Mac, 1 MB in total. |
 | `choo.actions.handle(id, fn)` | none | Answers presses of the button `id` from the manifest's `actions`: `fn({ place, repoId?, workspaceId? })`. See [Buttons in the app](#buttons-in-the-app). |
 | `choo.ui.openWorkspace(workspaceId, { beside? })` | none | Shows the workspace in the app. From a page, `{ beside: true }` opens it in a pane next to the page instead of replacing the page (up to three stacked panes, then the last is reused). |
+| `choo.ui.openArtifact(url, { beside? })` | `artifacts:open` | Shows a Claude artifact (a `https://claude.ai/artifact/…`, `/public/artifacts/…` or `/code/artifact/…` link) live in the app, signed in with the person's own claude.ai account in Choo Choo. From a page, `{ beside: true }` opens it in a pane next to the page, like `openWorkspace`. Your add-on never sees the page or the sign-in: this only opens the link. Anything that isn't an artifact link is refused. |
 | `choo.ui.notify(title, body?, workspaceId?)` | `notify` | A system notification, prefixed with your add-on's name. Respects the person's notification setting. |
 | `net:<host>` | (a permission, not a method) | Lets views `fetch` and load images from `https://<host>`. `*.example.com` covers subdomains. |
 
@@ -227,6 +228,20 @@ Events, each returning a function that stops listening:
 | `choo.on('theme', cb)` | Colors or fonts changed. | `{ theme, dark }` |
 
 Archived workspaces and orchestrator chats are never visible to add-ons.
+
+## Showing a Claude artifact
+
+A team may already keep a picture of its work as a claude.ai artifact, such as a milestone's tickets and what blocks what. Your page can open it beside itself, live and signed in as the person looking:
+
+```html
+<button id="visual">Open the visual plan</button>
+<script>
+  // The link could come from your plan file or choo.store.
+  document.getElementById('visual').onclick = () => choo.ui.openArtifact('https://claude.ai/artifact/AbCdEf123', { beside: true })
+</script>
+```
+
+It needs the `artifacts:open` permission. The artifact runs in claude.ai's own page in a separate, locked-down pane: your add-on can't read it, script it or pass it data, and it can't reach your add-on. Anyone who can't open the artifact on claude.ai can't open it here either.
 
 ## Asking a team to use your add-on
 

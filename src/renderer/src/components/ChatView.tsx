@@ -11,7 +11,7 @@ import { SEVERITY_STYLE, sendFix } from './RightTabs'
 import { setDraft } from './Composer'
 import { splitFences, tidyMarkdown } from '../markdown'
 import { MARKDOWN_COMPONENTS } from './CodeBlock'
-import { FormattedUserText } from './GithubLink'
+import { ChatWorkspace, FormattedUserText } from './GithubLink'
 import { primeLinkContext } from '../richCopy'
 import { API_PRICE_NOTE } from './UsageGraphs'
 import { IconDown, IconRight, IconStop, IconTool } from '../icons'
@@ -78,6 +78,7 @@ export function ChatView({ chat }: { chat: Chat }) {
   const outline = useMemo(() => chatOutline(clearAt >= 0 && showEarlier ? items : current), [items, current, clearAt, showEarlier])
 
   return (
+    <ChatWorkspace.Provider value={chat.workspaceId}>
     <div className="flex min-h-0 flex-1">
       <div className="relative flex min-w-0 flex-1">
         <div
@@ -128,6 +129,7 @@ export function ChatView({ chat }: { chat: Chat }) {
         <JumpToLatest key={chat.id} scroller={ref} onJump={() => (stick.current = true)} />
       </div>
     </div>
+    </ChatWorkspace.Provider>
   )
 }
 

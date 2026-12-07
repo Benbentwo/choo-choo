@@ -142,6 +142,8 @@ export const SETTINGS_INDEX: SettingEntry[] = [
   { section: 'addons', label: 'From your sources', hint: 'Add-ons you can install.', keywords: 'addon install available' },
   { section: 'integrations', label: 'Linear', hint: 'Sign in to Linear.', keywords: 'issues tickets oauth integration' },
   { section: 'integrations', label: 'Notion', hint: 'Sign in to Notion.', keywords: 'docs pages oauth integration' },
+  { section: 'integrations', label: 'Claude artifacts', hint: 'Sign in to claude.ai for artifact tabs, or sign out.', keywords: 'artifact claude.ai live embed sign in login visualizer page' },
+  { section: 'integrations', label: 'Open artifact links in Choo Choo', hint: 'Artifact links in chat open as a tab beside the chat.', keywords: 'artifact claude.ai links browser tab embed' },
   { section: 'integrations', label: 'Claude Duet', hint: 'Let Claude Duet hand work to your projects, threads and workspaces.', keywords: 'duet remote control dispatcher delegate phone claude.ai assistant' },
   { section: 'integrations', label: 'Repos it may use', hint: 'All repos, or picked repos and GitHub orgs.', keywords: 'duet allowlist repositories limit org organization owner', needs: DUET_ON },
   { section: 'integrations', label: 'Start new workspaces in plan mode', hint: 'Duet workspaces propose a plan and wait.', keywords: 'duet plan approve', needs: DUET_ON },

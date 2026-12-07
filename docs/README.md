@@ -70,6 +70,7 @@ Start here when you join the project, human or agent. These docs hold what the c
 | [Settings search](prd/settings-search.md) | Shipped (PR #118) |
 | [Stop that always stops](prd/stop.md) | Shipped (PR #122) |
 | [GitHub link previews](prd/link-previews.md) | Shipped (PR #125, #126) |
+| [Claude artifacts, live](prd/artifacts.md) | In review |
 | [Live status and check-ins](prd/check-in.md) | Shipped (PR #128) |
 | [Live Markdown in the message box](prd/live-markdown.md) | Shipped (PR #132) |
 | [Attach files to a message](prd/file-attachments.md) | Shipped (PR #162) |
@@ -106,6 +107,7 @@ New feature? Copy [prd/TEMPLATE.md](prd/TEMPLATE.md) to `prd/<feature>.md` and a
 | [0025](decisions/0025-linux-appimage-deb-unsigned.md) | Linux ships AppImage + deb, unsigned |
 | [0026](decisions/0026-windows-nsis-unsigned.md) | Windows ships an NSIS installer, unsigned until Azure Artifact Signing |
 | [0028](decisions/0028-duet-through-remote-control.md) | Claude Duet reaches Choo Choo through a Remote Control session, never an open port |
+| [0029](decisions/0029-artifacts-in-a-claude-ai-web-pane.md) | Claude artifacts show in claude.ai's own page, in a locked-down pane the app never reads |
 
 New decision? Copy [decisions/TEMPLATE.md](decisions/TEMPLATE.md) to the next number.
 

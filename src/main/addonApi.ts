@@ -4,6 +4,7 @@
  * from the app comes in through `AddonHost`, so it can be tested on its own.
  */
 import { randomUUID } from 'node:crypto'
+import { parseArtifactLink } from '@shared/artifacts'
 import { closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, realpathSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import { dirname, extname, join, relative } from 'node:path'
 import { z } from 'zod'
@@ -29,6 +30,8 @@ export interface AddonHost {
   notify(title: string, body: string, workspaceId?: string): void
   /** `beside`: show it next to the add-on page that asked, when that page is open in a pane. */
   openWorkspace(workspaceId: string, beside?: { key: string; viewId: string; repoId?: string }): void
+  /** Shows a Claude artifact link in the app; `beside` as for openWorkspace. */
+  openArtifact(url: string, beside?: { key: string; viewId: string; repoId?: string }): void
   /** Persist state changed by a call and tell the window. */
   saved(): void
   /** An add-on changed its own data: tell its other pages. */
@@ -79,6 +82,7 @@ const schemas = {
   'store.delete': z.object({ key: z.string().min(1).max(128) }),
   'store.keys': z.object({}).optional(),
   'ui.openWorkspace': z.object({ workspaceId: z.string(), beside: z.boolean().optional() }),
+  'ui.openArtifact': z.object({ url: z.string().min(1).max(500), beside: z.boolean().optional() }),
   'ui.notify': z.object({ title: z.string().min(1).max(80), body: z.string().max(240).optional(), workspaceId: z.string().optional() })
 } as const
 
@@ -417,6 +421,12 @@ export async function call(host: AddonHost, caller: Caller, method: string, args
     case 'ui.openWorkspace':
       host.openWorkspace(findWorkspace(host, a.workspaceId).id, a.beside && _context ? { key: caller.key, viewId: _context.viewId, ...(_context.repoId ? { repoId: _context.repoId } : {}) } : undefined)
       return null
+    case 'ui.openArtifact': {
+      const link = parseArtifactLink(a.url)
+      if (!link) throw new Error('Not a Claude artifact link: use one like https://claude.ai/artifact/… or https://claude.ai/public/artifacts/…')
+      host.openArtifact(link.url, a.beside && _context ? { key: caller.key, viewId: _context.viewId, ...(_context.repoId ? { repoId: _context.repoId } : {}) } : undefined)
+      return null
+    }
     case 'ui.notify':
       host.notify(`${caller.name}: ${a.title}`, a.body ?? '', a.workspaceId ? findWorkspace(host, a.workspaceId).id : undefined)
       return null

@@ -38,7 +38,9 @@ async function launch(world, script, video, ghData, update, whatsNew) {
     // A made-up downloaded update and its release notes (src/main/updater.ts).
     CHOO_DEMO_UPDATE: update ? join(__dirname, 'scripts', update) : '',
     // Show this version's What's new highlights on launch, saving nothing (src/main/whatsNew.ts).
-    CHOO_WHATS_NEW: whatsNew ?? ''
+    CHOO_WHATS_NEW: whatsNew ?? '',
+    // claude.ai artifact links answer from scripts/demo/artifacts/<id>.html (src/main/artifacts.ts).
+    CHOO_DEMO_ARTIFACTS: join(__dirname, 'artifacts')
   }
   delete env.ANTHROPIC_API_KEY
   delete env.CLAUDE_CODE_OAUTH_TOKEN
@@ -115,7 +117,11 @@ function director(app, page) {
       for (let i = 1; i <= steps; i++) {
         const t = i / steps
         const e = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2
-        await page.mouse.move(pos.x + (to.x - pos.x) * e, pos.y + (to.y - pos.y) * e)
+        const x = pos.x + (to.x - pos.x) * e
+        const y = pos.y + (to.y - pos.y) * e
+        await page.mouse.move(x, y)
+        // Over a webview (an artifact tab) the page gets no mousemove, so move the drawn pointer by hand.
+        if (d.overWebviews) await page.evaluate(([x, y]) => { const c = document.getElementById('demo-cursor'); if (c) (c.style.left = x + 'px'), (c.style.top = y + 'px') }, [x, y])
         await page.waitForTimeout(ms / steps)
       }
       pos = to
@@ -201,7 +207,8 @@ async function freshWorld(name, extra, groups, prep) {
 }
 
 function toGif(videoDir, name, { fps = 8, width = 1000, trimStart = 0 } = {}) {
-  const webm = readdirSync(videoDir).filter((f) => f.endsWith('.webm')).map((f) => join(videoDir, f))[0]
+  // Webviews (artifact tabs) get videos of their own; the window's is the longest.
+  const webm = readdirSync(videoDir).filter((f) => f.endsWith('.webm')).map((f) => join(videoDir, f)).sort((a, b) => statSync(b).size - statSync(a).size)[0]
   const gif = join(OUT, `${name}.gif`)
   mkdirSync(OUT, { recursive: true })
   const filters = `fps=${fps},scale=${width}:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=128:stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle`
@@ -1029,6 +1036,41 @@ const scenes = {
       await d.shot?.('4-file-card')
       await d.moveTo(d.page.getByTestId('composer-input').first(), 600)
       await d.wait(900)
+    }),
+
+  // A claude.ai artifact link in a reply opens live in a tab beside the chat, and stays open as a tab.
+  artifacts: () =>
+    record('artifacts', { script: 'artifacts.json' }, async (d) => {
+      d.overWebviews = true
+      await d.wait(500)
+      await d.menu('toggle-terminal')
+      d.startGif()
+      await startWorkspace(d, 'Where does the v2 onboarding milestone stand?')
+      const pill = d.page.locator('a[data-artifact-link]').first()
+      await pill.waitFor({ timeout: 30_000 })
+      await d.wait(1400)
+      await d.shot?.('1-pill')
+      await d.menu('toggle-right')
+      await d.wait(300)
+      await d.click(pill)
+      const view = d.page.getByTestId('artifact-view')
+      await view.waitFor({ timeout: 10_000 })
+      await d.wait(2200)
+      await d.shot?.('2-artifact-tab')
+      // The artifact is live: hovering a ticket lights up what it blocks.
+      const box = await view.boundingBox()
+      const at = (x, y) => ({ boundingBox: async () => ({ x: box.x + x, y: box.y + y, width: 1, height: 1 }) })
+      await d.moveTo(at(28 + 254 + 60, 36 + 108 + 204 + 24), 700)
+      await d.wait(1600)
+      await d.shot?.('3-hover')
+      // Back to the chat: the artifact stays open as a tab.
+      await d.click(d.page.getByRole('button', { name: /^Where does the v2/ }).first())
+      await d.wait(1400)
+      await d.shot?.('4-back-to-chat')
+      // Its tab again: still loaded, no reload.
+      await d.click(d.page.locator('[data-doc-tab^="https://claude.ai/artifact/"] button').first())
+      await d.wait(2000)
+      await d.shot?.('5-tab-again')
     }),
 
   // A project chat routes a request to a new thread, the thread starts a workspace (git worktree) in

@@ -158,6 +158,7 @@ export const HOST_SCRIPT = String.raw`(() => {
     },
     ui: {
       openWorkspace: (workspaceId, opts) => call('ui.openWorkspace', { workspaceId, ...(opts?.beside ? { beside: true } : {}) }),
+      openArtifact: (url, opts) => call('ui.openArtifact', { url, ...(opts?.beside ? { beside: true } : {}) }),
       notify: (title, body, workspaceId) => call('ui.notify', { title, body, workspaceId })
     }
   }

@@ -1,7 +1,7 @@
 import { compareVersions, newestVersion, parseVersion } from './updates'
 
 /** What "Show me" does before it spotlights the target. */
-export type WhatsNewAction = { kind: 'settings'; tab: 'updates' | 'plugins' | 'general' | 'appearance' | 'reviews' | 'projects' }
+export type WhatsNewAction = { kind: 'settings'; tab: 'updates' | 'plugins' | 'general' | 'appearance' | 'reviews' | 'projects' | 'integrations' }
 
 /**
  * One highlight on the card shown after an update (docs/prd/whats-new.md). Bundled with the app: no
@@ -117,6 +117,15 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     title: 'Hand work over from Claude Duet',
     body: 'Settings › Integrations › Claude Duet keeps a Remote Control session with Choo Choo’s tools. Ask Duet or the Claude app to start a workspace or message a project, and it lands here. Nothing listens to the internet.',
     gif: 'claude-duet.gif'
+  },
+  {
+    version: '0.4.1',
+    id: 'claude-artifacts',
+    title: 'Claude artifacts, live in a tab',
+    body: 'A claude.ai artifact link in chat opens the artifact live in a tab beside the chat, working like it does on claude.ai. Sign in to claude.ai once, on its own page, to see private and shared artifacts.',
+    gif: 'artifacts.gif',
+    target: 'artifact-settings',
+    action: { kind: 'settings', tab: 'integrations' }
   }
 ]
 

@@ -515,6 +515,7 @@ function fakeHost() {
     stopped: [] as string[],
     notified: [] as string[],
     opened: [] as string[],
+    artifacts: [] as { url: string; beside?: { key: string; viewId: string; repoId?: string } }[],
     saves: 0
   }
   const host: AddonHost = {
@@ -548,6 +549,7 @@ function fakeHost() {
     }),
     notify: (title) => void state.notified.push(title),
     openWorkspace: (id) => void state.opened.push(id),
+    openArtifact: (url, beside) => void state.artifacts.push({ url, ...(beside ? { beside } : {}) }),
     saved: () => void state.saves++,
     appVersion: () => '9.9.9',
     storageDir: () => storage
@@ -779,5 +781,17 @@ describe('host API', () => {
     expect(state.opened).toEqual(['a'])
     expect(state.notified).toEqual(['Board: Plan done'])
     await expect(call(host, caller(), 'ui.openWorkspace', { workspaceId: 'orch' })).rejects.toThrow(/No workspace/)
+  })
+  it('opens Claude artifact links, beside its page when asked, and nothing else', async () => {
+    const { host, state } = fakeHost()
+    await expect(call(host, caller([]), 'ui.openArtifact', { url: 'https://claude.ai/artifact/AbCdEf123' })).rejects.toThrow(/artifacts:open/)
+    await call(host, caller(), 'ui.openArtifact', { url: 'https://claude.ai/artifact/AbCdEf123' })
+    await call(host, caller(), 'ui.openArtifact', { url: 'https://claude.ai/public/artifacts/0f6a1c2e-1111-4a3b-9c1d-2e3f4a5b6c7d', beside: true }, { viewId: 'board', repoId: 'r1' } as never)
+    expect(state.artifacts).toEqual([
+      { url: 'https://claude.ai/artifact/AbCdEf123' },
+      { url: 'https://claude.ai/public/artifacts/0f6a1c2e-1111-4a3b-9c1d-2e3f4a5b6c7d', beside: { key: 'board.acme', viewId: 'board', repoId: 'r1' } }
+    ])
+    await expect(call(host, caller(), 'ui.openArtifact', { url: 'https://example.com/artifact/AbCdEf123' })).rejects.toThrow(/Not a Claude artifact link/)
+    await expect(call(host, caller(), 'ui.openArtifact', { url: 'https://claude.ai/settings' })).rejects.toThrow(/Not a Claude artifact link/)
   })
 })

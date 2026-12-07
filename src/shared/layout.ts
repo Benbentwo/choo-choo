@@ -13,8 +13,11 @@ export type Dir = 'row' | 'col'
 export type Side = 'left' | 'right' | 'top' | 'bottom'
 
 export interface Doc {
-  /** reflect: the workspace's Reflect tab. plan: a chat's plan document, with the chat id as `path`. */
-  kind: 'diff' | 'file' | 'reflect' | 'plan'
+  /**
+   * reflect: the workspace's Reflect tab. plan: a chat's plan document, with the chat id as `path`.
+   * artifact: a live Claude artifact, with its claude.ai link as `path` (docs/prd/artifacts.md).
+   */
+  kind: 'diff' | 'file' | 'reflect' | 'plan' | 'artifact'
   path: string
   /** Line to scroll to in a file. */
   line?: number
@@ -57,6 +60,8 @@ export type PaneView =
       docGroup?: string
     }
   | { kind: 'addon'; key: string; viewId: string; repoId?: string }
+  /** A live Claude artifact in a pane of its own, opened from outside a workspace (an add-on page, Home). */
+  | { kind: 'artifact'; url: string }
   | { kind: 'empty' }
 
 export interface Leaf {
@@ -489,7 +494,9 @@ export const sameView = (a: PaneView, b: PaneView) =>
     ? a.wsId === b.wsId
     : a.kind === 'addon' && b.kind === 'addon'
       ? a.key === b.key && a.viewId === b.viewId && (a.repoId ?? '') === (b.repoId ?? '')
-      : false
+      : a.kind === 'artifact' && b.kind === 'artifact'
+        ? a.url === b.url
+        : false
 
 /** The pane already showing this workspace or page, if any. Each is shown in at most one pane. */
 export function leafShowing(layout: Layout, view: PaneView): Leaf | null {
@@ -669,6 +676,7 @@ export function isLayout(v: unknown): v is Layout {
     if (n.kind !== 'leaf' || !n.view) return false
     if (n.view.kind === 'workspace') return typeof n.view.wsId === 'string' && ok(n.view.inner, true) && typeof n.view.focusGroup === 'string'
     if (n.view.kind === 'addon') return typeof n.view.key === 'string' && typeof n.view.viewId === 'string'
+    if (n.view.kind === 'artifact') return typeof n.view.url === 'string'
     return n.view.kind === 'empty'
   }
   return !!v && typeof v === 'object' && ok((v as Layout).root, false) && typeof (v as Layout).focus === 'string'

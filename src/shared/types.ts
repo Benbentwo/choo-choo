@@ -671,6 +671,8 @@ export interface Settings extends AppearanceSettings {
   roleModels?: import('./roleModels').RoleModels
   /** GitHub links in chat show as short pills with a hover preview card. On unless turned off. */
   githubLinkPreviews?: boolean
+  /** claude.ai artifact links in chat open in a tab inside Choo Choo (docs/prd/artifacts.md). Off opens them in the browser. */
+  artifactLinksInApp?: boolean
   /** Draw the floating comment bubble at the bottom right. ⌘⇧K and Help › Comment on Choo Choo work either way. */
   commentBubble?: boolean
   /** Home: Pick up where you left off, your recent threads and workspaces. On unless turned off. */
@@ -821,6 +823,7 @@ export const DEFAULT_SETTINGS: Settings = {
   usageSavings: true,
   commentBubble: true,
   githubLinkPreviews: true,
+  artifactLinksInApp: true,
   experimentalProjects: true,
   claudeBinary: 'bundled',
   checkAppUpdates: true,
@@ -1354,6 +1357,14 @@ export interface Api {
   onPtyData(cb: (id: string, data: string) => void): () => void
   onPtyExit(cb: (id: string, code: number) => void): () => void
   openExternal(url: string): Promise<void>
+  /** Opens claude.ai's sign-in in a window on the artifact panes' session. True once signed in. */
+  artifactSignIn(url?: string): Promise<boolean>
+  /** Forgets the claude.ai sign-in artifact panes use. */
+  artifactSignOut(): Promise<void>
+  /** Show a Claude artifact: a link opened in a new window from a pane, or an add-on's choo.ui.openArtifact (`beside` its page). */
+  onArtifactOpen(cb: (url: string, beside?: { key: string; viewId: string; repoId?: string }) => void): () => void
+  /** Signed in or out of claude.ai: artifact panes reload. */
+  onArtifactSignedIn(cb: () => void): () => void
   /** GitHub slug, branch and folder of a workspace, so copied chat links can open files on GitHub. */
   linkContext(workspaceId: string): Promise<LinkContext>
   /** The hover card for a GitHub link in chat, cached per link; with the local project and workspace it maps to. */
