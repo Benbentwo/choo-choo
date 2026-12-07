@@ -53,6 +53,11 @@ jobs:
             if [ -n "$draft" ]; then
               # Point the draft at this commit, under the chosen version.
               gh release edit "$draft" --tag "$tag" --title "$tag" --target "$GITHUB_SHA" --draft=true
+              # A re-run builds every file again, so clear what an earlier run left on the draft.
+              id=$(gh api "repos/$GITHUB_REPOSITORY/releases" --jq "[.[] | select(.draft and .tag_name == \"$tag\")][0].id")
+              for a in $(gh api "repos/$GITHUB_REPOSITORY/releases/$id/assets?per_page=100" --jq '.[].id'); do
+                gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$a"
+              done
             else
               gh release create "$tag" --draft --generate-notes --title "$tag" --target "$GITHUB_SHA"
             fi
@@ -77,9 +82,6 @@ jobs:
           SIGN_APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           SIGN_APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           VERSION: ${{ steps.rel.outputs.version }}
-          # electron-builder uploads the dmg, zip and latest-mac.yml (read by the updater) into the release.
-          GH_TOKEN: ${{ github.token }}
-          PUBLISH: ${{ inputs.test_only && 'never' || 'always' }}
         run: |
           if [ -n "$SIGN_CSC_LINK" ]; then
             export CSC_LINK="$SIGN_CSC_LINK" CSC_KEY_PASSWORD="$SIGN_CSC_KEY_PASSWORD"
@@ -96,7 +98,25 @@ jobs:
             echo "signed=false" >> "$GITHUB_OUTPUT"
           fi
           npx electron-vite build
-          npx electron-builder --mac --publish "$PUBLISH" -c.extraMetadata.version="$VERSION" "${sign[@]}"
+          # Build only; the files go up with gh below. electron-builder's own upload failed with 422 when a
+          # re-run met files an earlier run left (GitHub renames "Choo Choo-…" to "Choo.Choo-…", so it never
+          # matched them), and it uploads the blockmaps under names the updater doesn't ask for.
+          npx electron-builder --mac --publish never -c.extraMetadata.version="$VERSION" "${sign[@]}"
+      - name: Upload to the release
+        if: ${{ !inputs.test_only }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.rel.outputs.tag }}
+        run: |
+          # Same as the Beta workflow: latest-mac.yml is what the updater reads, and it names the zips
+          # "Choo-Choo-…zip", so every file goes up with spaces turned into hyphens.
+          test -f dist/latest-mac.yml || { echo "::error::No latest-mac.yml was built."; exit 1; }
+          mkdir -p upload
+          for f in dist/*.dmg dist/*.zip dist/*.blockmap dist/latest-mac.yml; do cp "$f" "upload/$(basename "$f" | tr ' ' '-')"; done
+          for u in $(grep -E '^ *(- )?url: ' upload/latest-mac.yml | sed -E 's/.*url: *//'); do
+            test -f "upload/$u" || { echo "::error::latest-mac.yml names $u, which wasn't built."; ls upload; exit 1; }
+          done
+          gh release upload "$TAG" upload/* --clobber
       # The runner is a Mac, so check the result the way a person's Mac would.
       - name: Check signing and notarization
         if: steps.build.outputs.signed == 'true'
