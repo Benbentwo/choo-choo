@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { compareVersions, isNewer, newestVersion, parseVersion, shortUpdateError, updateFile } from '../src/shared/updates'
+import { canRetryDownload, compareVersions, isNewer, newestVersion, parseVersion, shortUpdateError, updateFile } from '../src/shared/updates'
 
 describe('parseVersion', () => {
   it('reads claude --version output and release tags', () => {
@@ -52,6 +52,13 @@ describe('shortUpdateError', () => {
     expect(shortUpdateError('net::ERR_INTERNET_DISCONNECTED\n    at SimpleURLLoaderWrapper')).toBe('net::ERR_INTERNET_DISCONNECTED')
     expect(shortUpdateError('x'.repeat(300))).toHaveLength(158)
     expect(shortUpdateError(undefined)).toBeUndefined()
+  })
+})
+
+describe('canRetryDownload', () => {
+  it('retries a dropped download in the app, but not a release missing its update file', () => {
+    expect(canRetryDownload('net::ERR_CONNECTION_RESET')).toBe(true)
+    expect(canRetryDownload('Cannot find latest-mac.yml in the latest release artifacts')).toBe(false)
   })
 })
 

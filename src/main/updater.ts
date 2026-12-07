@@ -3,7 +3,7 @@ import { autoUpdater } from 'electron-updater'
 import { exec } from './exec'
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { isNewer, newestVersion, parseVersion, shortUpdateError, updateFile, type AppUpdateMethod, type UpdateChannel, type UpdateStatus } from '@shared/updates'
+import { canRetryDownload, isNewer, newestVersion, parseVersion, shortUpdateError, updateFile, type AppUpdateMethod, type UpdateChannel, type UpdateStatus } from '@shared/updates'
 import { notesBetween, type GithubRelease, type ReleaseNote } from '@shared/releaseNotes'
 import { busyLine } from '@shared/restart'
 import * as store from './store'
@@ -52,6 +52,9 @@ const setClaude = (p: Partial<UpdateStatus['claude']>) => (Object.assign(status.
 const message = (e: unknown) => (e as Error)?.message ?? String(e)
 /** electron-updater errors hold the whole HTTP response and a stack trace; Settings shows one line. */
 const updateError = (e: unknown) => shortUpdateError(message(e))
+/** An in-app download stopped: retry in the app (Try again), unless the release has no update file for this build. */
+const downloadFailed = (e: unknown) =>
+  setApp({ state: 'available', error: updateError(e), ...(canRetryDownload(message(e)) ? {} : { method: 'download' as const }) })
 
 export function getStatus(): UpdateStatus {
   return { app: { ...status.app }, claude: { ...status.claude } }
@@ -153,8 +156,9 @@ async function downloadApp() {
   try {
     await autoUpdater.checkForUpdates()
   } catch (e) {
-    // Downloading in place failed; the release page still works. (The 'error' event may have done this already.)
-    if ((status.app.state as UpdateStatus['app']['state']) === 'downloading') setApp({ state: 'available', method: 'download', error: updateError(e) })
+    // Downloading in place failed, often a dropped connection: Download update tries again, and the card
+    // offers the release page beside it. (The 'error' event may have done this already.)
+    if ((status.app.state as UpdateStatus['app']['state']) === 'downloading') downloadFailed(e)
   }
 }
 
@@ -331,8 +335,8 @@ export function startUpdater(sender: Send, opts: { busy?: () => number } = {}) {
   autoUpdater.on('update-not-available', () => status.app.state === 'downloading' && setApp({ state: 'available', method: 'download' }))
   autoUpdater.on('error', (e) => {
     console.warn('[updater]', message(e))
-    // Downloading in place failed; the release page still works.
-    if (status.app.state === 'downloading') setApp({ state: 'available', method: 'download', error: updateError(e) })
+    // Downloading in place failed: keep it in-app so Download update retries (the card also offers the release page).
+    if (status.app.state === 'downloading') downloadFailed(e)
   })
   setTimeout(scheduled, 5_000)
   setInterval(scheduled, EVERY)
