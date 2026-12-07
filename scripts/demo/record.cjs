@@ -541,6 +541,41 @@ const scenes = {
       await d.shot?.('3-revised')
     }),
 
+  // Undo a split: Unsplit on a split pane's tabs puts the tabs back in one group, and Unsplit above split
+  // panes keeps the focused one.
+  unsplit: () =>
+    record('unsplit', { script: 'plan-document.json', opts: { fps: 7 } }, async (d) => {
+      await d.wait(500)
+      await d.menu('toggle-terminal')
+      await startWorkspace(d, 'Add Apple Pay to checkout')
+      await d.page.getByText('Want a plan first?', { exact: false }).first().waitFor({ timeout: 40_000 })
+      await d.menu('toggle-right')
+      await d.click(d.page.getByRole('button', { name: 'Plan', exact: true }).last())
+      await d.click(d.page.getByTestId('open-plan-doc'))
+      await d.wait(700)
+      const planTab = d.page.locator('[data-doc-tab]').last()
+      await d.page.mouse.click(...Object.values(await center(planTab)), { button: 'right' })
+      await d.wait(400)
+      await d.click(d.page.getByRole('button', { name: 'Split right', exact: true }).last())
+      await d.wait(900)
+      d.startGif()
+      await d.wait(900)
+      await d.shot?.('1-split-tabs')
+      await d.moveTo(d.page.getByTestId('unsplit').first(), 800)
+      await d.wait(500)
+      await d.click(d.page.getByTestId('unsplit').first())
+      await d.wait(1300)
+      await d.shot?.('2-one-group')
+      await d.menu('split-right')
+      await d.wait(1300)
+      await d.shot?.('3-split-panes')
+      await d.moveTo(d.page.getByTestId('unsplit-panes'), 800)
+      await d.wait(500)
+      await d.click(d.page.getByTestId('unsplit-panes'))
+      await d.wait(1500)
+      await d.shot?.('4-one-pane')
+    }),
+
   // An update's card is dismissed before it downloads; the footer's Update button downloads it, then
   // restarts into it, with the card hidden until the restart.
   'update-dismiss': () =>

@@ -52,8 +52,12 @@ Choo Choo is an open-source, community-driven option for people who want to keep
 - **Check in without stopping.** A running chat says what it's doing and for how long, such as "Waiting on run 48213 · 14m", or "Compacting" while Claude Code summarizes a long conversation. Press Check in, type `/btw` and a question, or just ask "how's it going?" to get a quick answer while Claude keeps working.
 - **Orchestrator.** Tell a repo's orchestrator what you want and it splits the work into workspaces, briefs each agent, reads their diffs and follows up.
 - **Projects** (on by default). One project per big goal, across several repos. The project chat routes each message to a thread, and each thread owns its workspaces and PRs. Add an existing PR to a project or thread, yours or a colleague's, and move work between threads and projects. A thread whose work is all merged or closed resolves itself and leaves the sidebar, still a click or ⌘K away. Rename a thread, or let Haiku name it from the conversation. Drag projects to put them in any order. Automations run checks on a schedule or on GitHub events and open a workspace per finding.
-- **Split panels and resizable panes.** Put workspaces and chats side by side, drag either sidebar to size it, and expand the right panel with ⌘⇧E. With a chat beside your files, the next file you click opens on the file side; drag file tabs between panes, and right-click one to close the others, the ones to its right, or all of them.
+- **Split panels and resizable panes.** Put workspaces and chats side by side, drag either sidebar to size it, and expand the right panel with ⌘⇧E. With a chat beside your files, the next file you click opens on the file side; drag file tabs between panes, and right-click one to close the others, the ones to its right, or all of them. Split by accident? **Unsplit** puts it back the way it was.
 - **Pick up where you left off.** Home lists the threads and workspaces you were in last, with their latest message, whether they need you and where their PR stands. Turn on Slack and Notion mentions to see what's waiting on you there too, each a click from a new workspace or a new thread in a project.
+
+<p align="center">
+  <img src="docs/media/gifs/unsplit.gif" alt="A plan document is split to the right of a chat. Unsplit on its tab strip puts both tabs back in one group. The window is then split into two panes, and Unsplit above them goes back to the one with the workspace." width="900">
+</p>
 
 <p align="center">
   <img src="docs/media/gifs/projects-threads.gif" alt="A request in a project's chat starts a thread. The thread starts a workspace in each of two repos, and each agent makes its change in its own worktree." width="900"><br>
