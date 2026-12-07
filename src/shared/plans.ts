@@ -55,6 +55,45 @@ export function planVersions(items: ChatItem[]): { id: string; ts: number; text:
     .filter((v) => v.text)
 }
 
+/** A comment the person left on a section of the plan document. `quote` is the section's Markdown. */
+export interface PlanComment {
+  id: string
+  quote: string
+  start: number
+  end: number
+  text: string
+}
+
+const QUOTE_LINES = 12
+
+/**
+ * Where a comment sits in the plan as it is now: the run of blocks whose sources, joined, are its quote
+ * (one block, or several picked with Shift). `last` is the block to show the comment under. Null once the
+ * section has changed.
+ */
+export function planCommentSpot(blocks: { source: string; start: number; end: number }[], quote: string): { last: number; start: number; end: number } | null {
+  for (let i = 0; i < blocks.length; i++) {
+    let joined = ''
+    for (let j = i; j < blocks.length && joined.length < quote.length; j++) {
+      joined = joined ? `${joined}\n\n${blocks[j].source}` : blocks[j].source
+      if (joined === quote) return { last: j, start: blocks[i].start, end: blocks[j].end }
+    }
+  }
+  return null
+}
+
+/** What Send comments sends: each commented section quoted, with the comment under it, then a request to revise. */
+export function planCommentsMessage(comments: PlanComment[], file: string | null): string {
+  const parts = comments.map((c) => {
+    const lines = c.quote.split('\n')
+    const shown = lines.length > QUOTE_LINES ? [...lines.slice(0, QUOTE_LINES), '…'] : lines
+    const where = c.start === c.end ? `line ${c.start}` : `lines ${c.start}–${c.end}`
+    return `On ${where}:\n${shown.map((l) => `> ${l}`.trimEnd()).join('\n')}\n\n${c.text.trim()}`
+  })
+  const target = file ? `the plan file (${file})` : 'the plan'
+  return `I left comments on sections of the plan.\n\n${parts.join('\n\n---\n\n')}\n\nRevise ${target} to address them and present it again.`
+}
+
 /** What Approve and build sends. `editedFile`: the person changed the plan file after Claude presented it. */
 export function approveMessage(editedFile: string | null): string {
   return editedFile
