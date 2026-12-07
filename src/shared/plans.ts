@@ -66,6 +66,22 @@ export interface PlanComment {
 
 const QUOTE_LINES = 12
 
+/**
+ * Where a comment sits in the plan as it is now: the run of blocks whose sources, joined, are its quote
+ * (one block, or several picked with Shift). `last` is the block to show the comment under. Null once the
+ * section has changed.
+ */
+export function planCommentSpot(blocks: { source: string; start: number; end: number }[], quote: string): { last: number; start: number; end: number } | null {
+  for (let i = 0; i < blocks.length; i++) {
+    let joined = ''
+    for (let j = i; j < blocks.length && joined.length < quote.length; j++) {
+      joined = joined ? `${joined}\n\n${blocks[j].source}` : blocks[j].source
+      if (joined === quote) return { last: j, start: blocks[i].start, end: blocks[j].end }
+    }
+  }
+  return null
+}
+
 /** What Send comments sends: each commented section quoted, with the comment under it, then a request to revise. */
 export function planCommentsMessage(comments: PlanComment[], file: string | null): string {
   const parts = comments.map((c) => {

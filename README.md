@@ -36,10 +36,14 @@ Choo Choo is an open-source, community-driven option for people who want to keep
 **Work in parallel**
 - **Agents in isolated worktrees.** Press + to start a workspace: a fresh git worktree and branch where a Claude Code agent works without touching your other checkouts.
 - **Chat built for coding agents.** Opus, Sonnet and Haiku with effort levels, plan mode, @file mentions, /slash commands and skills, image and file attachments, and "revert to here" checkpoints.
-- **Plans you can edit.** In plan mode, **Plan doc** opens the plan beside the chat and fills it in as Claude writes it. Edit it yourself, see your edits and each revision under **Changes**, and **Approve and build** tells Claude to read your edits first.
+- **Plans you can edit.** In plan mode, **Plan doc** opens the plan beside the chat and fills it in as Claude writes it. Edit it yourself, see your edits and each revision under **Changes**, and **Approve and build** tells Claude to read your edits first. Comment on any section, or Shift-click a few, and send the comments to Claude together to have it revise the plan.
 
 <p align="center">
   <img src="docs/media/gifs/plan-document.gif" alt="Plan mode is turned on and Plan doc opens beside the chat. Claude writes the plan and the document fills in next to the plan card. A line is added in Edit and saved, Changes shows it in green, and Approve and build has Claude read the edited plan before it starts." width="900">
+</p>
+
+<p align="center">
+  <img src="docs/media/gifs/plan-comments.gif" alt="In the plan document beside the chat, + Comment on the Tests list adds a note asking for a declined-payment test. The Steps heading and first step are Shift-picked and get a note asking for a feature flag. Send 2 comments to Claude goes to the chat, and Claude rewrites the plan with a flag step and a new test." width="900">
 </p>
 
 - **Stop that always stops.** Stop (or Esc) shows Stopping… right away and ends the turn within seconds. If Claude doesn't respond, Force stop ends it and everything it started, and queued messages go back to the message box.

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ChatItem } from '@shared/types'
-import { lineDiffRows, planCommentsMessage, planVersions, type PlanComment } from '@shared/plans'
+import { lineDiffRows, planCommentSpot, planCommentsMessage, planVersions, type PlanComment } from '@shared/plans'
 import { useStore, reportError } from '../store'
 import { previewBlocks, type PreviewBlock } from '../mdPreview'
 import { MarkdownDiff } from './MarkdownDiff'
@@ -70,7 +70,8 @@ export function PlanView({ chatId }: { chatId: string }) {
   const dirty = draft !== null && draft !== current
   const planBlocksNow = useMemo(() => planBlocks(current), [current])
   // A section moves when Claude rewrites the plan, so comments find theirs by its text.
-  const blockOf = (c: PlanComment) => planBlocksNow.findIndex((b) => b.source === c.quote)
+  const spotOf = (c: PlanComment) => planCommentSpot(planBlocksNow, c.quote)
+  const blockOf = (c: PlanComment) => spotOf(c)?.last ?? -1
   const unplaced = comments.filter((c) => blockOf(c) < 0)
   const lo = bsel ? Math.min(bsel.a, bsel.b) : -1
   const hi = bsel ? Math.max(bsel.a, bsel.b) : -1
@@ -94,7 +95,9 @@ export function PlanView({ chatId }: { chatId: string }) {
   const sendComments = async () => {
     setSending(true)
     try {
-      await window.api.sendMessage(chatId, planCommentsMessage(comments, file?.path ?? null))
+      // Line numbers as the plan reads now, in case it changed since the comment was left.
+      const now = comments.map((c) => ({ ...c, ...(spotOf(c) ?? {}) }))
+      await window.api.sendMessage(chatId, planCommentsMessage(now, file?.path ?? null))
       setComments([])
     } catch (e) {
       reportError(e)

@@ -490,6 +490,57 @@ const scenes = {
       await d.shot?.('4-approved')
     }),
 
+  // Comment on sections of the plan document (one, then a Shift-picked run), and send them to Claude together.
+  'plan-comments': () =>
+    record('plan-comments', { script: 'plan-comments.json', opts: { fps: 7 } }, async (d) => {
+      await d.wait(500)
+      await d.menu('toggle-terminal')
+      await startWorkspace(d, 'Add Apple Pay to checkout')
+      await d.page.getByText('Want a plan first?', { exact: false }).first().waitFor({ timeout: 40_000 })
+      await d.menu('toggle-right')
+      await d.click(d.page.getByRole('button', { name: 'Plan', exact: true }).last())
+      await d.click(d.page.getByTestId('open-plan-doc'))
+      await d.wait(700)
+      const planTab = d.page.locator('[data-doc-tab]').last()
+      await d.page.mouse.click(...Object.values(await center(planTab)), { button: 'right' })
+      await d.wait(400)
+      await d.click(d.page.getByRole('button', { name: 'Split right', exact: true }).last())
+      await d.wait(700)
+      await d.click(d.page.getByTestId('composer-input').first())
+      await d.page.keyboard.type('Plan Apple Pay for the cart')
+      await d.page.keyboard.press('Enter')
+      await d.page.getByText('Approve and build').first().waitFor({ timeout: 40_000 })
+      await d.wait(800)
+      const block = (text) => d.page.locator('.group\\/block').filter({ hasText: text }).last().locator('button').first()
+      d.startGif()
+      await d.wait(500)
+      // One section: hover shows + Comment.
+      await d.moveTo(block('with and without'), 700)
+      await d.wait(500)
+      await d.click(block('with and without'))
+      await d.wait(300)
+      await d.type('Add a test for a declined payment', 26)
+      await d.wait(300)
+      await d.page.keyboard.press('Control+Enter')
+      await d.wait(800)
+      await d.shot?.('1-one-comment')
+      // A run of sections: click the heading, Shift-click the list.
+      await d.click(block('Steps'))
+      await d.page.keyboard.down('Shift')
+      await d.click(block('canMakePayments'))
+      await d.page.keyboard.up('Shift')
+      await d.wait(300)
+      await d.type('Put the button behind a feature flag first', 26)
+      await d.wait(300)
+      await d.page.keyboard.press('Control+Enter')
+      await d.wait(900)
+      await d.shot?.('2-two-comments')
+      await d.click(d.page.getByRole('button', { name: /^Send 2 comments to Claude/ }))
+      await d.page.getByText('feature flag, off by default', { exact: false }).first().waitFor({ timeout: 40_000 })
+      await d.wait(1800)
+      await d.shot?.('3-revised')
+    }),
+
   // An update's card is dismissed before it downloads; the footer's Update button downloads it, then
   // restarts into it, with the card hidden until the restart.
   'update-dismiss': () =>

@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { ChatItem } from '@shared/types'
 import { isPlanFile, planFileOf, planFilesOnlyHook, plansDir, writePlanFile } from '../src/main/plans'
-import { approveMessage, lineDiffRows, planCommentsMessage, planTextOf, planVersions } from '@shared/plans'
+import { approveMessage, lineDiffRows, planCommentSpot, planCommentsMessage, planTextOf, planVersions } from '@shared/plans'
 
 const root = mkdtempSync(join(tmpdir(), 'plans-'))
 const dir = join(root, 'plans')
@@ -138,6 +138,22 @@ describe('planCommentsMessage', () => {
     expect(msg).toContain('> line 11\n> …')
     expect(msg).not.toContain('line 12')
     expect(msg).toContain('Revise the plan to')
+  })
+})
+
+describe('planCommentSpot', () => {
+  const blocks = [
+    { source: '# Plan', start: 1, end: 1 },
+    { source: '## Steps', start: 3, end: 3 },
+    { source: '1. Ship the v2 onboarding flow\n2. Track sign-ups', start: 5, end: 6 },
+    { source: '## Rollout', start: 8, end: 8 }
+  ]
+  it('finds a single section and a Shift-picked run of sections', () => {
+    expect(planCommentSpot(blocks, '## Rollout')).toEqual({ last: 3, start: 8, end: 8 })
+    expect(planCommentSpot(blocks, '## Steps\n\n1. Ship the v2 onboarding flow\n2. Track sign-ups')).toEqual({ last: 2, start: 3, end: 6 })
+  })
+  it('is null once the section has changed', () => {
+    expect(planCommentSpot(blocks, '## Launch')).toBeNull()
   })
 })
 

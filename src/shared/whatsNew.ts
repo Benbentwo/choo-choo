@@ -113,6 +113,13 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   },
   {
     version: '0.4.1',
+    id: 'plan-comments',
+    title: 'Comment on a plan',
+    body: 'In Plan doc, hover a section and click + Comment, or Shift-click to take in several. Send them to Claude together, and it revises the plan to address each one.',
+    gif: 'plan-comments.gif'
+  },
+  {
+    version: '0.4.1',
     id: 'claude-duet',
     title: 'Hand work over from Claude Duet',
     body: 'Settings › Integrations › Claude Duet keeps a Remote Control session with Choo Choo’s tools. Ask Duet or the Claude app to start a workspace or message a project, and it lands here. Nothing listens to the internet.',
