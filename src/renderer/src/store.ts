@@ -576,6 +576,11 @@ export function closeTerminalTab(leafId: string, termId: string) {
   })
 }
 
+export function unsplitPanes() {
+  const l = cur()
+  if (l) applyLayout(L.unsplit(l))
+}
+
 export function applyPreset(preset: L.Preset) {
   const l = cur()
   if (l) applyLayout(L.applyPreset(l, preset))

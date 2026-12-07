@@ -652,6 +652,14 @@ export function applyPreset(layout: Layout, preset: Preset): Layout {
   return { root: { kind: 'split', id: newId('s'), dir, sizes: even(want), children: picked }, focus: focus.id, maximized: null }
 }
 
+/** Unsplit: one pane again, the focused one, or the first pane showing something when the focused one is empty. */
+export function unsplit(layout: Layout): Layout {
+  const all = leaves(layout)
+  const focus = focusedLeaf(layout)
+  const keep = focus.view.kind !== 'empty' ? focus : (all.find((l) => l.view.kind !== 'empty') ?? focus)
+  return applyPreset({ ...layout, focus: keep.id }, 'single')
+}
+
 /** Checks the shape of a layout read from settings, so a broken save can't break the window. */
 export function isLayout(v: unknown): v is Layout {
   const ok = (n: any, inner: boolean): boolean => {
