@@ -47,7 +47,15 @@ interface Running {
    */
   lingering?: boolean
   endLinger?: () => void
+  /**
+   * Set while Claude has answered but a background task it started is still running. The input stays
+   * open so Stop on the task and new messages still reach Claude Code; the chat keeps reading as running.
+   */
+  waitingOnTasks?: boolean
 }
+
+/** After the last background task ends between turns, how long to wait for Claude Code to start a turn about it. */
+export const taskTimings = { turnWaitMs: 15_000 }
 
 /**
  * How long a stop waits at each step before trying something stronger: Claude Code's own interrupt
@@ -329,6 +337,16 @@ export async function stop(chatId: string, opts: { force?: boolean; by?: string 
   }
   if (opts.force) return forceStop(r)
   const stopping = r.stopping
+  // Claude already answered; only background tasks keep the process up. No turn is left to interrupt,
+  // so close it now (taking the tasks with it) instead of waiting for a result that won't come.
+  if (r.waitingOnTasks) {
+    const tree = snapshotTree(r.pid).then((t) => (stopping.tree = t))
+    r.abort.abort()
+    if (!(await within(r.done.then(() => true), stopTimings.killMs, false))) return forceStop(r)
+    await tree
+    await killLeftovers(stopping.tree ?? [])
+    return
+  }
   // What the turn has running now, to clean up if closing it leaves anything behind.
   const tree = snapshotTree(r.pid).then((t) => (stopping.tree = t))
   if (!r.query || !(await within(r.query.interrupt().then(() => true), stopTimings.interruptMs, false))) r.abort.abort()
@@ -502,6 +520,11 @@ export async function send(
   }
   let turnOk = false
   let lingerTimer: ReturnType<typeof setTimeout> | undefined
+  let taskWaitTimer: ReturnType<typeof setTimeout> | undefined
+  const stopWaitingOnTasks = () => {
+    clearTimeout(taskWaitTimer)
+    r.waitingOnTasks = false
+  }
 
   try {
     if (chat.model === 'codex') {
@@ -587,7 +610,12 @@ export async function send(
     }
     const first = expandShortcuts(prompt, extras)
     const channel = inputChannel(sdkUserMessage(turnPrefix ? `${turnPrefix}\n\n${first}` : first, images), turnDone)
-    r.push = (t, imgs, mode) => channel.push(sdkUserMessage(expandShortcuts(t, extras), imgs, mode === 'steer' ? 'next' : 'later'))
+    r.push = (t, imgs, mode) => {
+      const ok = channel.push(sdkUserMessage(expandShortcuts(t, extras), imgs, mode === 'steer' ? 'next' : 'later'))
+      // A message sent while only background tasks run starts a new turn, which ends with its own result.
+      if (ok) stopWaitingOnTasks()
+      return ok
+    }
     const q = query({
       prompt: channel.input as never,
       options: {
@@ -640,7 +668,17 @@ export async function send(
       if (applyTaskEvent(tasks, msg)) {
         liveTaskList.set(chat.id, runningTasks(tasks))
         emit(chat.id, { tasks: runningTasks(tasks) })
+        // The last task is done. Claude Code usually starts a turn to report on it; if it doesn't, end here.
+        if (r.waitingOnTasks && !runningTasks(tasks).length) {
+          clearTimeout(taskWaitTimer)
+          taskWaitTimer = setTimeout(() => {
+            r.waitingOnTasks = false
+            endTurn()
+          }, taskTimings.turnWaitMs)
+        }
       }
+      // Claude is working on its own again (say, reporting on a finished task): that turn ends with a result.
+      if (r.waitingOnTasks && (msg.type === 'assistant' || msg.type === 'stream_event') && !msg.parent_tool_use_id) stopWaitingOnTasks()
       switch (msg.type) {
         case 'rate_limit_event':
           limitHit = limitFromEvent(msg, Date.now()) ?? limitHit
@@ -767,8 +805,11 @@ export async function send(
           // The next queued message starts now; the rest still wait.
           r.queued = (queuedLeft > 0 ? r.queued.slice(-queuedLeft) : r.queued).slice(1)
           turnOk = msg.subtype === 'success' && !msg.is_error
+          // Closing the input now would leave a background task running out of reach: its Stop and any new
+          // message need the input. Keep it open, and the chat running, until the tasks end.
+          const tasksRunning = runningTasks(tasks).length > 0
           // A message queued while this turn ran gets its own turn and result; keep the input open for it.
-          if (waitsForSuggestion({ enabled: suggest, resumed: !!resume, ok: turnOk, planMode: !!chat.planMode, stopping: false, queued: queuedLeft > 0 })) {
+          if (waitsForSuggestion({ enabled: suggest, resumed: !!resume, ok: turnOk, planMode: !!chat.planMode, stopping: false, queued: queuedLeft > 0, tasksRunning })) {
             // Closing the input now would cancel the suggested next prompt that follows the result. The
             // turn is over for everyone else: the chat reads as idle and a new message takes over.
             r.lingering = true
@@ -779,7 +820,8 @@ export async function send(
             }
             lingerTimer = setTimeout(r.endLinger, SUGGESTION_WAIT_MS)
             chat.status = 'idle'
-          } else if (!(queuedLeft > 0)) endTurn()
+          } else if (tasksRunning && !(queuedLeft > 0)) r.waitingOnTasks = true
+          else if (!(queuedLeft > 0)) endTurn()
           // Claude Code only ends a turn under an active /goal once the goal is met or cleared.
           if (turnOk && chat.goal) chat.goal = undefined
           if (!turnOk) {
@@ -845,6 +887,7 @@ export async function send(
     }
   } finally {
     clearTimeout(lingerTimer)
+    stopWaitingOnTasks()
     endTurn()
     const stopped = r.stopping
     if (stopped) chat.status = 'idle'

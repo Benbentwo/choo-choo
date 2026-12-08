@@ -5,7 +5,7 @@
 | Status | Shipped (PR #49) |
 | Owner | Claude (project thread) |
 | Requested by | Ben, 2026-11-06 ("Quick wins, then managers" from the Claude Code docs survey) |
-| Last updated | 2026-11-24 |
+| Last updated | 2026-12-08 |
 
 ## Problem
 
@@ -34,7 +34,7 @@ Claude Code has session features that Choo Choo chats couldn't reach: auto mode,
 - **Compact conversation.** Sends `/compact`.
 - **Output style.** Settings > Prompts > Output style sets the style for every Claude chat: Claude Code's setting (the default: whatever `~/.claude/settings.json` says), Default, each style Claude Code reports (its built-ins, such as Concise, Explanatory, Learning and Proactive, plus styles from plugins and `~/.claude/output-styles`), or Custom, which shows a box for your own prompt. Custom runs on top of Claude Code's Default style and adds the prompt to the end of the system prompt under "# Output style". The model menu's Output style section lets one chat pick its own: Settings default (shows which), Default, the same styles plus the repo's `.claude/output-styles`, and Custom when a custom prompt is saved. A change applies from a chat's next message.
 - **Claude Code /code-review.** A button in the Review tab runs Claude Code's built-in review skill, labelled apart from Choo Choo's own Draft review comments ([Review tab](review.md)). Findings it reports with its ReportFindings tool show in the Review list and inline in diffs. CONFIRMED findings count as high and PLAUSIBLE ones as medium.
-- **Background tasks.** While a turn runs, background shells, subagents and workflows are listed above the composer with their latest progress and a Stop button.
+- **Background tasks.** While a turn runs, background shells, subagents and workflows are listed above the composer with their latest progress and a Stop button. When Claude answers but a task it started is still running, the chat keeps reading as running until the task ends: each task's Stop still works, the composer's Stop ends everything at once, and a new message goes straight to Claude as its next turn.
 
 ## Requirements
 
@@ -43,6 +43,7 @@ Claude Code has session features that Choo Choo chats couldn't reach: auto mode,
 3. A goal clears when Claude Code reports it cleared (`active_goal` with no value), when the person sends `/goal clear`, or when a turn finishes successfully. Claude Code only ends a turn under a goal once the goal is resolved.
 4. A spend cap of 0 or empty means no cap. A chat's cap overrides the Settings default.
 5. A message sent while Claude is working goes into the running turn's streaming input. Settings > General "Messages sent while Claude works" picks how: Steer (default) sends it with priority `next`, so Claude Code folds it in at the next tool step; Queue sends it with priority `later`, so it runs as its own turn afterwards. The turn's input stays open while Claude Code reports queued sends (`queued_turn_count`). When the turn can't take a message (Codex, or the turn is ending), it waits and is sent when the turn finishes.
+8. A turn's input stays open while any background task it started is still running, even after Claude's result, so `stopTask` and new messages still reach Claude Code (both travel over that input). It closes once the last task ends and Claude Code doesn't start a turn about it within `taskTimings.turnWaitMs`, or when a later turn ends with no task running. Stop in that state closes the process straight away instead of waiting for an interrupt that has no turn to end.
 6. A chat's output style wins over the Settings one. With neither, Choo Choo passes no style, so Claude Code's own setting applies. Custom with an empty prompt behaves like no style.
 7. The style list comes from Claude Code (`available_output_styles` from an idle session started with user settings, once per launch), so new built-in and plugin styles show up without an app change. When Claude Code can't be asked, the list falls back to Explanatory and Learning.
 

@@ -15,8 +15,9 @@ export const SUGGESTION_WAIT_MS = 10_000
  * Whether a finished turn should wait for a suggestion. Claude Code skips the first turn of a session,
  * failed turns and plan mode, so there is nothing to wait for then.
  */
-export function waitsForSuggestion(t: { enabled: boolean; resumed: boolean; ok: boolean; planMode: boolean; stopping: boolean; queued: boolean }): boolean {
-  return t.enabled && t.resumed && t.ok && !t.planMode && !t.stopping && !t.queued
+export function waitsForSuggestion(t: { enabled: boolean; resumed: boolean; ok: boolean; planMode: boolean; stopping: boolean; queued: boolean; tasksRunning?: boolean }): boolean {
+  // A background task still running keeps the turn open instead (see waitingOnTasks in main/agent.ts).
+  return t.enabled && t.resumed && t.ok && !t.planMode && !t.stopping && !t.queued && !t.tasksRunning
 }
 
 /** A suggestion as the composer shows it: one line, trimmed. Empty means none. */
