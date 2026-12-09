@@ -596,6 +596,8 @@ export interface Settings extends AppearanceSettings {
   prsHidden?: string[]
   /** Repos ("owner/repo") folded on the PRs page: only the repo header and its PR count show. */
   prsCollapsed?: string[]
+  /** Default project per repo ("owner/repo", lowercase → project id): its PRs open in that project, so AI reviews follow its memory. */
+  prsDefaultProject?: Record<string, string>
   /** Sidebar rows hidden with right-click > Hide from sidebar (keys from shared/sidebarHidden.ts). */
   sidebarHidden?: string[]
   /** Projects collapsed in the sidebar (repo ids): only the project row shows. */
