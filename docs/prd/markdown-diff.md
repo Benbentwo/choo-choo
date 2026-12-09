@@ -18,6 +18,7 @@ Code diffs were also drawn in a single color, so the green and red rows lost the
 - Markdown files' diffs open as the rendered document, with what changed marked block by block.
 - You can leave a comment on a rendered block, and it goes to the agent or into your GitHub review exactly like a comment on code lines.
 - Every code diff keeps syntax colors on its added, removed and context rows, together with the word-level highlights.
+- Terraform and other HCL files (`.tf`, `.tfvars`, `.hcl`, and `hcl`/`terraform` code fences) are colored too, though `@codemirror/language-data` has no HCL.
 
 ## Non-goals
 
@@ -51,6 +52,7 @@ Code diffs were also drawn in a single color, so the green and red rows lost the
 ## Design
 
 - `src/renderer/src/syntax.ts`: Lezer parsers from `@codemirror/language-data` (each language is its own lazy chunk). `highlightDiff` tokenizes each hunk's new side (context + added) and old side (context + removed) so strings and comments that span lines stay colored. `mergeRuns` cuts a line at syntax and word-diff boundaries so both are drawn.
+- `src/renderer/src/hcl.ts`: a small stream tokenizer for HCL, used by `parserFor` and `parserForLang` before they look in `@codemirror/language-data`.
 - Colors: `SYNTAX_DARK` / `SYNTAX_LIGHT` in `src/shared/themes.ts`, applied as `--syn-*` variables by `appearance.ts`, used by `.syn-*` classes in `styles.css`.
 - `src/renderer/src/mdPreview.ts`: `markdownBlocks` (via `@lezer/markdown` with GFM) and `previewBlocks`, which turns a full-context diff into the ordered list of blocks with status and line ranges; `clampToDiff` narrows a block to the PR's diff lines. `blockWordMarks` pairs old and new blocks and runs `wordDiff` on their source; `rehypeMarkRanges` maps those source ranges onto the rendered text nodes by their source positions and wraps them in spans.
 - `src/renderer/src/components/MarkdownDiff.tsx` renders the blocks with react-markdown; `MermaidDiagram.tsx` draws ```mermaid blocks (`mermaidSource` in `mdPreview.ts` spots them); `mermaid` is loaded on first use as its own chunk. `DiffView.tsx` owns selection, the comment box and placement, shared with the code view.
