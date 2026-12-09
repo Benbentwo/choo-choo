@@ -19,6 +19,15 @@ export function waitsForSuggestion(t: { enabled: boolean; resumed: boolean; ok: 
   return t.enabled && t.resumed && t.ok && !t.planMode && !t.stopping && !t.queued
 }
 
+/**
+ * Whether a message from Claude Code shows it working again after a result, so the turn isn't over.
+ * A result can come early (say a `0 turns` one for a leftover background-task notice) and the real
+ * work follows; the turn must stop lingering then, or messages sent meanwhile go nowhere.
+ */
+export function resumesWork(msg: { type?: string; parent_tool_use_id?: string | null }): boolean {
+  return (msg.type === 'assistant' || msg.type === 'stream_event') && !msg.parent_tool_use_id
+}
+
 /** A suggestion as the composer shows it: one line, trimmed. Empty means none. */
 export function cleanSuggestion(s: unknown): string {
   return typeof s === 'string' ? s.replace(/\s+/g, ' ').trim().slice(0, 500) : ''
