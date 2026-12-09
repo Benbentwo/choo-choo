@@ -36,7 +36,7 @@ export function ChatView({ chat }: { chat: Chat }) {
     return { items, children }
   }, [all])
   const pendingCount = useStore((s) => s.permissions[chat.id]?.length ?? 0)
-  const compact = useStore((s) => s.settings.chatFormat === 'compact')
+  const compact = useStore((s) => s.settings.chatFormat !== 'full')
   // /clear empties Claude's context, so everything before the latest one folds away behind a divider.
   const [showEarlier, setShowEarlier] = useState(false)
   const clearAt = useMemo(() => lastClear(items), [items])
