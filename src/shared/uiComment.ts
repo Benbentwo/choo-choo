@@ -21,6 +21,8 @@ export interface CommentSubmit extends CommentPayload {
   target: CommentTarget
   /** Attach the whole window too. Off by default in packaged builds: it can show private repos and code. */
   includeFull: boolean
+  /** Workspace target: the project (RepoGroup id) to open the workspace in, so it lists under that project. */
+  projectId?: string
 }
 
 export interface BuildInfo {
@@ -33,6 +35,8 @@ export interface BuildInfo {
 export interface CommentInfo extends BuildInfo {
   targets: CommentTarget[]
   defaultTarget: CommentTarget
+  /** Added repos that are choo-choo checkouts (origin or upstream), for picking the default project. */
+  repoIds: string[]
 }
 
 export type CommentResult =
@@ -55,6 +59,14 @@ export function showCommentBubble(o: { setting: boolean | undefined; active: boo
 
 export function defaultCommentTarget(packaged: boolean): CommentTarget {
   return packaged ? 'workspace' : 'local'
+}
+
+/**
+ * The project a comment's workspace opens in by default: the first project (sidebar order) that already
+ * holds a choo-choo checkout, else none. The person can pick another project, or none, in the composer.
+ */
+export function defaultCommentProject(groups: { id: string; repoIds: string[] }[], repoIds: string[]): string {
+  return groups.find((g) => g.repoIds.some((r) => repoIds.includes(r)))?.id ?? ''
 }
 
 export const TARGET_LABELS: Record<CommentTarget, string> = {

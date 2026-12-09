@@ -31,6 +31,9 @@ export interface UiCommentDeps {
   reposRoot: string
   addRepo(path: string): Promise<Repo>
   createWorkspace(repoId: string, opts: { baseRef: string; branch: string }): Promise<{ workspace: Workspace; chat: Chat }>
+  projectExists(id: string): boolean
+  /** Opens the workspace in a project, adding the repo to the project if it lacks it (ws:setProject). */
+  setProject(workspaceId: string, projectId: string): void
   sendToChat(chat: Chat, text: string, images: string[]): void
 }
 
@@ -40,12 +43,13 @@ export function buildInfo(): BuildInfo {
 }
 
 export function registerUiComment(deps: UiCommentDeps) {
-  ipcMain.handle('uiComment:info', (): CommentInfo => {
+  ipcMain.handle('uiComment:info', async (): Promise<CommentInfo> => {
     const b = buildInfo()
     return {
       ...b,
       targets: commentTargets(b.packaged),
-      defaultTarget: defaultCommentTarget(b.packaged)
+      defaultTarget: defaultCommentTarget(b.packaged),
+      repoIds: await chooChooRepoIds(deps)
     }
   })
   ipcMain.handle('uiComment:submit', async (_e, p: CommentSubmit): Promise<CommentResult> => {
@@ -97,6 +101,7 @@ function writeLocal(p: CommentSubmit, shots: Shots, win: BrowserWindow): string 
 }
 
 async function openWorkspace(deps: UiCommentDeps, p: CommentSubmit, shots: Shots): Promise<CommentResult> {
+  if (p.projectId && !deps.projectExists(p.projectId)) throw new Error('That project no longer exists. Pick another one.')
   const { repo, fork } = await chooChooRepo(deps)
   const remote = fork ? 'upstream' : 'origin'
   await git(repo.path, ['fetch', remote, 'main', '--quiet']).catch(() => undefined)
@@ -108,6 +113,7 @@ async function openWorkspace(deps: UiCommentDeps, p: CommentSubmit, shots: Shots
     baseRef,
     branch
   })
+  if (p.projectId) deps.setProject(workspace.id, p.projectId)
   const images = [`data:image/png;base64,${shots.element.toString('base64')}`]
   const names = ['a screenshot of the element']
   if (p.includeFull) {
@@ -121,6 +127,16 @@ async function openWorkspace(deps: UiCommentDeps, p: CommentSubmit, shots: Shots
     chatId: chat.id,
     branch
   }
+}
+
+/** Added repos that are choo-choo checkouts, by `origin` or `upstream` (a fork). */
+async function chooChooRepoIds(deps: UiCommentDeps): Promise<string[]> {
+  const ids: string[] = []
+  for (const r of deps.repos()) {
+    if (!existsSync(r.path)) continue
+    if (isUpstreamRemote(await remoteUrl(r.path, 'origin')) || isUpstreamRemote(await remoteUrl(r.path, 'upstream'))) ids.push(r.id)
+  }
+  return ids
 }
 
 /** A choo-choo checkout to branch from: one already added, else a fresh clone (of a fork without push access). */
