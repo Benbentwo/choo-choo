@@ -20,7 +20,7 @@ Artifacts open as claude.ai's own web page in an Electron `<webview>`, the way a
 - No script is injected into the page, and the app neither reads what it shows nor drives it. It's a person looking at a web page, not automated access.
 - `<webview>` exists only in the app window's own top frame (Electron doesn't define it in child frames, checked on Electron 45), so add-on frames can't make one, let alone script it.
 - Every webview is checked as it attaches (`will-attach-webview` in `src/main/artifacts.ts`): only that session, only a claude.ai page, no preload, no Node, sandboxed, context isolated.
-- The pane's main frame stays on claude.ai, claude.site and claudeusercontent.com. Other links open in the default browser. Sign-in steps on other sites (Google, Apple, a company's single sign-on) go to a separate sign-in window, which allows any https page and closes once it's back on claude.ai.
+- The pane's main frame stays on claude.ai, claude.site and claudeusercontent.com. Other links open in the default browser. Sign-in steps on other sites (Google, Apple, a company's single sign-on) go to a separate sign-in window, which allows any https page and closes once it's back on claude.ai. Popups from that window (Google, Apple) open as real popups on the same session, because they hand their result back to the page that opened them.
 - Frames inside the page are left to claude.ai's own Content-Security-Policy, which already limits them.
 - Pages may write to the clipboard and go full screen; every other permission is refused.
 - The pane's user agent drops the `Electron/…` and app tokens, because some sign-in providers refuse browsers that name Electron. It is Chromium, and says so.
