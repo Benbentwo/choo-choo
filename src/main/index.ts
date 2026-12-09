@@ -1746,6 +1746,20 @@ function registerIpc() {
     if (!pr) throw new Error('No pull request for this branch')
     await gh.markPrReady(ws.path, pr.number)
   })
+  h('pr:description', async (id: string) => {
+    const ws = await wsForPr(id)
+    const pr = await gh.prForBranch(ws.path, prRef(ws))
+    if (!pr) throw new Error('No pull request for this branch')
+    return gh.prDescription(ws.path, pr.number)
+  })
+  h('pr:editDescription', async (id: string, title: string, body: string) => {
+    if (!title.trim()) throw new Error('The PR needs a title')
+    const ws = await wsForPr(id)
+    const pr = await gh.prForBranch(ws.path, prRef(ws))
+    if (!pr) throw new Error('No pull request for this branch')
+    await gh.editPrDescription(ws.path, pr.number, title.trim(), body)
+    send('pr:changed', ws.id)
+  })
   h('pr:update', async (id: string) => {
     const ws = await wsForPr(id)
     const pr = await gh.prForBranch(ws.path, prRef(ws))

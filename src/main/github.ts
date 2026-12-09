@@ -27,6 +27,23 @@ export async function markPrReady(cwd: string, number: number) {
   await exec('gh', ['pr', 'ready', String(number)], { cwd })
 }
 
+/** The PR's title and description (body), as on GitHub. */
+export async function prDescription(cwd: string, number: number): Promise<{ title: string; body: string }> {
+  const { stdout } = await exec('gh', ['pr', 'view', String(number), '--json', 'title,body'], { cwd })
+  const v = JSON.parse(stdout) as { title?: string; body?: string }
+  return { title: v.title ?? '', body: v.body ?? '' }
+}
+
+/** Replaces the PR's title and description. `--flag=value` so text starting with "-" isn't read as a flag. */
+export async function editPrDescription(cwd: string, number: number, title: string, body: string) {
+  try {
+    await exec('gh', ['pr', 'edit', String(number), `--title=${title}`, `--body=${body}`], { cwd })
+  } catch (e) {
+    const err = e as { stderr?: string; message?: string }
+    throw new Error((err.stderr || err.message || 'Could not update the PR description').trim())
+  }
+}
+
 /** How many commits the PR's base branch has that its own branch lacks; undefined when GitHub can't say. */
 export async function prBehindBy(cwd: string, pr: PrInfo): Promise<number | undefined> {
   const path = comparePath(pr)
