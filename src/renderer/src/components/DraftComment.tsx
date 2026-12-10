@@ -18,8 +18,11 @@ export function SuggestionDiff({ code, original }: { code: string; original?: st
     <div className="my-1.5 overflow-hidden rounded-md border border-line" data-testid="suggestion">
       <div className="border-b border-line bg-raised px-2 py-0.5 text-[11px] text-faint">Suggested change</div>
       <div className="selectable overflow-x-auto bg-bg py-0.5 font-mono text-[11.5px] leading-[18px]">
-        {(original ?? []).map((t, i) => row('del', t, i))}
-        {added.map((t, i) => row('add', t, i))}
+        {/* As wide as the longest line, so each row's red/green runs the full width when scrolled. */}
+        <div className="w-max min-w-full">
+          {(original ?? []).map((t, i) => row('del', t, i))}
+          {added.map((t, i) => row('add', t, i))}
+        </div>
       </div>
     </div>
   )
