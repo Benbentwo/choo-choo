@@ -120,6 +120,14 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   },
   {
     version: '0.5.1',
+    id: 'duet-auto-mode',
+    title: 'Always allow Claude Duet’s messages',
+    body: 'The Claude Duet dispatcher now starts in auto mode, so the Claude app’s “Always allow messages” switch works and you stop approving each message. It runs on Sonnet at low thinking; change either in Settings › Integrations.',
+    gif: 'duet-auto-mode.gif',
+    action: { kind: 'settings', tab: 'integrations' }
+  },
+  {
+    version: '0.5.1',
     id: 'pr-default-project',
     title: 'Open a repo’s PRs in a project',
     body: 'On the PRs page, pick a default project on a repo’s header. Every PR you open from that repo then lands in the project, so its AI review follows the project’s memory.',

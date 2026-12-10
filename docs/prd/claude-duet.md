@@ -2,10 +2,10 @@
 
 | | |
 |---|---|
-| Status | In review (PR #221) |
+| Status | Shipped (PR #221); auto mode and model picker added 2026-12-10 |
 | Owner | Ben |
 | Requested by | Ben, 2026-12-04 |
-| Last updated | 2026-12-04 |
+| Last updated | 2026-12-10 |
 
 ## Problem
 
@@ -32,6 +32,8 @@ Settings › Integrations › **Claude Duet**:
 - **Repos it may use**: All repos (default), or Only these: repos grouped by GitHub owner, where ticking an owner allows all its repos, including ones added later. A project shows up only when all its repos are allowed.
 - **Start new workspaces in plan mode**: on by default.
 - **Ask me first**: off by default. When on, every start or message waits for Allow in a Choo Choo dialog (10 minutes, then it counts as Deny). Reading never asks.
+- **Start in auto mode**: on by default. The dispatcher runs in Claude Code's auto permission mode, so the Claude app's "Always allow messages" switch (on its "Message to Claude" prompt) works and the person stops approving each message Duet sends. That switch is greyed out unless the session is in auto mode. Off: `dontAsk`, as before.
+- **Dispatcher model** and **Thinking**: Sonnet at Low by default, since it only routes requests (Ben, 2026-12-10). Haiku, Opus and Fable can be picked. Changing the mode, model or thinking restarts the dispatcher.
 - **Restart**, and **Show terminal**.
 
 In Duet: "Ask my Choo Choo dispatcher session to start a workspace in my-app that fixes the login redirect."
@@ -43,7 +45,8 @@ In Duet: "Ask my Choo Choo dispatcher session to start a workspace in my-app tha
 3. Its tools: `overview`, `send_to_project`, `send_to_thread`, `start_workspace`, `message_workspace`, `read`. Everything is filtered by the repo allowlist.
 4. Everything it sends starts with `[From Claude Duet]`, so threads and workspaces know where it came from.
 5. At most 3 workspaces it started run at once.
-6. Shell, file edits and web tools are denied; anything not allowed is refused without a prompt (`--permission-mode dontAsk`).
+6. Shell, file reads and edits, web tools and subagents are denied by rule, which holds in every mode. In auto mode (the default) Claude Code's classifier decides on any other tool, such as one from the person's own MCP servers; with auto mode off it is refused without a prompt (`--permission-mode dontAsk`).
+7. The model and thinking level go in the `--settings` file (`model`, `effortLevel`) and in `ANTHROPIC_MODEL` / `CLAUDE_CODE_EFFORT_LEVEL` for the dispatcher process, which outrank a model or level saved in the person's own Claude Code settings. `effortLevel` doesn't take Max, so Max comes from the environment only.
 
 ## Design
 
@@ -71,7 +74,7 @@ Without a working terminal (a broken node-pty build, or the cloud container that
 
 ## Rollout
 
-Off by default. `normalizeDuet` fills the setting for existing saves.
+Off by default. `normalizeDuet` fills the setting for existing saves, so people who already use it move to auto mode on Sonnet at Low on their next start. If an organization turns auto mode off, Claude Code starts the session in its default mode instead; turn the switch off to get `dontAsk` back.
 
 ## Open questions
 

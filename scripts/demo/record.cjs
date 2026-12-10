@@ -784,8 +784,17 @@ const scenes = {
       await d.wait(900)
       await d.click(d.page.locator('input[type=checkbox]').last())
       await d.page.getByText('Connected', { exact: true }).first().waitFor({ timeout: 15_000 })
-      await d.wait(1800)
+      await d.wait(1200)
       await d.shot?.('1-connected')
+      // It starts in auto mode, so the Claude app can always allow its messages, on a light model.
+      const model = d.page.getByLabel('Dispatcher model')
+      await d.page.getByRole('button', { name: 'Restart', exact: true }).scrollIntoViewIfNeeded()
+      await d.wait(400)
+      await d.moveTo(d.page.locator('label', { hasText: 'Start in auto mode' }).locator('input').first(), 600)
+      await d.wait(1400)
+      await d.moveTo(model, 500)
+      await d.wait(1400)
+      await d.shot?.('2-auto-mode')
       await d.page.keyboard.press('Escape')
       const row = d.side('Save cart items for later')
       await row.waitFor({ timeout: 30_000 })
@@ -793,7 +802,7 @@ const scenes = {
       await d.click(row)
       await d.page.getByText("I'll wait for your OK", { exact: false }).first().waitFor({ timeout: 40_000 })
       await d.wait(2500)
-      await d.shot?.('2-planned')
+      await d.shot?.('3-planned')
     }).finally(() => delete process.env.CHOO_DEMO_DUET)
   },
 

@@ -8,8 +8,10 @@ import {
   BRIDGE_SCRIPT,
   DUET_PREFIX,
   dispatcherArgs,
+  dispatcherEnv,
   dispatcherSettings,
   handleRpc,
+  launchKey,
   lineReader,
   mcpConfig,
   normalizeDuet,
@@ -51,7 +53,19 @@ const call = (host: DuetHost, name: string, args: Record<string, unknown>) =>
 
 describe('duet settings', () => {
   it('fills defaults: off, plan first, no approvals, every repo', () => {
-    expect(normalizeDuet(undefined)).toEqual({ enabled: false, scope: 'all', repoIds: [], owners: [], planFirst: true, askFirst: false })
+    expect(normalizeDuet(undefined)).toEqual({
+      enabled: false,
+      scope: 'all',
+      repoIds: [],
+      owners: [],
+      planFirst: true,
+      askFirst: false,
+      autoMode: true,
+      model: 'sonnet',
+      effort: 'low'
+    })
+    expect(normalizeDuet({ model: 'codex' as never, effort: 'huge' as never, autoMode: false })).toMatchObject({ model: 'sonnet', effort: 'low', autoMode: false })
+    expect(normalizeDuet({ model: 'haiku', effort: 'max' })).toMatchObject({ model: 'haiku', effort: 'max' })
     expect(normalizeDuet({ repoIds: ['a', 'a', 3 as unknown as string] }).repoIds).toEqual(['a'])
   })
   it('allows every repo, or the picked repos and every repo of a picked owner', () => {
@@ -70,13 +84,35 @@ describe('dispatcher files', () => {
     const s = dispatcherSettings()
     expect(s.enabledMcpjsonServers).toEqual(['choo-choo'])
     expect(s.permissions.allow).toEqual(TOOLS.map((t) => `mcp__choo-choo__${t.name}`))
-    expect(s.permissions.deny).toEqual(expect.arrayContaining(['Bash', 'Edit', 'Write', 'WebFetch']))
+    expect(s.permissions.deny).toEqual(expect.arrayContaining(['Bash', 'Edit', 'Write', 'Read', 'Glob', 'Grep', 'WebFetch', 'Agent']))
   })
-  it('runs Remote Control in dontAsk mode, so nothing outside the allow list runs', () => {
+  const mode = (a: string[]) => a[a.indexOf('--permission-mode') + 1]
+  it('runs Remote Control in auto mode by default, so the Claude app can always allow messages', () => {
     const a = dispatcherArgs('/d/settings.json')
     expect(a[0]).toBe('remote-control')
     expect(a.slice(-2)).toEqual(['--settings', '/d/settings.json'])
-    expect(a.slice(a.indexOf('--permission-mode'), a.indexOf('--permission-mode') + 2)).toEqual(['--permission-mode', 'dontAsk'])
+    expect(mode(a)).toBe('auto')
+    expect(dispatcherSettings().permissions.defaultMode).toBe('auto')
+  })
+  it('falls back to dontAsk when auto mode is off', () => {
+    const d = normalizeDuet({ autoMode: false })
+    expect(mode(dispatcherArgs('/d/settings.json', d))).toBe('dontAsk')
+    expect(dispatcherSettings(d).permissions.defaultMode).toBe('dontAsk')
+  })
+  it('starts on a light model at low thinking, and on the picked one', () => {
+    expect(dispatcherSettings()).toMatchObject({ model: 'sonnet', effortLevel: 'low' })
+    expect(dispatcherEnv()).toEqual({ ANTHROPIC_MODEL: 'sonnet', CLAUDE_CODE_EFFORT_LEVEL: 'low' })
+    const d = normalizeDuet({ model: 'haiku', effort: 'max' })
+    expect(dispatcherSettings(d).model).toBe('haiku')
+    // effortLevel doesn't take max; the environment carries it.
+    expect('effortLevel' in dispatcherSettings(d)).toBe(false)
+    expect(dispatcherEnv(d).CLAUDE_CODE_EFFORT_LEVEL).toBe('max')
+  })
+  it('changes its launch key only when mode, model or effort change', () => {
+    const d = normalizeDuet({ enabled: true })
+    expect(launchKey({ ...d, scope: 'picked' } as typeof d)).toBe(launchKey(d))
+    expect(launchKey({ ...d, model: 'haiku' })).not.toBe(launchKey(d))
+    expect(launchKey({ ...d, autoMode: false })).not.toBe(launchKey(d))
   })
   it('passes the socket and token to the bridge through env', () => {
     const c = mcpConfig({ node: '/x/node', nodeEnv: { ELECTRON_RUN_AS_NODE: '1' }, bridge: '/d/b.cjs', socket: '/d/s', token: 'tok' })

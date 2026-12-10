@@ -19,13 +19,16 @@ import {
   BRIDGE_SCRIPT,
   DUET_TERMINAL_ID,
   dispatcherArgs,
+  dispatcherEnv,
   dispatcherInstructions,
   dispatcherSettings,
   handleRpc,
+  launchKey,
   lineReader,
   mcpConfig,
   restartDelay,
   sameSecret,
+  type DispatcherLaunch,
   type DuetHost,
   type DuetStatus,
   type RpcRequest
@@ -42,6 +45,8 @@ export interface Runtime {
   nodeEnv: Record<string, string>
   version: string
   host: DuetHost
+  /** Mode, model and effort from Settings, read on every launch. */
+  launch: () => DispatcherLaunch
   onData: (id: string, d: string) => void
   onExit: (id: string, code: number) => void
   changed: () => void
@@ -130,7 +135,7 @@ function serve(r: Runtime, path: string): Promise<void> {
 const workDir = (r: Runtime) => join(r.dir, 'session')
 const settingsFile = (r: Runtime) => join(r.dir, 'settings.json')
 
-/** Writes the dispatcher's files: instructions, MCP bridge and permissions. Rewritten on every start. */
+/** Writes the dispatcher's files: instructions, MCP bridge and permissions. Rewritten on every start; the settings file on every launch. */
 function writeFiles(r: Runtime, sock: string) {
   const work = workDir(r)
   mkdirSync(work, { recursive: true, mode: 0o700 })
@@ -139,8 +144,9 @@ function writeFiles(r: Runtime, sock: string) {
   writeFileSync(bridge, BRIDGE_SCRIPT)
   writeFileSync(join(work, 'CLAUDE.md'), dispatcherInstructions())
   writeFileSync(join(work, '.mcp.json'), `${JSON.stringify(mcpConfig({ node: r.node, nodeEnv: r.nodeEnv, bridge, socket: sock, token }), null, 2)}\n`, { mode: 0o600 })
-  writeFileSync(settingsFile(r), `${JSON.stringify(dispatcherSettings(), null, 2)}\n`)
 }
+
+let launchedWith = ''
 
 // Questions Claude Code asks in the terminal before Remote Control connects.
 const ASKING = /trust (this|the files)|Enable Remote Control\?|Do you trust|\(y\/n\)/i
@@ -148,7 +154,10 @@ const ASKING = /trust (this|the files)|Enable Remote Control\?|Do you trust|\(y\
 function launch() {
   const r = rt
   if (!r) return
-  const args = dispatcherArgs(settingsFile(r))
+  const how = r.launch()
+  launchedWith = launchKey(how)
+  writeFileSync(settingsFile(r), `${JSON.stringify(dispatcherSettings(how), null, 2)}\n`)
+  const args = dispatcherArgs(settingsFile(r), how)
   const command = claudeLine([claudeCommand(), ...args])
   let seen = ''
   let found = false
@@ -182,7 +191,7 @@ function launch() {
     }, next.delay)
   }
   // Remote Control needs the claude.ai sign-in; an API key would stop it from starting.
-  const env = { ANTHROPIC_API_KEY: '' }
+  const env = { ...dispatcherEnv(how), ANTHROPIC_API_KEY: '' }
   killProcess()
   pty.create(DUET_TERMINAL_ID, workDir(r), env, onData, onExit, command, `\x1b[2m$ claude ${args.map(shellQuote).join(' ')}\x1b[0m\r\n`)
   if (pty.isAlive(DUET_TERMINAL_ID)) return
@@ -255,10 +264,11 @@ export function stop() {
   r?.changed()
 }
 
-/** Starts or stops to match the setting. */
+/** Starts or stops to match the setting, and restarts it when its mode, model or effort changed. */
 export async function apply(enabled: boolean, make: () => Runtime) {
   if (enabled && !rt) await start(make())
   else if (!enabled && rt) stop()
+  else if (enabled && rt && launchedWith && launchKey(rt.launch()) !== launchedWith) restart()
 }
 
 /** Restarts the dispatcher now, for the Restart button. */
