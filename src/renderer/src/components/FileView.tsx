@@ -3,6 +3,8 @@ import type { FilePreview, Workspace } from "@shared/types";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { FindBar } from "./FindBar";
+import { FileEditor } from "./FileEditor";
+import { editKey, setEditing, useStore } from "../store";
 import { COMPONENTS, MdViewSwitch } from "./MarkdownDiff";
 import { ImageFile } from "./ImageDiff";
 import { isImageFile, isSvgFile } from "@shared/images";
@@ -23,6 +25,7 @@ export function FileView({
   line?: number;
 }) {
   const [f, setF] = useState<FilePreview | null>(null);
+  const editing = useStore((s) => !!s.editingFiles[editKey(ws.id, file)]);
   const target = useRef<HTMLTableRowElement>(null);
   const box = useRef<HTMLDivElement>(null);
   // Markdown files read as the rendered document; opened at a line (a finding, a link) they show the source there.
@@ -50,7 +53,8 @@ export function FileView({
       .then(setF, (e) =>
         setF({ path: file, content: null, reason: String(e) }),
       );
-  }, [ws.id, file]);
+    // Reloaded when editing ends, so reading shows what was saved.
+  }, [ws.id, file, editing]);
 
   if (image)
     return (
@@ -65,6 +69,16 @@ export function FileView({
   if (!f) return <div className="flex-1 p-6 text-faint">Loading…</div>;
   if (f.content === null)
     return <div className="flex-1 p-6 text-faint">{f.reason}</div>;
+  if (editing)
+    return (
+      <FileEditor
+        key={`${ws.id}:${file}`}
+        ws={ws}
+        file={file}
+        initial={f.content}
+        line={line}
+      />
+    );
   const lines = f.content.split("\n");
   if (lines[lines.length - 1] === "") lines.pop();
   return (
@@ -77,6 +91,14 @@ export function FileView({
         {markdown && <MdViewSwitch preview={preview} onChange={setView} />}
         {svg && <SvgSwitch image={false} onChange={setSvgView} />}
         <FindBar box={box} watch={f} />
+        <button
+          data-testid="file-edit"
+          className="shrink-0 rounded border border-line px-2 py-0.5 font-sans text-[12px] text-fg hover:bg-hover"
+          onClick={() => setEditing(ws.id, file, true)}
+          title="Edit this file here. Edits save on their own."
+        >
+          Edit
+        </button>
       </div>
       {preview ? (
         <div

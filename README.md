@@ -95,6 +95,11 @@ Choo Choo is an open-source, community-driven option for people who want to keep
 </p>
 
 <p align="center">
+  <img src="docs/media/gifs/file-editing.gif" alt="CartSummary.tsx's diff is open from Changes. Edit opens the file in an editor tab; Total is changed to Trip total and the tab shows Saved on its own. Claude is then asked to shorten the button label, and the editor picks up its change to the same file. Done goes back, and the diff shows both edits." width="900"><br>
+  <sub>Edit a file right where you read it. Edits save on their own, and when Claude changes the same file the editor keeps up instead of overwriting it.</sub>
+</p>
+
+<p align="center">
   <img src="docs/media/gifs/home-recent.gif" alt="Home lists Pick up where you left off: two workspaces with their PRs and a project thread whose two PRs show in its row, each with its latest message. Also show Slack and Notion mentions adds a row of a Slack thread and a Notion task that mention you; Start workspace on the Slack one opens a new workspace with that thread as its source, and Open in project on another starts a project thread that reads it and suggests what to do." width="900">
 </p>
 

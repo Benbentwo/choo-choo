@@ -164,6 +164,7 @@ const api: Api = {
   rerunCheck: inv('checks:rerun') as Api['rerunCheck'],
   getArtifacts: inv('ws:artifacts') as Api['getArtifacts'],
   readFile: inv('ws:readFile') as Api['readFile'],
+  writeFile: inv('ws:writeFile') as Api['writeFile'],
   revertTo: inv('chat:revert') as Api['revertTo'],
   saveSettings: inv('settings:save') as Api['saveSettings'],
   setZoom: (f) => webFrame.setZoomFactor(f),

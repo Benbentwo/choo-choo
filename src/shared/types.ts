@@ -673,6 +673,8 @@ export interface Settings extends AppearanceSettings {
   roleModels?: import('./roleModels').RoleModels
   /** GitHub links in chat show as short pills with a hover preview card. On unless turned off. */
   githubLinkPreviews?: boolean
+  /** Edits in a file tab save on their own a moment after typing stops; off saves only on ⌘S, leaving the tab or Done. On unless false. */
+  autoSave?: boolean
   /** claude.ai artifact links in chat open in a tab inside Choo Choo (docs/prd/artifacts.md). Off opens them in the browser. */
   artifactLinksInApp?: boolean
   /** Draw the floating comment bubble at the bottom right. ⌘⇧K and Help › Comment on Choo Choo work either way. */
@@ -825,6 +827,7 @@ export const DEFAULT_SETTINGS: Settings = {
   usageSavings: true,
   commentBubble: true,
   githubLinkPreviews: true,
+  autoSave: true,
   artifactLinksInApp: true,
   experimentalProjects: true,
   claudeBinary: 'bundled',
@@ -901,6 +904,12 @@ export interface FilePreview {
   /** Why content is null: binary, too large or missing. */
   reason?: string
 }
+
+/**
+ * What saving an edit from a file tab did. `changed`: the file on disk is no longer the text the
+ * editor started from, so nothing was written; `content` is what's on disk now (null if deleted).
+ */
+export type FileSaveResult = { ok: true } | { ok: false; reason: 'changed'; content: string | null } | { ok: false; reason: 'error'; message: string }
 
 export interface PermissionRequest {
   id: string
@@ -1262,6 +1271,8 @@ export interface Api {
   rerunCheck(workspaceId: string, link: string): Promise<void>
   getArtifacts(workspaceId: string): Promise<Artifact[]>
   readFile(workspaceId: string, path: string): Promise<FilePreview>
+  /** Saves an edit from a file tab if the file on disk is still `expected`. */
+  writeFile(workspaceId: string, path: string, content: string, expected: string | null): Promise<FileSaveResult>
   revertTo(chatId: string, itemId: string): Promise<string>
   saveSettings(patch: Partial<Settings>): Promise<Settings>
   /** Interface zoom, 1 = 100%. */

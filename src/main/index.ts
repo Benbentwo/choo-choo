@@ -4,6 +4,7 @@ import { homedir } from 'node:os'
 import { basename, join } from 'node:path'
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync, rmSync } from 'node:fs'
 import { isAbsolute, relative, resolve } from 'node:path'
+import { saveFile } from './fileSave'
 import type { LinkPreviewResult, SourceOption, WorkspaceSource } from '@shared/types'
 import type { Automation } from '@shared/automations'
 import type { Artifact, Chat, ChatItem, FeedbackOptions, FilePreview, PrInfo, PromptCustom, Repo, RepoGroup, Settings, Workspace } from '@shared/types'
@@ -1672,6 +1673,7 @@ function registerIpc() {
   h('checks:rerun', (id: string, link: string) => gh.rerunFailed(findWs(id).path, link))
   h('ws:artifacts', (id: string) => artifacts(findWs(id)))
   h('ws:readFile', (id: string, rel: string) => readPreview(findWs(id), rel))
+  h('ws:writeFile', (id: string, rel: string, content: string, expected: string | null) => saveFile(findWs(id).path, rel, content, expected))
   h('chat:revert', (id: string, itemId: string) => {
     const chat = findChat(id)
     return agent.revert(chat, findWs(chat.workspaceId), itemId)

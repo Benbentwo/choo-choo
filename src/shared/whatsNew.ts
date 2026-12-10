@@ -134,6 +134,13 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     gif: 'pr-default-project.gif'
   },
   {
+    version: '0.5.1',
+    id: 'file-editing',
+    title: 'Edit files in their tab',
+    body: 'Click Edit on a diff or a file from All files to change it right there. Edits save on their own, and if Claude changes the same file, the editor takes its change or asks which version to keep.',
+    gif: 'file-editing.gif'
+  },
+  {
     version: '0.4.1',
     id: 'claude-duet',
     title: 'Hand work over from Claude Duet',
