@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { hclLanguage, isHclFile, isHclLang } from '../src/renderer/src/hcl'
 import { highlightLines, parserFor } from '../src/renderer/src/syntax'
 
-const src = `# Scrape only ready pods.
-resource "kubernetes_manifest" "monitor" {
-  relabelings = [{
+const src = `# Keep only public files.
+resource "example_bucket" "assets" {
+  rules = [{
     regex  = "true-\${var.name}"
     action = true
     count  = 3
@@ -25,12 +25,12 @@ describe('HCL syntax colors', () => {
   })
 
   it('colors comments, block types, attributes, strings, numbers and calls', async () => {
-    expect(await parserFor('eks/main.tf')).toBe(hclLanguage().parser)
+    expect(await parserFor('infra/main.tf')).toBe(hclLanguage().parser)
     const lines = src.split('\n')
     const toks = highlightLines(src, hclLanguage().parser)
-    expect(classesOn(lines[0], toks[0])).toEqual({ '# Scrape only ready pods.': 'syn-comment' })
-    expect(classesOn(lines[1], toks[1])).toMatchObject({ resource: 'syn-keyword', '"kubernetes_manifest"': 'syn-string' })
-    expect(classesOn(lines[2], toks[2])).toEqual({ relabelings: 'syn-property' })
+    expect(classesOn(lines[0], toks[0])).toEqual({ '# Keep only public files.': 'syn-comment' })
+    expect(classesOn(lines[1], toks[1])).toMatchObject({ resource: 'syn-keyword', '"example_bucket"': 'syn-string' })
+    expect(classesOn(lines[2], toks[2])).toEqual({ rules: 'syn-property' })
     expect(classesOn(lines[3], toks[3])).toMatchObject({ regex: 'syn-property' })
     expect(toks[3].some((t) => t.cls === 'syn-string')).toBe(true)
     expect(classesOn(lines[4], toks[4])).toMatchObject({ action: 'syn-property', true: 'syn-number' })
