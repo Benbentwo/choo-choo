@@ -6,7 +6,7 @@
 import { useEffect, useRef, useState } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import { TARGET_LABELS, buildLabel, showCommentBubble, type CommentInfo, type CommentResult, type CommentSubmit, type CommentTarget } from '@shared/uiComment'
+import { TARGET_LABELS, buildLabel, defaultCommentProject, showCommentBubble, type CommentInfo, type CommentResult, type CommentSubmit, type CommentTarget } from '@shared/uiComment'
 import type { AskElement, AskRequest } from '@shared/uiAsk'
 import { refreshState, useStore } from '../store'
 import { keyLabel, mod } from '../keys'
@@ -78,6 +78,11 @@ export function FeedbackOverlay() {
   const [info, setInfo] = useState<CommentInfo | null>(null)
   const [sendTo, setSendTo] = useState<CommentTarget>('local')
   const [includeFull, setIncludeFull] = useState(true)
+  // Workspace target: the project to open it in ('' for none). Defaults to the project holding choo-choo until picked.
+  const [project, setProject] = useState('')
+  const projectPicked = useRef(false)
+  const groups = useStore((s) => s.groups)
+  const projectsOn = useStore((s) => !!s.settings.experimentalProjects)
   const textRef = useRef<HTMLTextAreaElement>(null)
   // Ask: the panel above the bubbles, what the person pointed at, and the answers so far.
   const [mode, setMode] = useState<'comment' | 'ask'>('comment')
@@ -158,6 +163,11 @@ export function FeedbackOverlay() {
       }
       setTarget({ el, rect: el.getBoundingClientRect() })
       setComment('')
+      // Repos can be added since the overlay loaded, so look up the choo-choo checkouts again.
+      if (!projectPicked.current)
+        void bridge?.info().then((i) => {
+          if (!projectPicked.current) setProject(defaultCommentProject(useStore.getState().groups, i.repoIds))
+        })
       setTimeout(() => textRef.current?.focus(), 0)
     }
     window.addEventListener('mousemove', move, true)
@@ -217,7 +227,8 @@ export function FeedbackOverlay() {
         ...describe(target.el),
         rect: { x: r.x, y: r.y, width: r.width, height: r.height },
         target: sendTo,
-        includeFull
+        includeFull,
+        projectId: sendTo === 'workspace' && projectsOn && groups.some((g) => g.id === project) ? project : undefined
       })
       if (res.target === 'workspace') {
         await refreshState()
@@ -336,6 +347,26 @@ export function FeedbackOverlay() {
           >
             {HINTS[sendTo]}
           </div>
+          {sendTo === 'workspace' && projectsOn && groups.length > 0 && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 6, fontSize: 12, color: '#aaa' }}>
+              <span>Project</span>
+              <select
+                value={groups.some((g) => g.id === project) ? project : ''}
+                onChange={(e) => {
+                  projectPicked.current = true
+                  setProject(e.target.value)
+                }}
+                style={field}
+              >
+                <option value="">No project</option>
+                {groups.map((g) => (
+                  <option key={g.id} value={g.id}>
+                    {g.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
           {sendTo !== 'local' && (
             <div
               style={{

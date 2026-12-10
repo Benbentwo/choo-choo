@@ -349,11 +349,18 @@ jobs:
             --jq '[.[] | select(.isCrossRepository | not)][0].number // empty')
           if [ -n "$pr" ]; then
             gh pr edit "$pr" --body-file "$out/pr.md"
+            pr_url=$(gh pr view "$pr" --json url --jq .url)
           else
-            gh pr create --draft --base "${{ github.event.repository.default_branch }}" --head "$BRANCH" \
-              --title "$TITLE" --body-file "$out/pr.md" --label claude-issue
-            pr=$(gh pr list --head "$BRANCH" --state open --label claude-issue --json number,isCrossRepository \
-              --jq '[.[] | select(.isCrossRepository | not)][0].number')
+            # Take the new PR's URL from `gh pr create` itself. Looking it up again with
+            # `gh pr list --label` goes through search, which lags behind a just-created PR,
+            # so the number came back empty and the issue comment had no link (#177).
+            pr_url=$(gh pr create --draft --base "${{ github.event.repository.default_branch }}" --head "$BRANCH" \
+              --title "$TITLE" --body-file "$out/pr.md" --label claude-issue | grep -Eo 'https://[^ ]+/pull/[0-9]+' | tail -n 1)
+            pr=${pr_url##*/}
+          fi
+          if ! [[ "$pr" =~ ^[0-9]+$ ]]; then
+            echo "::error::Could not tell which PR was opened for $BRANCH (got '$pr_url')"
+            exit 1
           fi
           gh pr edit "$pr" --add-assignee "$ACTOR" || true
 
@@ -364,7 +371,7 @@ jobs:
           verb=opened
           [ -n "$CONTINUED" ] && verb=continued
           {
-            echo "Claude $verb the draft PR for this: #$pr. It waits for a maintainer's review and is never auto-merged."
+            echo "Claude $verb the draft PR for this: [#$pr]($pr_url). It waits for a maintainer's review and is never auto-merged."
             echo
             cat "$out/status-block.md"
           } > "$out/comment.md"

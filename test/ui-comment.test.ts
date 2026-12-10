@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { commentPrompt, commentSlug, commentTargets, defaultCommentTarget, isUpstreamRemote, issueUrl, publicSelector, showCommentBubble, sidebarVersion } from '../src/shared/uiComment'
+import { commentPrompt, commentSlug, commentTargets, defaultCommentProject, defaultCommentTarget, isUpstreamRemote, issueUrl, publicSelector, showCommentBubble, sidebarVersion } from '../src/shared/uiComment'
 
 describe('sidebarVersion', () => {
   it('shows the version in a packaged build', () => {
@@ -103,5 +103,21 @@ describe('isUpstreamRemote', () => {
     expect(isUpstreamRemote('git@github.com:benbentwo/choo-choo')).toBe(true)
     expect(isUpstreamRemote('https://github.com/someone/choo-choo.git')).toBe(false)
     expect(isUpstreamRemote('https://github.com/Benbentwo/choo-choo-addons.git')).toBe(false)
+  })
+})
+
+describe('defaultCommentProject', () => {
+  const groups = [
+    { id: 'api', repoIds: ['r-api'] },
+    { id: 'cc', repoIds: ['r-docs', 'r-cc'] },
+    { id: 'cc2', repoIds: ['r-cc'] }
+  ]
+  it('picks the first project that holds a choo-choo checkout', () => {
+    expect(defaultCommentProject(groups, ['r-cc'])).toBe('cc')
+  })
+  it('is none when no project holds one', () => {
+    expect(defaultCommentProject(groups, ['r-other'])).toBe('')
+    expect(defaultCommentProject(groups, [])).toBe('')
+    expect(defaultCommentProject([], ['r-cc'])).toBe('')
   })
 })

@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| Status | Shipped. Dev builds since PR #12; release builds open a workspace or an issue (decision [0011](../decisions/0011-release-comments-open-a-workspace.md)); the 💬 bubble shows in release builds too, with a Settings switch (2026-11-13) |
+| Status | Shipped. Dev builds since PR #12; release builds open a workspace or an issue (decision [0011](../decisions/0011-release-comments-open-a-workspace.md)); the 💬 bubble shows in release builds too, with a Settings switch (2026-11-13); workspace comments open in a project (2026-12-09) |
 | Requested by | Ben, 2026-11-06; release builds 2026-11-10 |
-| Last updated | 2026-11-10 |
+| Last updated | 2026-12-09 |
 
 ## Problem
 
@@ -37,8 +37,9 @@ Release:
 
 1. Click the 💬 Comment bubble at the bottom right, press ⌘⇧K, or use Help > Comment on Choo Choo….
 2. Click an element and type. "Send to" defaults to **choo-choo workspace**; the other choice is **GitHub issue**.
-3. **Fix it** opens a workspace on branch `comment/<slug>`, selects it, and sends Claude the note. The toast names the workspace.
-4. **Open issue** opens a prefilled issue on Benbentwo/choo-choo in the browser with the note and a text description of the element. It includes no screenshot.
+3. With projects on, a **Project** picker shows under it (Ben, 2026-12-09: "should be able to open it up in a project"). It defaults to the first project that already holds a choo-choo checkout, else *No project*; pick another project, or none, per comment.
+4. **Fix it** opens a workspace on branch `comment/<slug>`, in the chosen project (under its *No thread* work, the repo added to the project if it lacked it), selects it, and sends Claude the note. The toast names the workspace.
+5. **Open issue** opens a prefilled issue on Benbentwo/choo-choo in the browser with the note and a text description of the element. It includes no screenshot.
 
 ## Requirements
 
@@ -50,7 +51,8 @@ Release:
 6. The element screenshot is always attached to workspace comments and never to GitHub issues. The whole window is a checkbox, on in dev and off in release, because it can show private repos and code.
 7. Not signed in to `gh`: the workspace path fails with a message pointing to `gh auth login` or the issue option.
 8. The 💬 Comment bubble sits at the bottom right in dev and release builds, with the ❓ Ask button beside it ([Ask PRD](ask.md)). Settings › General › Comment bubble (on by default, `Settings.commentBubble`) hides both; ⌘⇧K and the Help menu still work, and while comment mode is on or a result is showing the bubble stays so there is a way out (`showCommentBubble` in `src/shared/uiComment.ts`).
-9. The build commit is stamped at build time (`__BUILD_COMMIT__` in `electron.vite.config.ts`).
+9. The workspace path takes an optional project. The default is `defaultCommentProject` in `src/shared/uiComment.ts`: the first project, in sidebar order, whose repos include an added choo-choo checkout (`uiComment:info` returns their ids). Choosing one is the same as Move to › that project (`setWorkspaceProject` in `src/main/index.ts`). A project deleted while the composer was open fails before any workspace is made.
+10. The build commit is stamped at build time (`__BUILD_COMMIT__` in `electron.vite.config.ts`).
 
 ## Design
 

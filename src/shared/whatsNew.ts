@@ -119,6 +119,13 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     gif: 'plan-comments.gif'
   },
   {
+    version: '0.5.1',
+    id: 'pr-default-project',
+    title: 'Open a repo’s PRs in a project',
+    body: 'On the PRs page, pick a default project on a repo’s header. Every PR you open from that repo then lands in the project, so its AI review follows the project’s memory.',
+    gif: 'pr-default-project.gif'
+  },
+  {
     version: '0.4.1',
     id: 'claude-duet',
     title: 'Hand work over from Claude Duet',

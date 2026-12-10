@@ -1,7 +1,7 @@
 import { lightsGap } from '../platform'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { TitleBarSpacer } from './TitleBarSpacer'
-import { groupByRepo, isReviewing, matchesFilter, orgsAndRepos, visiblePrs, type InboxPr, type PrFilter } from '@shared/prInbox'
+import { defaultProjectFor, withDefaultProject, groupByRepo, isReviewing, matchesFilter, orgsAndRepos, visiblePrs, type InboxPr, type PrFilter } from '@shared/prInbox'
 import { createPortal } from 'react-dom'
 import { DEFAULT_SORT, NO_FILTERS, REVIEW, SORTS, STATUS, UPDATED, activeCount, applyPrFilters, buttonLabel, sortPrs, toggleValue, valuesWithCounts, type Option, type PrFilters } from '@shared/prFilters'
 import { useStore, refreshPrInbox, openPrWorkspace, reportError, setPrReposCollapsed } from '../store'
@@ -160,20 +160,23 @@ export function PrInboxPage() {
           )}
           {groups.map((g) => (
             <section key={g.repo} className={folded(g.repo) ? 'mb-1' : 'mb-5'}>
-              <button
-                className="group/repo mb-1 flex w-full items-center gap-2 rounded-md px-2 py-0.5 text-left text-[12px] font-medium text-faint hover:bg-hover"
-                aria-expanded={!folded(g.repo)}
-                title={`${folded(g.repo) ? 'Show' : 'Hide'} this repo's PRs. Option-click to ${folded(g.repo) ? 'show' : 'hide'} every repo.`}
-                onClick={(e) => setPrReposCollapsed(e.altKey ? groups.map((x) => x.repo) : g.repo, !folded(g.repo))}
-              >
-                <IconDown width={12} height={12} className={`-ml-0.5 shrink-0 text-muted transition-transform ${folded(g.repo) ? '-rotate-90' : ''}`} />
-                <img src={`https://avatars.githubusercontent.com/${g.repo.split('/')[0]}?s=40`} alt="" className="h-4 w-4 rounded-[4px] bg-raised" />
-                <span className="text-muted group-hover/repo:text-fg">{g.repo}</span>
-                <span className={folded(g.repo) && g.prs.some((p) => p.update?.fresh) ? 'text-accent' : ''} title={folded(g.repo) && g.prs.some((p) => p.update?.fresh) ? 'Some of these PRs changed for you' : undefined}>
-                  {g.prs.length}
-                </span>
-                {!g.prs[0].repoId && <span className="rounded border border-line px-1 text-[10px] font-normal" title="Opening a PR clones this repo and adds it as a project">not added</span>}
-              </button>
+              <div className="group/head mb-1 flex items-center gap-1">
+                <button
+                  className="group/repo flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-0.5 text-left text-[12px] font-medium text-faint hover:bg-hover"
+                  aria-expanded={!folded(g.repo)}
+                  title={`${folded(g.repo) ? 'Show' : 'Hide'} this repo's PRs. Option-click to ${folded(g.repo) ? 'show' : 'hide'} every repo.`}
+                  onClick={(e) => setPrReposCollapsed(e.altKey ? groups.map((x) => x.repo) : g.repo, !folded(g.repo))}
+                >
+                  <IconDown width={12} height={12} className={`-ml-0.5 shrink-0 text-muted transition-transform ${folded(g.repo) ? '-rotate-90' : ''}`} />
+                  <img src={`https://avatars.githubusercontent.com/${g.repo.split('/')[0]}?s=40`} alt="" className="h-4 w-4 rounded-[4px] bg-raised" />
+                  <span className="text-muted group-hover/repo:text-fg">{g.repo}</span>
+                  <span className={folded(g.repo) && g.prs.some((p) => p.update?.fresh) ? 'text-accent' : ''} title={folded(g.repo) && g.prs.some((p) => p.update?.fresh) ? 'Some of these PRs changed for you' : undefined}>
+                    {g.prs.length}
+                  </span>
+                  {!g.prs[0].repoId && <span className="rounded border border-line px-1 text-[10px] font-normal" title="Opening a PR clones this repo and adds it as a project">not added</span>}
+                </button>
+                <RepoDefaultProject repo={g.repo} />
+              </div>
               {!folded(g.repo) &&
                 g.prs.map((p) => (
                   <PrRow key={key(p)} pr={p} selected={selected === key(p)} opening={opening === key(p)} onSelect={() => setSelected(key(p))} onOpen={(g) => void open(p, g)} onAuthor={() => setFilters({ authors: filters.authors.includes(p.author) ? filters.authors : [...filters.authors, p.author] })} />
@@ -303,6 +306,56 @@ function PrRow({ pr, selected, opening, onSelect, onOpen, onAuthor }: { pr: Inbo
       )}
       {menu && <Menu items={projectItems} anchor={menu === 'button' ? more.current : null} at={menu === 'button' ? undefined : menu} onClose={() => setMenu(null)} />}
     </div>
+  )
+}
+
+/**
+ * On a repo header: the project this repo's PRs open in by default, so their AI reviews follow its memory
+ * (docs/prd/review-memory.md). Shown only when there are projects; until one is set, only on hover.
+ */
+function RepoDefaultProject({ repo }: { repo: string }) {
+  const groups = useStore((s) => (s.settings.experimentalProjects ? s.groups : []))
+  const defaults = useStore((s) => s.settings.prsDefaultProject)
+  const [open, setOpen] = useState(false)
+  const btn = useRef<HTMLButtonElement>(null)
+  if (!groups.length) return null
+  const id = defaultProjectFor(repo, defaults, groups.map((g) => g.id))
+  const group = groups.find((g) => g.id === id)
+  const save = async (groupId: string | null) => {
+    try {
+      const cur = useStore.getState().settings.prsDefaultProject
+      useStore.getState().set({ settings: await window.api.saveSettings({ prsDefaultProject: withDefaultProject(cur, repo, groupId) }) })
+    } catch (e) {
+      reportError(e)
+    }
+  }
+  const items: MenuItem[] = [
+    { kind: 'label', label: `Open ${repo.split('/')[1]} PRs in` },
+    ...groups.map((g): MenuItem => ({ label: g.name, icon: <ProjectIcon group={g} />, checked: g.id === id, onClick: () => void save(g.id) })),
+    { kind: 'sep' },
+    { label: 'No project', hint: 'Use the repo memory', checked: !id, onClick: () => void save(null) }
+  ]
+  return (
+    <>
+      <button
+        ref={btn}
+        className={`flex shrink-0 items-center gap-1 rounded-md px-2 py-0.5 text-[12px] hover:bg-hover hover:text-fg ${group ? 'text-muted' : `text-faint ${open ? '' : 'invisible group-hover/head:visible'}`}`}
+        title="The project this repo's PRs open in, so AI reviews follow its memory"
+        data-testid="pr-repo-default-project"
+        onClick={() => setOpen(true)}
+      >
+        {group ? (
+          <>
+            <ProjectIcon group={group} size={12} />
+            {group.name}
+          </>
+        ) : (
+          'Default project'
+        )}
+        <IconDown width={12} height={12} className="opacity-70" />
+      </button>
+      {open && <Menu anchor={btn.current} items={items} onClose={() => setOpen(false)} />}
+    </>
   )
 }
 

@@ -28,6 +28,7 @@ type Behavior = {
 const DEFAULT: Behavior = { interrupt: 'result', abort: 'ends', exit: 'on-input-end' }
 let behave: Behavior = { ...DEFAULT }
 let interrupts = 0
+let stoppedTasks: string[] = []
 let lastQuery: { emit(msg: unknown): void } | null = null
 
 vi.mock('@anthropic-ai/claude-agent-sdk', () => ({
@@ -45,14 +46,22 @@ vi.mock('@anthropic-ai/claude-agent-sdk', () => ({
       failed = err ?? null
       wake?.()
     }
+    let inputEnded = false
     void (async () => {
       for await (const _ of prompt);
+      inputEnded = true
       if (behave.exit !== 'hangs') end()
     })()
     options.abortController.signal.addEventListener('abort', () => {
       if (behave.abort === 'ends') end(Object.assign(new Error('Claude Code process aborted by user'), { name: 'AbortError' }))
     })
     const q = {
+      // Like the real SDK, a stop_task control request can't reach Claude Code once its input has closed.
+      stopTask: async (id: string) => {
+        if (inputEnded) throw new Error('ProcessTransport is not ready for writing')
+        stoppedTasks.push(id)
+        emit({ type: 'system', subtype: 'task_notification', task_id: id, status: 'stopped' })
+      },
       interrupt: () => {
         interrupts++
         if (behave.interrupt === 'hang') return new Promise(() => {})
@@ -104,6 +113,8 @@ const marker = (chat: Chat) => items(chat).find((x) => x.kind === 'note' && x.st
 
 beforeEach(() => {
   interrupts = 0
+  stoppedTasks = []
+  agent.taskTimings.turnWaitMs = 50
   behave = { ...DEFAULT }
   agent.stopTimings.interruptMs = 50
   agent.stopTimings.closeMs = 50
@@ -265,6 +276,45 @@ describe('Stop', () => {
     await agent.stop(chat.id)
     await t.turn
     expect(store.get().chats.find((c) => c.id === chat.id)?.status).toBe('idle')
+  })
+
+  it('keeps a finished turn open while a background task runs, so its Stop and new messages get through', async () => {
+    const chat = newChat('c-task-wait')
+    chat.sdkSessionId = 's0'
+    const t = await startTurn(chat)
+    lastQuery!.emit({ type: 'system', subtype: 'task_started', task_id: 'bg-1', description: 'Wait for the checks to finish' })
+    lastQuery!.emit({ type: 'result', subtype: 'success', is_error: false, session_id: 's1' })
+    await vi.waitFor(() => expect(items(chat).some((x) => x.kind === 'result')).toBe(true))
+    expect(agent.isRunning(chat.id)).toBe(true)
+    expect(agent.pushMessage(chat, 'Also update the docs', [], 'queue', () => {})).toBe(true)
+    // The message started a new turn; it ends with its own result while the task still runs.
+    lastQuery!.emit({ type: 'assistant', message: { content: [{ type: 'text', text: 'Updated the docs.' }] } })
+    lastQuery!.emit({ type: 'result', subtype: 'success', is_error: false, session_id: 's1' })
+    await vi.waitFor(() => expect(items(chat).filter((x) => x.kind === 'result')).toHaveLength(2))
+    await agent.stopTask(chat.id, 'bg-1')
+    expect(stoppedTasks).toEqual(['bg-1'])
+    await vi.waitFor(() => expect(agent.liveTasks(chat.id)).toEqual([]))
+    // No turn about the task followed, so the chat goes idle on its own.
+    await t.turn
+    expect(agent.isRunning(chat.id)).toBe(false)
+    expect(chat.status).toBe('idle')
+  })
+
+  it('Stop ends a turn left waiting on a background task without waiting for an interrupt', async () => {
+    behave = { ...DEFAULT, exit: 'hangs' }
+    agent.stopTimings.interruptMs = 60_000
+    agent.stopTimings.closeMs = 60_000
+    const chat = newChat('c-task-stop')
+    const t = await startTurn(chat)
+    lastQuery!.emit({ type: 'system', subtype: 'task_started', task_id: 'bg-2', description: 'Watch the build' })
+    lastQuery!.emit({ type: 'result', subtype: 'success', is_error: false, session_id: 's1' })
+    await vi.waitFor(() => expect(items(chat).some((x) => x.kind === 'result')).toBe(true))
+    await agent.stop(chat.id)
+    await t.turn
+    expect(interrupts).toBe(0)
+    expect(agent.isRunning(chat.id)).toBe(false)
+    expect(chat.status).toBe('idle')
+    expect(marker(chat)?.text).toBe('Stopped by you')
   })
 
   it('a new turn clears the stopped state', async () => {

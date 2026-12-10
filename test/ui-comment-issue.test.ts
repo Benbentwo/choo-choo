@@ -35,6 +35,8 @@ describe('comment mode GitHub issue', () => {
       reposRoot: '/tmp/repos',
       addRepo: vi.fn(),
       createWorkspace: vi.fn(),
+      projectExists: () => false,
+      setProject: vi.fn(),
       sendToChat: vi.fn()
     })
   })

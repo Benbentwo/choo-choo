@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { groupByRepo, inboxPr, orgsAndRepos, parsePrInbox, prBranch, prInboxQuery, visiblePrs } from '../src/shared/prInbox'
+import { defaultProjectFor, withDefaultProject, groupByRepo, inboxPr, orgsAndRepos, parsePrInbox, prBranch, prInboxQuery, visiblePrs } from '../src/shared/prInbox'
 
 const node = (repo: string, number: number, updatedAt: string, extra: Record<string, unknown> = {}) => ({
   number,
@@ -123,5 +123,19 @@ describe('inboxPr', () => {
     const p = inboxPr({ ...preview, state: 'open' }, {})
     expect(p.isDraft).toBe(false)
     expect('repoId' in p || 'workspaceId' in p).toBe(false)
+  })
+})
+
+describe('default project per repo', () => {
+  it('sets, reads in any case and clears a repo default', () => {
+    const d = withDefaultProject(undefined, 'Acme/Web', 'g1')
+    expect(d).toEqual({ 'acme/web': 'g1' })
+    expect(defaultProjectFor('acme/WEB', d, ['g1'])).toBe('g1')
+    expect(withDefaultProject(d, 'acme/web', null)).toEqual({})
+  })
+  it('ignores a project that no longer exists, and repos with no default', () => {
+    expect(defaultProjectFor('acme/web', { 'acme/web': 'gone' }, ['g1'])).toBeUndefined()
+    expect(defaultProjectFor('acme/api', { 'acme/web': 'g1' }, ['g1'])).toBeUndefined()
+    expect(defaultProjectFor('acme/api', undefined, ['g1'])).toBeUndefined()
   })
 })
