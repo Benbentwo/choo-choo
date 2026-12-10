@@ -66,7 +66,7 @@ Projects keep a memory file (conventions, decisions, who owns what), but the AI 
 
 ## Testing
 
-`test/review-memory.test.ts`: adding lessons (new section, existing section mid-file, duplicates, the cap), parsing replies, `draftChanges`, `aiText` on drafts, the lessons prompt, which memory a workspace uses, reading it, the prompt block, and `learnFromReview` with a stand-in model (saves lessons, redacts secrets, leaves the file alone when nothing comes back). `test/pr-inbox.test.ts`: setting, reading and clearing a repo's default project, and ignoring a deleted project. Checked in the built app with the stand-in `claude` and `gh` (`scripts/demo`, scenes `review-memory` and `review-in-project-menu`).
+`test/review-memory.test.ts`: adding lessons (new section, existing section mid-file, duplicates, the cap), parsing replies, `draftChanges`, `aiText` on drafts, the lessons prompt, which memory a workspace uses, reading it, the prompt block, and `learnFromReview` with a stand-in model (saves lessons, redacts secrets, leaves the file alone when nothing comes back). `test/pr-inbox.test.ts`: setting, reading and clearing a repo's default project, and ignoring a deleted project. Checked in the built app with the stand-in `claude` and `gh` (`scripts/demo`, scenes `review-memory`, `review-in-project-menu` and `pr-default-project`).
 
 ## Rollout
 
