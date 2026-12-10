@@ -583,6 +583,35 @@ const scenes = {
       await d.shot?.('4-one-pane')
     }),
 
+  // A repo's default project on the PRs page: pick it once on the repo header, and every PR of that repo
+  // opens in the project, so its AI review follows the project's memory.
+  'pr-default-project': () =>
+    record('pr-default-project', { gh: 'prs.json', groups: [{ name: 'Search filters', repos: ['api'], icon: 'search', color: 'blue' }], prep: githubWeb }, async (d) => {
+      await d.wait(600)
+      await d.menu('toggle-terminal')
+      await d.click(d.side('PRs'))
+      await d.wait(1600)
+      const head = d.page.getByRole('button', { name: /trailhead\/web/ }).first()
+      await d.moveTo(head)
+      await d.wait(900)
+      const pick = d.page.getByTestId('pr-repo-default-project').first()
+      await d.click(pick)
+      await d.wait(1000)
+      await d.shot?.('1-menu')
+      await d.click(d.page.locator('.fixed.z-50').getByRole('button', { name: /Search filters/ }).last())
+      await d.wait(1400)
+      await d.shot?.('2-set')
+      const row = d.page.locator('[id^="pr-"]').filter({ hasText: 'Show trip weather on the itinerary' }).first()
+      await d.moveTo(row)
+      await d.wait(500)
+      await row.dblclick()
+      await d.side('Show trip weather on the itinerary').waitFor({ timeout: 40_000 })
+      await d.wait(2500)
+      await d.moveTo(d.side('Show trip weather on the itinerary'))
+      await d.wait(1800)
+      await d.shot?.('3-opened')
+    }),
+
   // An update's card is dismissed before it downloads; the footer's Update button downloads it, then
   // restarts into it, with the card hidden until the restart.
   'update-dismiss': () =>

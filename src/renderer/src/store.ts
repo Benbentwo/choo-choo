@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import { toggleHidden } from '@shared/sidebarHidden'
 import { readCachedAppearance } from './appearanceCache'
 import { actionTarget, type AddonAction, type AddonActionContext, type AddonActionPress, type AddonInfo, type PinStatus, type PinnedAddon } from '@shared/addons'
-import type { InboxPr, PrInbox } from '@shared/prInbox'
+import { defaultProjectFor, type InboxPr, type PrInbox } from '@shared/prInbox'
 import { NO_FILTERS, type PrFilters } from '@shared/prFilters'
 import type { Automation, AutomationRun } from '@shared/automations'
 import type { QueueItem, QueueTarget, ResetLog, UsageLimitState } from '@shared/continueWork'
@@ -771,11 +771,13 @@ export function refreshPrInbox(): Promise<void> {
 
 /**
  * Opens a workspace checked out on a PR's branch, on the Review tab. Reuses one that's already open,
- * and clones the repo first when it isn't a project yet. With a project, the workspace opens in it.
+ * and clones the repo first when it isn't a project yet. With a project, the workspace opens in it; without
+ * one, a new workspace opens in the repo's default project from the PRs page, if it has one.
  */
 export async function openPrWorkspace(pr: InboxPr, groupId?: string) {
   const st = useStore.getState()
   reviewingPr(pr)
+  const project: string | undefined = groupId ?? (st.settings.experimentalProjects ? defaultProjectFor(pr.repo, st.settings.prsDefaultProject, st.groups.map((g) => g.id)) : undefined)
   if (pr.workspaceId && st.workspaces.some((w) => w.id === pr.workspaceId && !w.archived)) {
     if (groupId) {
       await window.api.setWorkspaceProject(pr.workspaceId, groupId)
@@ -789,7 +791,9 @@ export async function openPrWorkspace(pr: InboxPr, groupId?: string) {
   if (!repoId || !st.repos.some((r) => r.id === repoId)) repoId = (await window.api.cloneRepo(pr.repo)).id
   const { workspace, chat } = await window.api.createWorkspace(repoId, { kind: 'pr', number: pr.number }, [], { reuse: true })
   // In a project, the review reads the project's memory (docs/prd/review-memory.md).
-  if (groupId) await window.api.setWorkspaceProject(workspace.id, groupId)
+  // The repo's default never moves a reused workspace that's already in a project; picking one does.
+  const into = groupId ?? (workspace.orchestratorId ? undefined : project)
+  if (into) await window.api.setWorkspaceProject(workspace.id, into)
   await refreshState()
   const now = useStore.getState()
   now.setActiveChat(workspace.id, chat.id)

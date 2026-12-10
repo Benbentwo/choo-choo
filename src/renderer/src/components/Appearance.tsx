@@ -167,7 +167,7 @@ export function AppearanceSettings() {
 
       <Section title="Chat format" hint="Compact folds each stretch of tool calls, and Claude's notes between them, into one Working row you can open. Claude's answer stays in view.">
         <Segmented
-          value={s.chatFormat ?? 'full'}
+          value={s.chatFormat ?? 'compact'}
           options={[
             { id: 'full', label: 'Full' },
             { id: 'compact', label: 'Compact' }
