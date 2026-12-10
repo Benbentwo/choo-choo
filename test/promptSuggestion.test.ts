@@ -201,7 +201,7 @@ describe('promptSuggestion helpers', () => {
   it('waits only when Claude Code would send one', () => {
     expect(waitsForSuggestion(base)).toBe(true)
     for (const k of ['enabled', 'resumed', 'ok'] as const) expect(waitsForSuggestion({ ...base, [k]: false })).toBe(false)
-    for (const k of ['planMode', 'stopping', 'queued'] as const) expect(waitsForSuggestion({ ...base, [k]: true })).toBe(false)
+    for (const k of ['planMode', 'stopping', 'queued', 'tasksRunning'] as const) expect(waitsForSuggestion({ ...base, [k]: true })).toBe(false)
   })
   it('shows only in an empty box while idle', () => {
     expect(shownSuggestion('Run the tests', '', false, true)).toBe('Run the tests')

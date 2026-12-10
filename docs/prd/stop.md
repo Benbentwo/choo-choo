@@ -37,7 +37,7 @@ Stop asked Claude Code to interrupt and then waited for it, with no time limit a
 
 1. Stop shows "Stopping…" immediately, before Claude Code answers.
 2. Stop escalates on its own: Claude Code's interrupt (as Esc does in its terminal), then closing the process, then killing it and its child processes. Each step waits a few seconds (`stopTimings` in `src/main/agent.ts`).
-3. Pressing Stop again while stopping goes straight to the kill.
+3. Pressing Stop again while stopping goes straight to the kill. When Claude has already answered and only background tasks keep the turn open, Stop closes the process (and the tasks) right away, since there's no turn left to interrupt.
 4. A stopped turn ends with a "Stopped by …" marker, never "Finished with errors". Stops by the orchestrator say so.
 5. Messages queued into the turn, or waiting for it to end, don't start a new turn after a stop; their text goes back to the message box.
 6. After a stop, nothing restarts the chat on its own: no advisor follow-up, no Up next pause, no orchestrator auto-update wake (from the stopped chat or into a stopped orchestrator), no next stacked-PR step, and no pick-up after a restart or crash. Writing a new message clears this.
