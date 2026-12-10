@@ -185,6 +185,42 @@ function chatFor(ws: Workspace): Chat {
   return chats.filter((c) => !c.review).at(-1) ?? chats.at(-1) ?? newChat(ws.id)
 }
 
+// Opens a workspace in a project (or takes it out of one with null): it moves under the project in the
+// sidebar, with no thread, and AI reviews there use the project's memory. A repo the project lacks is added.
+// `threadId` (one of the project's threads, or null for none) also hands it to that thread, as take_workspace does.
+function setWorkspaceProject(id: string, groupId: string | null, threadId?: string | null) {
+  const ws = findWs(id)
+  if (ws.orchestrator) throw new Error("An orchestrator's workspace can't move to a project.")
+  const s = store.get()
+  if (groupId) {
+    const g = s.groups?.find((x) => x.id === groupId)
+    if (!g) throw new Error('Unknown project')
+    let thread: Chat | undefined
+    if (threadId) {
+      const orch = s.workspaces.find((w) => w.orchestrator && w.groupId === g.id && !w.archived)
+      thread = s.chats.find((c) => c.id === threadId && c.thread && c.workspaceId === orch?.id)
+      if (!thread) throw new Error('That thread is not in this project')
+    }
+    const was = ws.threadId
+    if (!g.repoIds.includes(ws.repoId)) g.repoIds.push(ws.repoId)
+    if (ws.orchestratorId !== g.id) ws.threadId = undefined
+    ws.orchestratorId = g.id
+    if (threadId !== undefined) ws.threadId = thread?.id
+    // A resolved thread hides its work; taking new work brings it back.
+    if (thread?.resolved) setThreadResolved(thread, false, 'person')
+    if (was && was !== ws.threadId) void checkThreadResolve(was)
+  } else if (ws.orchestratorId && s.groups?.some((g) => g.id === ws.orchestratorId)) {
+    const was = ws.threadId
+    ws.orchestratorId = undefined
+    ws.threadId = undefined
+    if (was) void checkThreadResolve(was)
+    ws.orchestrated = undefined
+  }
+  store.save()
+  send('state:changed')
+  return ws
+}
+
 /**
  * `reuse`: for a PR source, hand back the workspace already holding that PR instead of failing on its branch.
  * Only the PRs page and link cards ask for it; other callers (orchestrator, New Workspace) make their own
@@ -1592,41 +1628,7 @@ function registerIpc() {
     if (r.lessons.length) send('state:changed')
     return r
   })
-  // Opens a workspace in a project (or takes it out of one with null): it moves under the project in the
-  // sidebar, with no thread, and AI reviews there use the project's memory. A repo the project lacks is added.
-  // `threadId` (one of the project's threads, or null for none) also hands it to that thread, as take_workspace does.
-  h('ws:setProject', (id: string, groupId: string | null, threadId?: string | null) => {
-    const ws = findWs(id)
-    if (ws.orchestrator) throw new Error("An orchestrator's workspace can't move to a project.")
-    const s = store.get()
-    if (groupId) {
-      const g = s.groups?.find((x) => x.id === groupId)
-      if (!g) throw new Error('Unknown project')
-      let thread: Chat | undefined
-      if (threadId) {
-        const orch = s.workspaces.find((w) => w.orchestrator && w.groupId === g.id && !w.archived)
-        thread = s.chats.find((c) => c.id === threadId && c.thread && c.workspaceId === orch?.id)
-        if (!thread) throw new Error('That thread is not in this project')
-      }
-      const was = ws.threadId
-      if (!g.repoIds.includes(ws.repoId)) g.repoIds.push(ws.repoId)
-      if (ws.orchestratorId !== g.id) ws.threadId = undefined
-      ws.orchestratorId = g.id
-      if (threadId !== undefined) ws.threadId = thread?.id
-      // A resolved thread hides its work; taking new work brings it back.
-      if (thread?.resolved) setThreadResolved(thread, false, 'person')
-      if (was && was !== ws.threadId) void checkThreadResolve(was)
-    } else if (ws.orchestratorId && s.groups?.some((g) => g.id === ws.orchestratorId)) {
-      const was = ws.threadId
-      ws.orchestratorId = undefined
-      ws.threadId = undefined
-      if (was) void checkThreadResolve(was)
-      ws.orchestrated = undefined
-    }
-    store.save()
-    send('state:changed')
-    return ws
-  })
+  h('ws:setProject', (id: string, groupId: string | null, threadId?: string | null) => setWorkspaceProject(id, groupId, threadId))
   h('pr:replyThread', async (id: string, threadId: string, body: string) => {
     const ws = findWs(id)
     await gh.replyToThread(ws.path, threadId, body)
@@ -2281,6 +2283,8 @@ app.whenReady().then(async () => {
     reposRoot: REPOS_ROOT,
     addRepo,
     createWorkspace: (repoId, o) => createWorkspace(repoId, undefined, [], o),
+    projectExists: (id) => !!store.get().groups?.some((g) => g.id === id),
+    setProject: (wsId, groupId) => void setWorkspaceProject(wsId, groupId),
     sendToChat: (chat, text, images) => sendToChat(chat, text, images)
   })
   registerUiAsk()
