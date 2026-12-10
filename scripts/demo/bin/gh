@@ -17,6 +17,20 @@ if (args[0] === 'auth' && args[1] === 'status') process.exit(0)
 const pr = data.pr
 const git = (...a) => require('node:child_process').execFileSync('git', a, { encoding: 'utf8' }).trim()
 const branch = () => { try { return git('rev-parse', '--abbrev-ref', 'HEAD') } catch { return '' } }
+// The workspace PR's title and description (`pr.body`), and `gh pr edit` saving them to
+// $CHOO_DEMO_DIR/pr-description.json so the next view shows the edit.
+const descFile = require('node:path').join(process.env.CHOO_DEMO_DIR ?? '/tmp', 'pr-description.json')
+const savedDesc = () => { try { return JSON.parse(readFileSync(descFile, 'utf8')) } catch { return null } }
+if (pr && args[0] === 'pr' && args[1] === 'view' && args.includes('title,body')) {
+  process.stdout.write(JSON.stringify(savedDesc() ?? { title: pr.title, body: pr.body ?? '' }))
+  process.exit(0)
+}
+if (pr && args[0] === 'pr' && args[1] === 'edit') {
+  const flag = (f) => args.find((a) => a.startsWith(`--${f}=`))?.slice(f.length + 3)
+  const cur = savedDesc() ?? { title: pr.title, body: pr.body ?? '' }
+  require('node:fs').writeFileSync(descFile, JSON.stringify({ title: flag('title') ?? cur.title, body: flag('body') ?? cur.body }))
+  process.exit(0)
+}
 // `gh pr view <number>` for a PR on the PRs page lists (opening one as a workspace): its head branch is
 // `branch`, or pr-<number>, which a scene pushes to the repo's origin first.
 const listed = /^\d+$/.test(args[2] ?? '') ? [...(data.review ?? []), ...(data.reviewed ?? []), ...(data.mine ?? [])].find((p) => p.number === Number(args[2])) : undefined

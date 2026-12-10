@@ -126,6 +126,13 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     gif: 'pr-default-project.gif'
   },
   {
+    version: '0.5.1',
+    id: 'pr-description',
+    title: 'Read and edit a PR’s description',
+    body: 'Choose View or edit description in the PR menu to read it formatted. Edit changes the title and description, and Save sends them to GitHub.',
+    gif: 'pr-description.gif'
+  },
+  {
     version: '0.4.1',
     id: 'claude-duet',
     title: 'Hand work over from Claude Duet',
