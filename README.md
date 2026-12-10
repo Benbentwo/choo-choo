@@ -245,7 +245,7 @@ Choo Choo is an open-source, community-driven option for people who want to keep
 - **Continue on your phone, in the cloud or in Claude desktop**, and bring the chat back when you return.
 - **Shared sessions.** Send a coworker a link to your workspace: branch, uncommitted changes and chats.
 - **Copy that pastes well.** Replies copy cleanly into Notion and Docs, or as Slack-ready text, and file links point at GitHub.
-- **Real terminals.** Setup, Run (⌘R) and terminal tabs per workspace, driven by `choo-choo.json` or `conductor.json`.
+- **Real terminals.** Setup, Run (⌘R) and terminal tabs per workspace, driven by `choo-choo.json` or `conductor.json`. Run on a command Claude suggests types it into the workspace terminal and sends the output back to Claude.
 - **Codex too.** Optionally run OpenAI's Codex CLI as a workspace agent.
 - **Keyboard first.** ⌘K search, ⌘T/⌘W tabs, ⌘B/⌘J panels, ⌘⇧U next unread.
 - **Native Mac app.** Signed and notarized builds for Apple silicon and Intel that update themselves, on a Stable or Beta channel. **What's new** shows what an update brings, and restarting waits for running chats; a chat that a restart cuts off picks up where it left off. Updates download in the background unless you turn that off, and a ready update's card can be dismissed: **Update** in the sidebar footer restarts into it later.

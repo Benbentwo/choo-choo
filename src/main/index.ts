@@ -20,6 +20,8 @@ import * as store from './store'
 import * as git from './git'
 import * as agent from './agent'
 import * as pty from './pty'
+import * as terminalRun from './terminalRun'
+import { RUNS_ENV } from '@shared/runInTerminal'
 import { agentShellEnv, missingWindowsTools, scriptEnv, scriptShell } from './shell'
 import { expandHome, isInside } from './paths'
 import { namesInUse, pickCityName } from './names'
@@ -431,7 +433,7 @@ const afterTurn = new Map<string, { text: string; images: string[] }[]>()
  * A message the person typed. While Claude is working it goes into the running turn, steered
  * or queued per Settings; when the turn can't take it, it waits and is sent when the turn ends.
  */
-function sendFromPerson(chat: Chat, text: string, images: string[]) {
+function sendFromPerson(chat: Chat, text: string, images: string[], whileRunning?: 'steer' | 'queue') {
   // Writing to a resolved thread (here or through the orchestrator chat) reopens it.
   if (chat.resolved) setThreadResolved(chat, false, 'message')
   // `/desktop` (or `/app`) hands the chat to Claude desktop, as it does in Claude Code's terminal.
@@ -453,7 +455,7 @@ function sendFromPerson(chat: Chat, text: string, images: string[]) {
     return
   }
   if (!agent.isRunning(chat.id)) return sendToChat(chat, text, images)
-  if (agent.pushMessage(chat, text, images.slice(0, 10), store.get().settings.whileRunning ?? 'steer', emitChat)) return
+  if (agent.pushMessage(chat, text, images.slice(0, 10), whileRunning ?? store.get().settings.whileRunning ?? 'steer', emitChat)) return
   afterTurn.set(chat.id, [...(afterTurn.get(chat.id) ?? []), { text, images }])
   emitChat(chat.id, { item: { id: randomUUID(), kind: 'note', text: 'Your message will be sent when Claude finishes.', ts: Date.now() } })
 }
@@ -1333,7 +1335,26 @@ function agentEnv(ws: Workspace, chat?: Chat): Record<string, string> {
   return env
 }
 
+/** A workspace terminal's env: the workspace's, plus where Run in terminal writes its scripts. */
+const terminalEnv = (ws: Workspace) => ({ ...workspaceEnv(ws), [RUNS_ENV]: terminalRun.RUN_DIR })
+
 function registerIpc() {
+  terminalRun.init({
+    async ensureTerminal(id, wsId) {
+      if (pty.isAlive(id)) return
+      const ws = findWs(wsId)
+      pty.create(id, ws.path, terminalEnv(ws), (i, d) => send('pty:data', i, d), (i, c) => send('pty:exit', i, c))
+      // Let the shell start and print its prompt; rc files can drop typeahead sent before that.
+      await pty.whenReady(id)
+      await new Promise((r) => setTimeout(r, 300))
+    },
+    write: (id, d) => pty.write(id, d),
+    shellPath: (id) => pty.shellOf(id),
+    lastLine: (id) => pty.lastLine(id),
+    sendResult: (chatId, text) => void Promise.resolve(sendFromPerson(findChat(chatId), text, [], 'queue')).catch((e) => console.error('[run in terminal]', e)),
+    changed: (run) => send('terminal:run', run)
+  })
+  pty.setTap({ data: terminalRun.onData, closed: terminalRun.onClosed })
   const h = (ch: string, fn: (...a: any[]) => unknown) => ipcMain.handle(ch, (_e, ...a) => fn(...a))
 
   h('state:get', () => {
@@ -1974,12 +1995,26 @@ function registerIpc() {
   })
   h('pty:create', (id: string, wsId: string) => {
     const ws = findWs(wsId)
-    return pty.create(id, ws.path, workspaceEnv(ws), (i, d) => send('pty:data', i, d), (i, c) => send('pty:exit', i, c))
+    return pty.create(id, ws.path, terminalEnv(ws), (i, d) => send('pty:data', i, d), (i, c) => send('pty:exit', i, c))
   })
   h('pty:attach', (id: string) => pty.attach(id))
   h('duet:status', () => duet.duetStatus())
   h('duet:restart', () => duet.restart())
-  ipcMain.on('pty:write', (_e, id: string, d: string) => pty.write(id, d))
+  ipcMain.on('pty:write', (_e, id: string, d: string) => {
+    terminalRun.onInput(id, d)
+    pty.write(id, d)
+  })
+  h('terminal:run', (opts: { terminalId: string; workspaceId: string; chatId: string; itemId: string; command: string }) => {
+    const ws = findWs(opts.workspaceId)
+    // Only the workspace's own terminal tabs, never a script or remote terminal.
+    const prefix = `${ws.id}:term-`
+    if (!opts.terminalId.startsWith(prefix) || !/^\d+$/.test(opts.terminalId.slice(prefix.length))) throw new Error('Not a terminal of this workspace')
+    if (findChat(opts.chatId).workspaceId !== ws.id) throw new Error('That chat is in another workspace')
+    return terminalRun.start(opts)
+  })
+  h('terminal:busy', (id: string) => terminalRun.isCapturing(id) || pty.hasForegroundProgram(id))
+  h('terminal:detach', (runId: string) => terminalRun.detach(runId))
+  h('terminal:runs', () => terminalRun.list())
   ipcMain.on('pty:resize', (_e, id: string, c: number, r: number) => pty.resize(id, c, r))
   ipcMain.on('pty:kill', (_e, id: string) => pty.kill(id))
   h('updates:status', () => updates.getStatus())

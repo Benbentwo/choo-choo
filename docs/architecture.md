@@ -49,6 +49,7 @@ Choo Choo is an Electron app built with electron-vite. Three processes, one shar
 | `git.ts` | Worktrees, diffs, snapshots, grep |
 | `github.ts` | PRs, checks, issues and repo lists through `gh` |
 | `pty.ts` | Terminal sessions with node-pty |
+| `terminalRun.ts` | Run in terminal: types a command Claude suggested into a workspace terminal, captures its output between markers and sends it to the chat |
 | `scripts.ts` | Reads `choo-choo.json`, falling back to `conductor.json` |
 | `commands.ts` | Lists slash commands and skills for autocomplete |
 | `naming.ts`, `names.ts` | Names a workspace from its first prompt; city names for worktree folders |

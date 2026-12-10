@@ -10,7 +10,7 @@ import { splitFindingsBlock } from '../review'
 import { SEVERITY_STYLE, sendFix } from './RightTabs'
 import { setDraft } from './Composer'
 import { splitFences, tidyMarkdown } from '../markdown'
-import { MARKDOWN_COMPONENTS } from './CodeBlock'
+import { MARKDOWN_COMPONENTS, RunContext } from './CodeBlock'
 import { ChatWorkspace, FormattedUserText } from './GithubLink'
 import { primeLinkContext } from '../richCopy'
 import { API_PRICE_NOTE } from './UsageGraphs'
@@ -266,16 +266,26 @@ async function revert(chat: Chat, itemId: string) {
 }
 
 /** Claude's text. A review's closing findings block shows as tiles that open the code, not as raw JSON. */
-function AssistantText({ text, chat }: { text: string; chat: Chat }) {
+function AssistantText({ text, chat, itemId }: { text: string; chat: Chat; itemId: string }) {
   const split = useMemo(() => splitFindingsBlock(text), [text])
+  // Commands in Claude's own messages get Run (Run in terminal), in workspaces that have a worktree and terminal.
+  const hasTerminal = useStore((s) => !!s.workspaces.find((w) => w.id === chat.workspaceId && !w.orchestrator))
+  const run = useMemo(() => (hasTerminal ? { chatId: chat.id, workspaceId: chat.workspaceId, itemId } : null), [hasTerminal, chat.id, chat.workspaceId, itemId])
   const md = (t: string) => t && <ReactMarkdown remarkPlugins={[remarkGfm]} components={MARKDOWN_COMPONENTS}>{tidyMarkdown(t)}</ReactMarkdown>
-  if (!split) return <div className="prose-chat my-3 leading-relaxed">{md(text)}</div>
+  if (!split)
+    return (
+      <RunContext.Provider value={run}>
+        <div className="prose-chat my-3 leading-relaxed">{md(text)}</div>
+      </RunContext.Provider>
+    )
   return (
-    <div className="my-3">
-      <div className="prose-chat leading-relaxed">{md(split.before)}</div>
-      <FindingTiles findings={split.findings} chat={chat} />
-      <div className="prose-chat leading-relaxed">{md(split.after)}</div>
-    </div>
+    <RunContext.Provider value={run}>
+      <div className="my-3">
+        <div className="prose-chat leading-relaxed">{md(split.before)}</div>
+        <FindingTiles findings={split.findings} chat={chat} />
+        <div className="prose-chat leading-relaxed">{md(split.after)}</div>
+      </div>
+    </RunContext.Provider>
   )
 }
 
@@ -383,7 +393,7 @@ function Item({ item, chat, children }: { item: ChatItem; chat: Chat; children?:
     case 'model':
       return <ModelSwitch item={item} />
     case 'assistant':
-      return <AssistantText text={item.text} chat={chat} />
+      return <AssistantText text={item.text} chat={chat} itemId={item.id} />
     case 'tool':
       if (item.name === 'ExitPlanMode') return <PlanItem item={item} chat={chat} />
       if (item.name === 'Agent' || item.name === 'Task') return <SubagentItem item={item} calls={children ?? []} />
