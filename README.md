@@ -232,11 +232,11 @@ Choo Choo is an open-source, community-driven option for people who want to keep
 </p>
 
 <p align="center">
-  <img src="docs/media/gifs/claude-duet.gif" alt="Settings › Integrations › Claude Duet is turned on and shows Connected with the dispatcher's session link. Moments later a request from Claude Duet starts a workspace, Save cart items for later, in trailhead-web; its first message is labelled From Claude Duet, and the agent, in plan mode, proposes a plan and waits." width="900">
+  <img src="docs/media/gifs/claude-duet.gif" alt="Settings › Integrations › Claude Duet is turned on and shows Connected with the dispatcher's session link, Start in auto mode ticked, and the dispatcher model set to Sonnet at Low thinking. Moments later a request from Claude Duet starts a workspace, Save cart items for later, in trailhead-web; its first message is labelled From Claude Duet, and the agent, in plan mode, proposes a plan and waits." width="900">
 </p>
 
 **Everywhere else**
-- **Hand work over from Claude Duet.** Turn on Settings › Integrations › Claude Duet and a Claude Code session named Choo Choo dispatcher stays connected through Remote Control. Ask Duet, claude.ai/code or the Claude app to start a workspace or send something to a project, and it lands here. Nothing on your computer listens to the internet, and the dispatcher can only use Choo Choo's tools.
+- **Hand work over from Claude Duet.** Turn on Settings › Integrations › Claude Duet and a Claude Code session named Choo Choo dispatcher stays connected through Remote Control. Ask Duet, claude.ai/code or the Claude app to start a workspace or send something to a project, and it lands here. Nothing on your computer listens to the internet, and the dispatcher can only use Choo Choo's tools. It starts in auto mode, so the Claude app's Always allow messages switch works, on a light model at low thinking; both are settings.
 - **Continue on your phone, in the cloud or in Claude desktop**, and bring the chat back when you return.
 - **Shared sessions.** Send a coworker a link to your workspace: branch, uncommitted changes and chats.
 - **Copy that pastes well.** Replies copy cleanly into Notion and Docs, or as Slack-ready text, and file links point at GitHub.

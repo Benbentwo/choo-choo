@@ -831,6 +831,7 @@ function applyDuet() {
     nodeEnv: { ELECTRON_RUN_AS_NODE: '1' },
     version: app.getVersion(),
     host: duetHost,
+    launch: () => normalizeDuet(store.get().settings.duet),
     onData: (i, d) => send('pty:data', i, d),
     onExit: (i, c) => send('pty:exit', i, c),
     changed: () => send('state:changed')
