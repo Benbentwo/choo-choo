@@ -130,6 +130,8 @@ const api: Api = {
   mergePr: inv('pr:merge') as Api['mergePr'],
   markPrReady: inv('pr:ready') as Api['markPrReady'],
   updatePrBranch: inv('pr:update') as Api['updatePrBranch'],
+  getPrDescription: inv('pr:description') as Api['getPrDescription'],
+  editPrDescription: inv('pr:editDescription') as Api['editPrDescription'],
   getPrComments: inv('pr:comments') as Api['getPrComments'],
   getPrReview: inv('pr:review') as Api['getPrReview'],
   getPrDiffTarget: inv('pr:diffTarget') as Api['getPrDiffTarget'],

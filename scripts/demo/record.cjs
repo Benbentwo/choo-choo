@@ -612,6 +612,36 @@ const scenes = {
       await d.shot?.('3-opened')
     }),
 
+  // A PR's description, read formatted from the PR menu, then edited and saved back to GitHub.
+  'pr-description': () =>
+    record('pr-description', { script: 'pr-comments.json', gh: 'pr-description-gh.json' }, async (d) => {
+      await d.wait(500)
+      await d.menu('toggle-terminal')
+      await startWorkspace(d, 'Add a promo code to the cart summary')
+      await d.page.getByText('Added a ', { exact: false }).first().waitFor({ timeout: 40_000 })
+      await d.page.getByTitle('More PR actions').first().waitFor({ timeout: 40_000 })
+      await d.wait(800)
+      d.startGif()
+      await d.click(d.page.getByTitle('More PR actions').first())
+      await d.wait(500)
+      await d.click(d.page.getByRole('button', { name: 'View or edit description' }).first())
+      const dialog = d.page.getByTestId('pr-description')
+      await dialog.getByText('TRAIL10', { exact: false }).first().waitFor({ timeout: 10_000 })
+      await d.wait(1600)
+      await d.shot?.('1-view')
+      await d.click(dialog.getByTestId('pr-description-edit'))
+      const body = dialog.getByTestId('pr-description-body')
+      await d.click(body)
+      await body.press('ControlOrMeta+End')
+      await d.type('\n\n## Testing\n- Try `TRAIL10` and a wrong code in the cart', 22)
+      await d.wait(800)
+      await d.shot?.('2-edit')
+      await d.click(dialog.getByTestId('pr-description-save'))
+      await dialog.getByRole('heading', { name: 'Testing' }).waitFor({ timeout: 10_000 })
+      await d.wait(2200)
+      await d.shot?.('3-saved')
+    }),
+
   // An update's card is dismissed before it downloads; the footer's Update button downloads it, then
   // restarts into it, with the card hidden until the restart.
   'update-dismiss': () =>

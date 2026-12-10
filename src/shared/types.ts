@@ -1210,6 +1210,10 @@ export interface Api {
   markPrReady(workspaceId: string): Promise<void>
   /** Merges the base branch into the PR's branch on GitHub, then pulls the result into the worktree. */
   updatePrBranch(workspaceId: string): Promise<void>
+  /** The workspace's PR title and description. */
+  getPrDescription(workspaceId: string): Promise<{ title: string; body: string }>
+  /** Replaces the workspace's PR title and description on GitHub. */
+  editPrDescription(workspaceId: string, title: string, body: string): Promise<void>
   /** Unresolved review threads, reviews and comments on the workspace's PR. */
   getPrComments(workspaceId: string): Promise<PrComment[]>
   /** The workspace's PR with its feedback, author, the signed-in gh user and their last review. */

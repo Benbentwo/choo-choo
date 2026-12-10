@@ -21,6 +21,7 @@ import { UsageGraphs } from './UsageGraphs'
 import { AddonActions, AddonFrame, addonTabId, addonViews } from './Addons'
 import { StackTab } from './Stack'
 import { PrSyncBanner } from './ReviewFollowUp'
+import { PrDescriptionDialog } from './PrDescription'
 import { SinceReviewToggle } from './SinceReview'
 import { useSinceReview, useViewed } from '../sinceReview'
 import { prBaseFor, targetBranch } from '@shared/stack'
@@ -349,6 +350,7 @@ function PrButton({ ws, hasChanges }: { ws: Workspace; hasChanges: boolean }) {
   const [busy, setBusy] = useState(false)
   const [allComments, setComments] = useState<PrComment[]>([])
   const [viewer, setViewer] = useState<{ top: number; right: number } | null>(null)
+  const [describing, setDescribing] = useState(false)
   const ignored = repo?.ignoredCommenters
   const comments = withoutIgnored(allComments, ignored)
   const [checks, setChecks] = useState<CheckRun[]>([])
@@ -569,6 +571,15 @@ function PrButton({ ws, hasChanges }: { ws: Workspace; hasChanges: boolean }) {
           />,
           document.body
         )}
+      {describing && pr && (
+        <PrDescriptionDialog
+          ws={ws}
+          pr={pr}
+          readOnly={pr.state !== 'OPEN'}
+          onClose={() => setDescribing(false)}
+          onSaved={() => void window.api.getPr(ws.id).then((p) => setPr(p), () => {})}
+        />
+      )}
       {/* One line, never squeezed by the breadcrumb; the button's tint follows the rounded border. */}
       <div className="no-drag relative flex shrink-0 items-center rounded-md border border-line whitespace-nowrap [&>button:first-child]:rounded-l-md [&>button:last-of-type]:rounded-r-md">
         {pr && mode === 'review' ? (
@@ -617,6 +628,7 @@ function PrButton({ ws, hasChanges }: { ws: Workspace; hasChanges: boolean }) {
             {pr ? (
               <>
                 <MenuBtn label={`Open #${pr.number} on GitHub`} onClick={() => { setMenu(false); void window.api.openExternal(pr.url) }} />
+                <MenuBtn label={pr.state === 'OPEN' ? 'View or edit description' : 'View description'} onClick={() => { setMenu(false); setDescribing(true) }} />
                 {pr.state === 'OPEN' && sum.total > 0 && <MenuBtn label={sum.failed.length ? `Fix ${sum.failed.length} failing check${sum.failed.length === 1 ? '' : 's'}` : 'Show checks'} onClick={() => { setMenu(false); if (sum.failed.length && mode === 'build') void ask(fixChecksPrompt(pr, sum.failed)); else s.set({ rightTab: 'checks' }) }} />}
                 {pr.state === 'OPEN' && mode === 'build' && <MenuBtn label={busy ? 'Merging…' : 'Squash and merge'} onClick={() => void merge()} />}
                 {pr.state === 'OPEN' && (comments.length > 0 || allComments.length > 0) && <MenuBtn label={`Show comments (${comments.length})`} onClick={openViewer} />}
