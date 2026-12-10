@@ -27,6 +27,8 @@ describe('saveFile', () => {
     expect(saveFile(root, 'gone.ts', 'x', 'was here')).toEqual({ ok: false, reason: 'changed', content: null })
     expect(saveFile(root, 'gone.ts', 'x', null)).toEqual({ ok: true })
     expect(readFileSync(join(root, 'gone.ts'), 'utf8')).toBe('x')
+    // Expected gone, but something made it meanwhile: not overwritten.
+    expect(saveFile(root, 'gone.ts', 'y', null)).toEqual({ ok: false, reason: 'changed', content: 'x' })
   })
 
   it('never writes outside the workspace, by path or through a symlink', () => {
@@ -36,6 +38,8 @@ describe('saveFile', () => {
     expect(saveFile(root, '../x', 'x', null)).toMatchObject({ ok: false, reason: 'error' })
     symlinkSync(outside, join(root, 'link'))
     expect(saveFile(root, 'link/secret', 'x', 's')).toMatchObject({ ok: false, reason: 'error' })
+    symlinkSync(join(outside, 'secret'), join(root, 'file-link'))
+    expect(saveFile(root, 'file-link', 'x', 's')).toMatchObject({ ok: false, reason: 'error' })
     expect(readFileSync(join(outside, 'secret'), 'utf8')).toBe('s')
     mkdirSync(join(root, 'sub'))
     expect(saveFile(root, 'sub/new.md', 'hi', null)).toEqual({ ok: true })
