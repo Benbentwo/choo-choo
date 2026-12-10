@@ -29,7 +29,7 @@ The hard part is that the agent edits the same worktree. A naive editor would ov
 
 - A diff's header has **Edit** (not for images or a file the diff deletes). It opens the file in a file tab, in the editor. A file tab (from All files, ⌘K, Artifacts or a chat link) has **Edit** in its header too.
 - The editor is CodeMirror with line numbers, the app's syntax colors, bracket matching, undo, Tab to indent and ⌘F to find and replace.
-- Edits save 0.7 s after typing stops. ⌘S saves at once. Leaving the tab saves too. The header shows Edited, Saving…, Saved or Not saved.
+- Edits save 0.7 s after typing stops (Settings › General › **Auto save**, on by default; off saves only on ⌘S, Done or leaving the tab). ⌘S saves at once. Leaving the tab saves too. The header shows Edited, Saving…, Saved or Not saved.
 - **Done** saves and goes back to reading the file.
 - While the editor is open it looks at the file on disk every 1.5 s. If the file changed (the agent, a terminal, another editor):
   - with no unsaved edits, the editor takes the new text quietly;
@@ -50,6 +50,7 @@ The hard part is that the agent edits the same worktree. A naive editor would ov
 - Renderer: `FileEditor` (`src/renderer/src/components/FileEditor.tsx`) holds `base`, the disk text as of the last read or save. `onDiskChange()` in `src/renderer/src/fileEdit.ts` decides reload vs conflict. Languages come from `languageFor()` in `syntax.ts` (the same language data the diffs use); colors come from the shared `syn-*` classes.
 - Which file tabs are editing lives in the renderer store (`editingFiles`, `setEditing`, `editFile`), not in the saved layout.
 - New dependency: `@codemirror/search`.
+- `Settings.autoSave` (on unless false).
 
 ## Compliance, privacy and security
 
@@ -66,7 +67,7 @@ On for everyone; nothing to migrate.
 
 ## Open questions
 
-- Should auto save be a setting (off = ⌘S only)?
+- None yet.
 
 ## Future work
 

@@ -673,6 +673,8 @@ export interface Settings extends AppearanceSettings {
   roleModels?: import('./roleModels').RoleModels
   /** GitHub links in chat show as short pills with a hover preview card. On unless turned off. */
   githubLinkPreviews?: boolean
+  /** Edits in a file tab save on their own a moment after typing stops; off saves only on ⌘S, leaving the tab or Done. On unless false. */
+  autoSave?: boolean
   /** claude.ai artifact links in chat open in a tab inside Choo Choo (docs/prd/artifacts.md). Off opens them in the browser. */
   artifactLinksInApp?: boolean
   /** Draw the floating comment bubble at the bottom right. ⌘⇧K and Help › Comment on Choo Choo work either way. */
@@ -825,6 +827,7 @@ export const DEFAULT_SETTINGS: Settings = {
   usageSavings: true,
   commentBubble: true,
   githubLinkPreviews: true,
+  autoSave: true,
   artifactLinksInApp: true,
   experimentalProjects: true,
   claudeBinary: 'bundled',

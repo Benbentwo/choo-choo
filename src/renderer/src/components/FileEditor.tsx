@@ -7,7 +7,7 @@ import { highlightSelectionMatches, search, searchKeymap } from '@codemirror/sea
 import type { Workspace } from '@shared/types'
 import { highlighter, languageFor } from '../syntax'
 import { AUTOSAVE_MS, DISK_POLL_MS, onDiskChange, statusLabel, type SaveStatus } from '../fileEdit'
-import { setEditing } from '../store'
+import { setEditing, useStore } from '../store'
 
 const theme = EditorView.theme({
   '&': { height: '100%', fontSize: '12px', backgroundColor: 'transparent', color: 'var(--color-fg)' },
@@ -104,6 +104,7 @@ export function FileEditor({ ws, file, initial, line }: { ws: Workspace; file: s
 
   const schedule = () => {
     if (timer.current) clearTimeout(timer.current)
+    if (useStore.getState().settings?.autoSave === false) return
     timer.current = setTimeout(() => void save(), AUTOSAVE_MS)
   }
 
@@ -242,7 +243,7 @@ export function FileEditor({ ws, file, initial, line }: { ws: Workspace; file: s
         <span
           data-testid="file-save-status"
           className={`shrink-0 font-sans text-[12px] ${status === 'error' || status === 'conflict' ? 'text-del' : status === 'saved' ? 'text-faint' : 'text-muted'}`}
-          title={error ?? 'Edits save on their own a moment after you stop typing. ⌘S saves now.'}
+          title={error ?? 'Edits save a moment after you stop typing (Settings › General › Auto save). ⌘S saves now.'}
         >
           {statusLabel(status)}
         </span>
