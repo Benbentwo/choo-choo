@@ -185,11 +185,6 @@ function chatFor(ws: Workspace): Chat {
   return chats.filter((c) => !c.review).at(-1) ?? chats.at(-1) ?? newChat(ws.id)
 }
 
-/**
- * `reuse`: for a PR source, hand back the workspace already holding that PR instead of failing on its branch.
- * Only the PRs page and link cards ask for it; other callers (orchestrator, New Workspace) make their own
- * decision, so they never take over a workspace the person opened.
- */
 // Opens a workspace in a project (or takes it out of one with null): it moves under the project in the
 // sidebar, with no thread, and AI reviews there use the project's memory. A repo the project lacks is added.
 // `threadId` (one of the project's threads, or null for none) also hands it to that thread, as take_workspace does.
@@ -226,6 +221,11 @@ function setWorkspaceProject(id: string, groupId: string | null, threadId?: stri
   return ws
 }
 
+/**
+ * `reuse`: for a PR source, hand back the workspace already holding that PR instead of failing on its branch.
+ * Only the PRs page and link cards ask for it; other callers (orchestrator, New Workspace) make their own
+ * decision, so they never take over a workspace the person opened.
+ */
 async function createWorkspace(repoId: string, source?: WorkspaceSource, folders: string[] = [], opts: { baseRef?: string; branch?: string; reuse?: boolean } = {}) {
   const s = store.get()
   const repo = s.repos.find((r) => r.id === repoId)
