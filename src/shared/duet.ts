@@ -12,6 +12,8 @@
  * JSON-RPC handling. src/main/duet.ts runs the socket and the dispatcher process around them.
  */
 
+import type { Effort, ModelId } from './types'
+
 export interface DuetSettings {
   enabled: boolean
   /** all: every repo. picked: only repoIds, plus every repo whose GitHub owner is in owners. */
@@ -24,9 +26,33 @@ export interface DuetSettings {
   planFirst: boolean
   /** Ask in Choo Choo before the dispatcher starts or messages anything. */
   askFirst: boolean
+  /**
+   * Start the dispatcher in Claude Code's auto permission mode, so the Claude app's "Always allow
+   * messages" switch works (it only does while the session is in auto mode). Off: dontAsk.
+   */
+  autoMode: boolean
+  /** The dispatcher's model. It only forwards requests, so a light one is plenty. */
+  model: DuetModel
+  /** Its thinking level. */
+  effort: Effort
 }
 
-export const DEFAULT_DUET: DuetSettings = { enabled: false, scope: 'all', repoIds: [], owners: [], planFirst: true, askFirst: false }
+/** Models the dispatcher can run on. Codex can't run Claude Code's Remote Control. */
+export const DUET_MODELS = ['haiku', 'sonnet', 'opus', 'fable'] as const satisfies readonly ModelId[]
+export type DuetModel = (typeof DUET_MODELS)[number]
+const DUET_EFFORTS: readonly Effort[] = ['low', 'medium', 'high', 'xhigh', 'max']
+
+export const DEFAULT_DUET: DuetSettings = {
+  enabled: false,
+  scope: 'all',
+  repoIds: [],
+  owners: [],
+  planFirst: true,
+  askFirst: false,
+  autoMode: true,
+  model: 'sonnet',
+  effort: 'low'
+}
 
 const strings = (v: unknown): string[] => (Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === 'string' && !!x))] : [])
 
@@ -37,9 +63,16 @@ export function normalizeDuet(d: Partial<DuetSettings> | undefined): DuetSetting
     repoIds: strings(d?.repoIds),
     owners: strings(d?.owners),
     planFirst: d?.planFirst ?? DEFAULT_DUET.planFirst,
-    askFirst: !!d?.askFirst
+    askFirst: !!d?.askFirst,
+    autoMode: d?.autoMode ?? DEFAULT_DUET.autoMode,
+    model: DUET_MODELS.includes(d?.model as DuetModel) ? (d!.model as DuetModel) : DEFAULT_DUET.model,
+    effort: DUET_EFFORTS.includes(d?.effort as Effort) ? (d!.effort as Effort) : DEFAULT_DUET.effort
   }
 }
+
+/** What the dispatcher is launched with; a change restarts it (main/duet.ts). */
+export type DispatcherLaunch = Pick<DuetSettings, 'autoMode' | 'model' | 'effort'>
+export const launchKey = (d: DispatcherLaunch) => `${d.autoMode ? 'auto' : 'dontAsk'}|${d.model}|${d.effort}`
 
 /** The name the dispatcher's session has in claude.ai/code, and the one to tell Duet. */
 export const DISPATCHER_NAME = 'Choo Choo dispatcher'
@@ -116,24 +149,46 @@ export function mcpConfig(o: { node: string; nodeEnv: Record<string, string>; br
 
 /**
  * The settings file passed with `--settings`: the choo-choo server is approved, its tools need no
- * OK, and everything that could touch this computer (shell, edits, web) is denied. With
- * `--permission-mode dontAsk` anything not allowed here is refused without asking. It goes in by
- * flag, not as the folder's .claude/settings.json, because Claude Code ignores a folder's MCP
- * approvals and allow rules until the folder is trusted, and it sits outside the folder sessions
- * work in.
+ * OK, and everything that could touch this computer (shell, file reads and edits, web, subagents)
+ * is denied. Deny rules hold in every mode. In auto mode Claude Code's classifier decides on
+ * anything not listed; in dontAsk mode it is refused. It goes in by flag, not as the folder's
+ * .claude/settings.json, because Claude Code ignores a folder's MCP approvals and allow rules until
+ * the folder is trusted, and it sits outside the folder sessions work in.
+ *
+ * `model` and `effortLevel` pick the dispatcher's model; `effortLevel` doesn't take `max`, which
+ * comes from the environment instead (dispatcherEnv).
  */
-export function dispatcherSettings() {
+export function dispatcherSettings(d: DispatcherLaunch = DEFAULT_DUET) {
   return {
+    model: d.model,
+    ...(d.effort !== 'max' ? { effortLevel: d.effort } : {}),
     enabledMcpjsonServers: ['choo-choo'],
     permissions: {
+      defaultMode: d.autoMode ? 'auto' : 'dontAsk',
       allow: TOOLS.map((t) => toolId(t.name)),
-      deny: ['Bash', 'Edit', 'Write', 'NotebookEdit', 'WebFetch', 'WebSearch']
+      deny: ['Bash', 'PowerShell', 'Edit', 'Write', 'NotebookEdit', 'Read', 'Glob', 'Grep', 'WebFetch', 'WebSearch', 'Agent']
     }
   }
 }
 
 /** The `claude` arguments that start the dispatcher. */
-export const dispatcherArgs = (settingsFile: string) => ['remote-control', '--name', DISPATCHER_NAME, '--spawn', 'same-dir', '--permission-mode', 'dontAsk', '--settings', settingsFile]
+export const dispatcherArgs = (settingsFile: string, d: DispatcherLaunch = DEFAULT_DUET) => [
+  'remote-control',
+  '--name',
+  DISPATCHER_NAME,
+  '--spawn',
+  'same-dir',
+  '--permission-mode',
+  d.autoMode ? 'auto' : 'dontAsk',
+  '--settings',
+  settingsFile
+]
+
+/**
+ * Environment for the dispatcher. The model and effort variables outrank a model or level the
+ * person saved in their own Claude Code settings, and only reach this process and its sessions.
+ */
+export const dispatcherEnv = (d: DispatcherLaunch = DEFAULT_DUET): Record<string, string> => ({ ANTHROPIC_MODEL: d.model, CLAUDE_CODE_EFFORT_LEVEL: d.effort })
 
 /**
  * The bridge Claude Code starts for the `choo-choo` MCP server: it connects to Choo Choo's socket,

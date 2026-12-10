@@ -148,6 +148,8 @@ export const SETTINGS_INDEX: SettingEntry[] = [
   { section: 'integrations', label: 'Repos it may use', hint: 'All repos, or picked repos and GitHub orgs.', keywords: 'duet allowlist repositories limit org organization owner', needs: DUET_ON },
   { section: 'integrations', label: 'Start new workspaces in plan mode', hint: 'Duet workspaces propose a plan and wait.', keywords: 'duet plan approve', needs: DUET_ON },
   { section: 'integrations', label: 'Ask me first', hint: 'Approve each workspace or message Claude Duet sends.', keywords: 'duet approve confirm permission prompt', needs: DUET_ON },
+  { section: 'integrations', label: 'Start in auto mode', hint: 'Lets the Claude app always allow messages to the dispatcher.', keywords: 'duet auto mode permission always allow messages approve', needs: DUET_ON },
+  { section: 'integrations', label: 'Dispatcher model', hint: 'The Claude Duet dispatcher’s model and thinking level.', keywords: 'duet dispatcher model thinking effort haiku sonnet cheap tokens', needs: DUET_ON },
 
   // Updates
   { section: 'updates', label: 'Check for Choo Choo updates', keywords: 'update version upgrade release' },
