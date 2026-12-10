@@ -40,7 +40,8 @@ export function saveFile(root: string, rel: string, content: string, expected: s
   if (!inside(root, abs)) return { ok: false, reason: 'error', message: 'Path is outside the workspace' }
   if (Buffer.byteLength(content) > MAX_EDIT_BYTES) return { ok: false, reason: 'error', message: 'File is larger than 1 MB' }
   try {
-    if (!inside(realpathSync(root), realpathSync(dirname(abs)))) return { ok: false, reason: 'error', message: 'Path is outside the workspace' }
+    const realRoot = realpathSync(root)
+    if (!inside(realRoot, realpathSync(dirname(abs)))) return { ok: false, reason: 'error', message: 'Path is outside the workspace' }
     const opened = openForSave(abs, expected)
     if (opened === 'changed') {
       let disk: string | null = null
@@ -53,6 +54,8 @@ export function saveFile(root: string, rel: string, content: string, expected: s
     }
     const { fd, created } = opened
     try {
+      // Windows has no O_NOFOLLOW: refuse a file whose real path (a symlink's target) is outside.
+      if (!created && !inside(realRoot, realpathSync(abs))) return { ok: false, reason: 'error', message: 'Path is outside the workspace' }
       const disk = created ? null : readFileSync(fd, 'utf8')
       if (disk !== expected) return { ok: false, reason: 'changed', content: disk }
       ftruncateSync(fd, 0)
