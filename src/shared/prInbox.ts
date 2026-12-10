@@ -164,6 +164,23 @@ export function visiblePrs(prs: InboxPr[], hidden: string[] | undefined): InboxP
   })
 }
 
+/**
+ * The project a repo's PRs open in by default (Settings.prsDefaultProject), or undefined when none is set
+ * or the project is gone. `repo` is "owner/repo", any case.
+ */
+export function defaultProjectFor(repo: string, defaults: Record<string, string> | undefined, groupIds: string[]): string | undefined {
+  const id = defaults?.[repo.toLowerCase()]
+  return id && groupIds.includes(id) ? id : undefined
+}
+
+/** Settings.prsDefaultProject with `repo`'s default set to `groupId`, or removed with null. */
+export function withDefaultProject(defaults: Record<string, string> | undefined, repo: string, groupId: string | null): Record<string, string> {
+  const next = { ...defaults }
+  if (groupId) next[repo.toLowerCase()] = groupId
+  else delete next[repo.toLowerCase()]
+  return next
+}
+
 /** Orgs and their repos among these PRs, with counts, for the filter menu. Sorted by name. */
 export function orgsAndRepos(prs: InboxPr[]): { org: string; count: number; repos: { repo: string; count: number }[] }[] {
   const orgs = new Map<string, Map<string, number>>()

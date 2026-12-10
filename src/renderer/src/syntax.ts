@@ -131,6 +131,8 @@ export function parserFor(file: string): Promise<Parser | null> {
   let p = cache.get(key)
   if (!p) {
     p = (async () => {
+      const hcl = await import('./hcl')
+      if (hcl.isHclFile(name)) return hcl.hclLanguage().parser
       const { languages } = await import('@codemirror/language-data')
       const { LanguageDescription } = await import('@codemirror/language')
       const desc = LanguageDescription.matchFilename(languages, name)
@@ -165,6 +167,8 @@ export function parserForLang(lang: string): Promise<Parser | null> {
   let p = langCache.get(key)
   if (!p) {
     p = (async () => {
+      const hcl = await import('./hcl')
+      if (hcl.isHclLang(key)) return hcl.hclLanguage().parser
       const { languages } = await import('@codemirror/language-data')
       const { LanguageDescription } = await import('@codemirror/language')
       const desc = LanguageDescription.matchLanguageName(languages, key, true) ?? LanguageDescription.matchFilename(languages, `x.${key}`)

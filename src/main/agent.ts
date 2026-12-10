@@ -20,7 +20,7 @@ import { limitFromEvent, limitFromText, type ChatPause } from '@shared/continueW
 import type { InterruptReason } from '@shared/restart'
 import { killLeftovers, killTree, snapshotTree, type Proc } from './processTree'
 import { stoppedText } from '@shared/stop'
-import { SUGGESTION_WAIT_MS, cleanSuggestion, waitsForSuggestion } from '@shared/promptSuggestion'
+import { SUGGESTION_WAIT_MS, cleanSuggestion, resumesWork, waitsForSuggestion } from '@shared/promptSuggestion'
 import { applyTaskEvent, budgetFor, chatSettings, goalCommand, goalFrom, permissionMode, questionReply, runningTasks } from './claudeOptions'
 
 type Emit = (chatId: string, payload: { item?: ChatItem; chat?: Chat; permission?: PermissionRequest; permissionDone?: string; tasks?: BackgroundTask[]; compacting?: number | null; draft?: string }) => void
@@ -307,6 +307,14 @@ export async function stopTask(chatId: string, taskId: string) {
  * kills it and every process it started. `force` (Stop pressed again) skips straight to the kill.
  * `by` names who stopped it when it wasn't the person, such as the orchestrator.
  */
+/** Closes a finished turn's process, killing it if it won't exit in time. */
+async function closeLinger(r: Running) {
+  r.endLinger?.()
+  if (await within(r.done.then(() => true), stopTimings.closeMs, false)) return
+  r.abort.abort()
+  if (!(await within(r.done.then(() => true), stopTimings.killMs, false))) return forceStop(r)
+}
+
 export async function stop(chatId: string, opts: { force?: boolean; by?: string } = {}) {
   advising.get(chatId)?.abort()
   reviewingPlans.get(chatId)?.abort()
@@ -314,13 +322,7 @@ export async function stop(chatId: string, opts: { force?: boolean; by?: string 
   if (!r) return
   // The turn already ended; only its suggested next prompt was still coming. Closing the input usually
   // ends the process, but one kept alive (say by a background task) would hang archiving forever.
-  if (r.lingering) {
-    r.endLinger?.()
-    if (await within(r.done.then(() => true), stopTimings.closeMs, false)) return
-    r.abort.abort()
-    if (!(await within(r.done.then(() => true), stopTimings.killMs, false))) return forceStop(r)
-    return
-  }
+  if (r.lingering) return closeLinger(r)
   if (r.stopping) {
     if (opts.force) await forceStop(r)
     return r.done
@@ -440,10 +442,8 @@ export async function send(
 ) {
   // A finished turn still waiting on its suggested next prompt gives way to the new message.
   const prev = running.get(chat.id)
-  if (prev?.lingering) {
-    prev.endLinger?.()
-    await prev.done
-  }
+  // One kept alive (say by a background task) is closed, so the message never waits on it.
+  if (prev?.lingering) await closeLinger(prev)
   if (running.has(chat.id)) throw new Error('Agent is already running in this chat')
   if (chat.remote)
     throw new Error(
@@ -610,12 +610,13 @@ export async function send(
     }
     const first = expandShortcuts(prompt, extras)
     const channel = inputChannel(sdkUserMessage(turnPrefix ? `${turnPrefix}\n\n${first}` : first, images), turnDone)
-    r.push = (t, imgs, mode) => {
+    const pushInput: NonNullable<Running['push']> = (t, imgs, mode) => {
       const ok = channel.push(sdkUserMessage(expandShortcuts(t, extras), imgs, mode === 'steer' ? 'next' : 'later'))
       // A message sent while only background tasks run starts a new turn, which ends with its own result.
       if (ok) stopWaitingOnTasks()
       return ok
     }
+    r.push = pushInput
     const q = query({
       prompt: channel.input as never,
       options: {
@@ -665,6 +666,17 @@ export async function send(
     let stopEnded = false
     for await (const msg of untilForced(q as AsyncIterable<any>, forced)) {
       if ((msg.type === 'assistant' || msg.type === 'user') && msg.uuid) lastUuid = msg.uuid
+      // The result wasn't the end: Claude is working again, so the turn is running and takes messages.
+      if (r.lingering && resumesWork(msg)) {
+        clearTimeout(lingerTimer)
+        r.lingering = false
+        r.endLinger = undefined
+        r.push = pushInput
+        chat.status = 'running'
+        chat.unread = false
+        store.save()
+        emit(chat.id, { chat })
+      }
       if (applyTaskEvent(tasks, msg)) {
         liveTaskList.set(chat.id, runningTasks(tasks))
         emit(chat.id, { tasks: runningTasks(tasks) })
@@ -678,7 +690,7 @@ export async function send(
         }
       }
       // Claude is working on its own again (say, reporting on a finished task): that turn ends with a result.
-      if (r.waitingOnTasks && (msg.type === 'assistant' || msg.type === 'stream_event') && !msg.parent_tool_use_id) stopWaitingOnTasks()
+      if (r.waitingOnTasks && resumesWork(msg)) stopWaitingOnTasks()
       switch (msg.type) {
         case 'rate_limit_event':
           limitHit = limitFromEvent(msg, Date.now()) ?? limitHit
@@ -874,8 +886,8 @@ export async function send(
     const aborted = abort.signal.aborted || !!r.stopping
     if (!aborted) limitHit ??= limitFromText((e as Error).message, Date.now())
     chat.status = aborted || limitHit ? 'idle' : 'error'
-    // A stop gets its own marker below.
-    if (!r.stopping) {
+    // A stop gets its own marker below. A finished turn closed while lingering already showed its result.
+    if (!r.stopping && !r.lingering) {
       const raw = (e as Error).message || String(e)
       const detail = /exited with code/i.test(raw) && stderrTail.trim() ? `${raw}: ${stderrTail.trim().split('\n').slice(-3).join('\n')}` : raw
       put({
@@ -889,8 +901,9 @@ export async function send(
     clearTimeout(lingerTimer)
     stopWaitingOnTasks()
     endTurn()
-    const stopped = r.stopping
-    if (stopped) chat.status = 'idle'
+    // Closing a finished turn's process (closeLinger) isn't a stop: no Stopped marker.
+    const stopped = r.lingering ? undefined : r.stopping
+    if (r.stopping) chat.status = 'idle'
     liveTaskList.delete(chat.id)
     emit(chat.id, { tasks: [] })
     if (compactingSince.delete(chat.id)) emit(chat.id, { compacting: null })

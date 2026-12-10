@@ -5,7 +5,7 @@
 | Status | Shipped |
 | Owner | Choo Choo maintainers |
 | Requested by | Ben, 2026-12-03 |
-| Last updated | 2026-12-03 |
+| Last updated | 2026-12-08 |
 
 ## Problem
 
@@ -37,11 +37,13 @@ In the Claude Code terminal, after a reply, the empty prompt shows a greyed-out 
 3. Don't wait when Claude Code won't send one: the session's first turn, a failed turn, plan mode, a stop, or a queued message.
 4. While it waits, the chat reads as idle: a new message or Stop ends the wait at once, with no Stopped marker, and Restart when idle doesn't count it.
 5. A new turn clears the old suggestion.
+6. A result isn't always the end of the turn: Claude Code can send one early (a `0 turns` result, say for a leftover background-task notice) and keep working. When Claude sends text or a tool call while the turn waits, the wait ends: the chat reads as running again and messages sent meanwhile are steered or queued as usual.
+7. A new message closes a waiting turn's process within a few seconds (Stop's close-then-kill timings), even one kept open by a background task, so the message shows at once instead of waiting for that process to exit. A background task the last turn left running ends with that process; the new turn resumes the session without it. Closing it this way adds no Stopped marker or error.
 
 ## Design
 
-- `src/shared/promptSuggestion.ts`: `waitsForSuggestion`, `shownSuggestion`, `cleanSuggestion`, `SUGGESTION_WAIT_MS`.
-- `src/main/agent.ts`: on `result`, a turn that waits sets `Running.lingering` and the chat to idle; `prompt_suggestion` saves `Chat.suggestion` and ends the wait. `isRunning`, `runningCount`, `send` and `stop` treat a lingering turn as finished.
+- `src/shared/promptSuggestion.ts`: `waitsForSuggestion`, `resumesWork`, `shownSuggestion`, `cleanSuggestion`, `SUGGESTION_WAIT_MS`.
+- `src/main/agent.ts`: on `result`, a turn that waits sets `Running.lingering` and the chat to idle; `prompt_suggestion` saves `Chat.suggestion` and ends the wait. `isRunning`, `runningCount`, `send` and `stop` treat a lingering turn as finished. A top-level `assistant` or `stream_event` message while lingering (`resumesWork`) clears `lingering`, restores the input pusher and sets the chat back to running. `send` and `stop` close a lingering process with `closeLinger`.
 - `src/renderer/src/components/Composer.tsx` passes the suggestion to `MarkdownInput`, which draws it as the CodeMirror placeholder; Tab fills the box.
 - Setting: `Settings.promptSuggestions` (missing means on), in `SETTINGS_INDEX`.
 - Claude Code also skips suggestions near the plan usage limit, and when `CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=false` or `promptSuggestionEnabled: false` is in the person's Claude Code settings. Choo Choo respects those.
@@ -53,7 +55,7 @@ In the Claude Code terminal, after a reply, the empty prompt shows a greyed-out 
 
 ## Testing
 
-- `test/promptSuggestion.test.ts`: a stand-in Claude Code that, like the real one, sends the suggestion after the result only while its input is open. Covers the wait, a new message and Stop during the wait, first turns, the setting, and clearing.
+- `test/promptSuggestion.test.ts`: a stand-in Claude Code that, like the real one, sends the suggestion after the result only while its input is open. Covers the wait, a new message and Stop during the wait, first turns, the setting, clearing, work that carries on after an early result (a steered message goes in), and a new message after a turn whose process stays open.
 - README GIF `prompt-suggestions`, recorded with the demo's stand-in `claude`, whose script turns take a `suggestion`.
 
 ## Rollout
