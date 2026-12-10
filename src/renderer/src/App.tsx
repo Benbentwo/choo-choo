@@ -127,6 +127,10 @@ export function App() {
           return
         case 'next-unread':
           return goToNextUnread()
+        case 'back':
+          return st.back()
+        case 'forward':
+          return st.forward()
         case 'toggle-sidebar':
           return st.set({ sidebarOpen: !st.sidebarOpen })
         case 'toggle-right':

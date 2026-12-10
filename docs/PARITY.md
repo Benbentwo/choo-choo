@@ -24,7 +24,7 @@ Worktrees live at `~/choo-choo/workspaces/<repo>/<city-name>`, like Conductor's 
 - ✅ Three-pane layout: sidebar, chat, right panel; collapsible sidebar (⌘B), right panel (Analytics / Details toggle in the title bar, x in its header, ⌘⌥B; Analytics and Details each remember whether they're open), bottom panel (⌘J)
 - ✅ Resizable sidebar and right panel: drag the inner edge (width shown, double-click resets, drag far past the minimum to hide), widths remembered; Expand (⤢, ⌘⇧E) lets the right panel take over the chat area, Esc puts it back (choo-choo addition, [PRD](prd/resizable-panels.md))
 - ✅ Breadcrumb header: repo › branch, workspace menu (Reveal in Finder, copy path/branch, copy the active chat's `claude --resume` command, archive)
-- ✅ Back/forward between workspaces
+- ✅ Back/forward between workspaces (arrows at the top of the sidebar, ⌘[ / ⌘])
 - ✅ Split panels (beyond Conductor): workspaces and add-on pages side by side, chats/diffs/files/terminals split inside a workspace pane, drag to split, saved layouts; files open on the file side, file tabs drag between groups and have a right-click menu (close others, to the right, all), and Unsplit buttons on a split pane's tabs and on the bar above split panes ([PRD](prd/split-panels.md))
 - ✅ Home view with recent workspaces: Pick up where you left off lists your recent project threads and workspaces with their last message, status and PR; an opt-in row lists Slack threads and Notion pages that mention you, each with Start workspace and Open in project (choo-choo addition, [PRD](prd/home-recent.md))
 - ✅ Command palette (⌘K) with All / Workspaces / Projects / Actions / Settings tabs; recent workspaces include archived ones (dimmed, accent bar, opening restores)
