@@ -815,7 +815,7 @@ export const DEFAULT_SETTINGS: Settings = {
   defaultPermission: 'full',
   whileRunning: 'steer',
   promptSuggestions: true,
-  chatFormat: 'full',
+  chatFormat: 'compact',
   branchPrefix: '',
   anthropicApiKey: '',
   notifications: true,

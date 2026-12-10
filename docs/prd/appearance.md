@@ -25,7 +25,7 @@ Settings > Appearance:
 - **Size** (interface zoom), **density** (comfortable or compact).
 - **UI font**: Manrope (bundled, default), System, Inter, Rounded, Serif. **Code font**: JetBrains Mono (bundled, default), SF Mono, Fira Code, Menlo.
 - **Reduce motion**.
-- **Chat format**: Full (default) shows every tool call as its own row. Compact folds each stretch of Claude's work (the tool calls up to the last one before Claude answers, and Claude's notes between them) into one collapsed Working row with a count of tool calls and failures; while it runs, the row shows the latest call and a spinner. Opening it shows the steps as in Full. Claude's answer, plan approvals and orchestrator routing stay in view. Not to be confused with Claude Code's output styles.
+- **Chat format**: Full shows every tool call as its own row. Compact (default) folds each stretch of Claude's work (the tool calls up to the last one before Claude answers, and Claude's notes between them) into one collapsed Working row with a count of tool calls and failures; while it runs, the row shows the latest call and a spinner. Opening it shows the steps as in Full. Claude's answer, plan approvals and orchestrator routing stay in view. Not to be confused with Claude Code's output styles.
 
 ## Requirements
 
