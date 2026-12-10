@@ -104,6 +104,8 @@ interface UI {
   activeChat: Record<string, string>
   /** Diff or file open in the center instead of the chat, per workspace. */
   openDoc: Record<string, Doc | null>
+  /** File tabs switched to editing, by editKey(workspace, path). Not saved: a restart opens files read-only. */
+  editingFiles: Record<string, true>
   /** Comments on diff lines, per workspace: queued for the agent, or drafts in the person's GitHub review. */
   codeComments: Record<string, CodeComment[]>
   /** PR review feedback queued in a workspace's composer, sent with the next message. */
@@ -263,6 +265,7 @@ export const useStore = create<UI>((set, get) => ({
   bottomOpen: true,
   wsMode: (() => { try { return JSON.parse(localStorage.getItem('wsMode') ?? '{}') } catch { return {} } })(),
   rightTab: 'changes',
+  editingFiles: {},
   error: null,
 
   hydrate: (s) => {
@@ -1289,6 +1292,25 @@ export function closeReflect(wsId: string) {
  * files keep opening beside the chat rather than over it. Reflect, or null to go back to the chat,
  * applies to the focused group.
  */
+export const editKey = (wsId: string, path: string) => `${wsId}\u0000${path}`
+
+/** Switches a file tab between reading and editing. */
+export function setEditing(wsId: string, path: string, on: boolean) {
+  const cur = useStore.getState().editingFiles
+  const key = editKey(wsId, path)
+  if (!!cur[key] === on) return
+  const next = { ...cur }
+  if (on) next[key] = true
+  else delete next[key]
+  useStore.getState().set({ editingFiles: next })
+}
+
+/** Opens a workspace file in a tab, ready to edit (from a diff, the Changes list or All files). */
+export function editFile(wsId: string, path: string, line?: number) {
+  setEditing(wsId, path, true)
+  openDoc(wsId, { kind: 'file', path, ...(line ? { line } : {}) })
+}
+
 export function openDoc(wsId: string, doc: Doc | null) {
   const s = useStore.getState()
   const leaf = s.layout && L.leafOfWorkspace(s.layout, wsId)

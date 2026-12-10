@@ -83,6 +83,7 @@ Worktrees live at `~/choo-choo/workspaces/<repo>/<city-name>`, like Conductor's 
 - ✅ Code comments: click, drag or shift-click line numbers in the diff to comment; comments wait as chips in the composer (which stays below an open diff or file; diff and file tabs stay open when you go back to the chat) and go to the agent together, each with its file, lines and code
 - ✅ All files tree with file preview, filter
 - ✅ Find in a file or diff: ⌘F or the magnifier in the file's header, Enter and ⇧Enter step through matches, Esc closes
+- ✅ Edit a file in its tab: Edit on a diff or a file tab (All files, ⌘K) opens a code editor; edits save on their own, ⌘S saves now, and a save never overwrites a change the agent made to the file since; with no unsaved edits the editor takes the agent's change, otherwise it asks which version to keep (choo-choo addition, [PRD](prd/file-editing.md))
 - ✅ Artifacts: files the agent wrote
 - ✅ Checks: PR check runs, re-run failed jobs
 - ✅ PR and check status stay fresh through ETag polling (free 304s), every 15s while focused; no webhook server needed

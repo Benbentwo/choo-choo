@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { PrComment, Workspace } from '@shared/types'
-import { useStore, setCodeComments, removeCodeComment, destOf, reportError, goToDraft, editCodeComment, reviewOrder, type CodeComment } from '../store'
+import { useStore, setCodeComments, removeCodeComment, destOf, reportError, goToDraft, editCodeComment, reviewOrder, editFile, type CodeComment } from '../store'
 import { IconBot, IconGithub, IconUp, IconX } from '../icons'
 import { keyLabel } from '../keys'
 import { discussDraft, findingDraft, stopDiscussing, useDraftDiscussions, useDraftReviewComments, useReview, type TaggedFinding } from '../review'
@@ -72,6 +72,8 @@ export function DiffView({ ws, file, line }: { ws: Workspace; file: string; line
   const [diff, setDiff] = useState<string | null>(null)
   const box = useRef<HTMLDivElement>(null)
   const stats = useStore((s) => s.stats[ws.id])
+  // A file the diff deletes has nothing left to edit.
+  const deleted = !!diff && /^deleted file mode /m.test(diff)
   const { findings } = useReview(ws.id)
   useDraftReviewComments(ws)
   useDraftDiscussions(ws.id)
@@ -685,6 +687,16 @@ export function DiffView({ ws, file, line }: { ws: Workspace; file: string; line
           />
         )}
         {!image && <FindBar box={box} watch={preview ? full : findWatch} />}
+        {!image && !deleted && (
+          <button
+            data-testid="diff-edit"
+            className="shrink-0 rounded border border-line px-2 py-0.5 font-sans text-[12px] text-fg hover:bg-hover"
+            onClick={() => editFile(ws.id, file)}
+            title="Open this file in a tab and edit it. Edits save on their own."
+          >
+            Edit
+          </button>
+        )}
       </div>
       <SinceReviewToggle ws={ws} className="sticky left-0 w-[100cqw] border-b border-line bg-panel px-4 py-2" />
       {image && <ImageDiff ws={ws} file={file} stats={stats} />}

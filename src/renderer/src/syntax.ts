@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { highlightTree, tagHighlighter, tags as t } from '@lezer/highlight'
 import type { Parser } from '@lezer/common'
+import type { Extension } from '@codemirror/state'
 import type { Seg } from './wordDiff'
 
 /**
@@ -8,7 +9,7 @@ import type { Seg } from './wordDiff'
  * the tokens are drawn as `syn-*` classes whose colors come from `--syn-*` variables set per theme
  * (SYNTAX_DARK / SYNTAX_LIGHT in @shared/themes), so they read on the green and red diff rows.
  */
-const highlighter = tagHighlighter([
+export const highlighter = tagHighlighter([
   { tag: [t.keyword, t.controlKeyword, t.moduleKeyword, t.operatorKeyword, t.definitionKeyword, t.modifier, t.self], class: 'syn-keyword' },
   { tag: [t.string, t.special(t.string), t.regexp, t.escape, t.character], class: 'syn-string' },
   { tag: [t.number, t.bool, t.null, t.atom, t.literal, t.unit], class: 'syn-number' },
@@ -175,6 +176,27 @@ export function parserForLang(lang: string): Promise<Parser | null> {
       return desc ? (await desc.load()).language.parser : null
     })().catch(() => null)
     langCache.set(key, p)
+  }
+  return p
+}
+
+const supportCache = new Map<string, Promise<Extension | null>>()
+
+/** The CodeMirror language for editing a file (highlighting, indentation, brackets), or null when none fits. */
+export function languageFor(file: string): Promise<Extension | null> {
+  const name = file.split('/').pop() ?? file
+  const key = name.includes('.') ? name.slice(name.lastIndexOf('.')).toLowerCase() : name
+  let p = supportCache.get(key)
+  if (!p) {
+    p = (async () => {
+      const hcl = await import('./hcl')
+      const { LanguageDescription, LanguageSupport } = await import('@codemirror/language')
+      if (hcl.isHclFile(name)) return new LanguageSupport(hcl.hclLanguage())
+      const { languages } = await import('@codemirror/language-data')
+      const desc = LanguageDescription.matchFilename(languages, name)
+      return desc ? await desc.load() : null
+    })().catch(() => null)
+    supportCache.set(key, p)
   }
   return p
 }

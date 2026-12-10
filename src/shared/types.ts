@@ -902,6 +902,12 @@ export interface FilePreview {
   reason?: string
 }
 
+/**
+ * What saving an edit from a file tab did. `changed`: the file on disk is no longer the text the
+ * editor started from, so nothing was written; `content` is what's on disk now (null if deleted).
+ */
+export type FileSaveResult = { ok: true } | { ok: false; reason: 'changed'; content: string | null } | { ok: false; reason: 'error'; message: string }
+
 export interface PermissionRequest {
   id: string
   chatId: string
@@ -1262,6 +1268,8 @@ export interface Api {
   rerunCheck(workspaceId: string, link: string): Promise<void>
   getArtifacts(workspaceId: string): Promise<Artifact[]>
   readFile(workspaceId: string, path: string): Promise<FilePreview>
+  /** Saves an edit from a file tab if the file on disk is still `expected`. */
+  writeFile(workspaceId: string, path: string, content: string, expected: string | null): Promise<FileSaveResult>
   revertTo(chatId: string, itemId: string): Promise<string>
   saveSettings(patch: Partial<Settings>): Promise<Settings>
   /** Interface zoom, 1 = 100%. */
