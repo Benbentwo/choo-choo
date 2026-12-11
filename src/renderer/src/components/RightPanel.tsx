@@ -613,7 +613,9 @@ function PrButton({ ws, hasChanges }: { ws: Workspace; hasChanges: boolean }) {
           <IconDown />
         </button>
         {menu && (
-          <div className="absolute top-8 right-0 z-30 w-52 rounded-lg border border-line bg-raised p-1 text-fg shadow-xl" onMouseLeave={() => setMenu(false)}>
+          // Sized to its longest label ("Add all comments to chat (12)"), wrapping past 20rem. The button row's
+          // whitespace-nowrap would otherwise run labels past a fixed width.
+          <div className="absolute top-8 right-0 z-30 w-max max-w-80 min-w-52 rounded-lg whitespace-normal border border-line bg-raised p-1 text-fg shadow-xl" onMouseLeave={() => setMenu(false)}>
             {pr ? (
               <>
                 <MenuBtn label={`Open #${pr.number} on GitHub`} onClick={() => { setMenu(false); void window.api.openExternal(pr.url) }} />
