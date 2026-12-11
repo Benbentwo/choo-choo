@@ -671,6 +671,8 @@ export interface Settings extends AppearanceSettings {
   usageSavings?: boolean
   /** Model and effort by role in projects; unset uses DEFAULT_ROLE_MODELS (shared/roleModels.ts). */
   roleModels?: import('./roleModels').RoleModels
+  /** Which DEFAULT_ROLE_MODELS saved roleModels were last filled from (upgradeRoleModels). */
+  roleModelsVersion?: number
   /** GitHub links in chat show as short pills with a hover preview card. On unless turned off. */
   githubLinkPreviews?: boolean
   /** Edits in a file tab save on their own a moment after typing stops; off saves only on ⌘S, leaving the tab or Done. On unless false. */

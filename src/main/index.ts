@@ -47,7 +47,7 @@ import * as orchestrator from './orchestrator'
 import * as reviewMem from './reviewMemory'
 import * as automations from './automations'
 import * as continueWork from './continueWork'
-import { projectThreads, resolveNote, routerChat, shouldAutoResolve, telemetryTags, threadTitle, threadWorkspaces, updateTarget, type PrState } from '@shared/projects'
+import { AUTO_UPDATE_PREFIX, projectThreads, resolveNote, routerChat, shouldAutoResolve, telemetryTags, threadTitle, threadWorkspaces, updateTarget, type PrState } from '@shared/projects'
 import * as reflection from './reflect'
 import { isReflectTarget, type ReflectProposal } from '@shared/reflect'
 import { onModelPicked } from '@shared/modelSwitch'
@@ -73,8 +73,8 @@ import { activeGlobs, normalizeReviewSettings } from '@shared/reviewUpdates'
 import * as interdiff from './interdiff'
 import { linkPreview } from './linkPreview'
 import * as reviewWatch from './reviewWatch'
-import { holdUpdate } from '@shared/usageSavings'
-import { pickFor, cleanRoleModels, type ModelRole } from '@shared/roleModels'
+import { freshSessionDue, holdUpdate, sessionRecap } from '@shared/usageSavings'
+import { adoptThreadPick, pickFor, cleanRoleModels, type ModelRole } from '@shared/roleModels'
 import { followPrBase, prRef, syncWorkspaceBranch } from './workspacePr'
 
 let win: BrowserWindow | null = null
@@ -459,7 +459,7 @@ function sendFromPerson(chat: Chat, text: string, images: string[]) {
 }
 
 /** Starts a turn. Fire and forget; progress arrives through chat:event. */
-function sendToChat(chat: Chat, text: string, images: string[] = [], opts: { fromAdvisor?: boolean; afterRestart?: boolean } = {}) {
+function sendToChat(chat: Chat, text: string, images: string[] = [], opts: { fromAdvisor?: boolean; afterRestart?: boolean; noSuggestion?: boolean } = {}) {
   if (agent.isRunning(chat.id)) throw new Error('Agent is already running in this chat')
   // An automatic update waking a resolved thread shows it again until it is read.
   if (chat.resolved) setThreadResolved(chat, false, 'auto')
@@ -485,11 +485,41 @@ function sendToChat(chat: Chat, text: string, images: string[] = [], opts: { fro
       store.save()
       emitChat(chat.id, { chat })
     }
+    // A thread made while threads ran on the default model moves to the thread role's model once.
+    if (role?.kind === 'thread' && !chat.rolePicked) {
+      Object.assign(chat, adoptThreadPick(chat, store.get().settings, groupOf(ws)) ?? {}, { rolePicked: true })
+      store.save()
+      emitChat(chat.id, { chat })
+    }
+    if (savings && !opts.afterRestart) freshSessionIfIdle(chat)
     extra = (sdk) => orchestrator.queryOptions(sdk, scope, orchestratorHost, addonHost.toolsets(), role, run, savings ? { chat } : undefined)
+    // Nobody is waiting on an automatic update's reply, so it skips the suggested next prompt.
+    if (savings && text.startsWith(AUTO_UPDATE_PREFIX)) opts = { ...opts, noSuggestion: true }
   }
   // After a new thread is titled, so its telemetry carries the title.
   const env = agentEnv(ws, chat)
   void agent.send(chat, ws, text, env, emitChat, onChatDone, images.slice(0, 10), notifyAsk, extra, opts)
+}
+
+/**
+ * Usage savings: an orchestrator chat (project chat or thread) idle past the prompt cache's lifetime
+ * would write its whole long conversation into the cache again. Above a size, start a fresh session
+ * instead, told the latest messages by a recap built here (no model call). See shared/usageSavings.ts.
+ */
+function freshSessionIfIdle(chat: Chat) {
+  if (!chat.sdkSessionId || chat.forkAt !== undefined || chat.model === 'codex') return
+  const items = store.chatItems(chat.id)
+  const last = items.at(-1)?.ts
+  if (!last) return
+  const context = contextNow(chat.sdkSessionId, { contextWindow: chat.contextWindow })
+  if (!freshSessionDue({ idleMs: Date.now() - last, contextTokens: context?.used })) return
+  chat.handoff = sessionRecap({ title: chat.title, items })
+  chat.sdkSessionId = undefined
+  chat.lastUuid = undefined
+  const note: ChatItem = { id: randomUUID(), kind: 'note', text: 'Started a fresh session to save usage: this conversation was long and idle for over an hour. Claude got a recap of the latest messages.', ts: Date.now() }
+  store.upsertItem(chat.id, note)
+  emitChat(chat.id, { item: note })
+  store.save()
 }
 
 /**
@@ -553,7 +583,7 @@ function newThread(ws: Workspace, title = 'New thread'): Chat {
   const chat = newChat(ws.id)
   chat.thread = true
   chat.title = title
-  Object.assign(chat, pickFor('thread', store.get().settings, groupOf(ws)))
+  Object.assign(chat, pickFor('thread', store.get().settings, groupOf(ws)), { rolePicked: true })
   const router = routerChat(store.get().chats, ws.id)
   if (router?.additionalDirectories) chat.additionalDirectories = [...router.additionalDirectories]
   store.save()

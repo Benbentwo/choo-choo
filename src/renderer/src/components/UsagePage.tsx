@@ -251,7 +251,7 @@ function OrchestrationBars({ data, dark }: { data: NonNullable<UsageDashboard['o
         </div>
       ))}
       <p className="mt-1.5 text-[11.5px] leading-[1.45] text-muted">
-        Orchestrated work was {Math.round(data.shareOfAll * 100)}% of your usage in this range. {Math.round(data.cacheWriteShare * 100)}% of what threads and project chats used went to rebuilding their prompt cache (new sessions, long waits, changed memory). Settings › General › Save usage in project threads keeps that down.
+        Orchestrated work was {Math.round(data.shareOfAll * 100)}% of your usage in this range. {Math.round(data.cacheWriteShare * 100)}% of what threads and project chats used went to writing their prompt cache: new tool results and code they read, plus whole conversations rebuilt after a long idle or a changed memory. Settings › General › Save usage in project threads keeps that down.
       </p>
     </div>
   )

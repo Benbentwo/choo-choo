@@ -2,10 +2,10 @@
 
 | | |
 |---|---|
-| Status | Shipped (PR #139) |
+| Status | Shipped (PR #139); second pass 2026-12-11 |
 | Owner | Ben |
 | Requested by | Ben, 2026-11-18 |
-| Last updated | 2026-11-18 |
+| Last updated | 2026-12-11 |
 
 ## Problem
 
@@ -27,7 +27,7 @@ Each project thread is a long-lived Opus chat that starts workspaces, waits on t
 
 ## Non-goals
 
-- Changing the model or effort of workspaces. They do the work; they keep the person's model.
+- Changing the model or effort of workspaces. They do the work; they keep the person's model. (Revisited in the second pass: workspaces now default to Opus at medium effort.)
 - Changing how threads write tasks for workspaces.
 
 ## User experience
@@ -46,14 +46,27 @@ Settings › General › **Models in projects** (shown with Projects on) sets th
 | Role | Out of the box |
 |---|---|
 | Project chat (routes each message to a thread) | Sonnet, Low |
-| Threads | Default |
-| Workspaces threads start | Default |
+| Threads | Sonnet, Medium (Default until 2026-12) |
+| Workspaces threads start | Opus, Medium (Default until 2026-12) |
 
-Edit project has the same three pickers; empty ones use Settings. A new chat starts on its role's pick. A thread can still name a model for one task in `start_workspace`, and every chat's model menu changes that chat. Changing a default doesn't change chats that already exist, except that a project chat made before this setting gets its role's pick once, on its next turn.
+Edit project has the same three pickers; empty ones use Settings. A new chat starts on its role's pick. A thread can still name a model for one task in `start_workspace`, and every chat's model menu changes that chat. Changing a default doesn't change chats that already exist, except that a project chat made before this setting gets its role's pick once, on its next turn, and so does a thread still on Default model and Default effort when the thread defaults changed.
+
+Saved choices replace the out-of-the-box ones as a whole, so when the defaults gained the thread and workspace picks, saved settings that left those roles empty were filled with them once (`upgradeRoleModels`, `Settings.roleModelsVersion`). A role the person set keeps their pick.
 
 The Usage page gets a **Project work** card when there was orchestrated work in range: the share used by project and orchestrator chats, threads, and the workspaces they started; what share of all usage that was; and how much of the threads' and chats' usage went to writing the prompt cache.
 
-## Requirements
+### Second pass (2026-12-11)
+
+> We still seem to be pretty heavy on token usage when using projects and threads.
+
+Ben's Usage page for a week: orchestrated work was 91% of usage, threads 45% of it (workspaces 52%), nearly all on Opus, and over half of what threads used went to writing the prompt cache. Threads were on Opus at high effort, read code to plan before the workspace read it again, and as long-lived sessions they wrote their whole conversation to the cache again after an idle hour. Claude Code keeps a subscriber's prompt cache for an hour (5 minutes when running on extra usage). With the switch on:
+
+5. Threads default to Sonnet at medium effort and workspaces to Opus at medium (above).
+6. **Fresh session after an idle hour.** When an orchestrator chat (project chat or thread) starts a turn more than an hour after its last activity and its conversation holds at least 40k tokens, it starts a new Claude Code session instead of resuming. The cache is gone either way, so this costs nothing extra; the new session gets a recap of the latest messages (up to about 12,000 characters, no tool calls, built by the app with no model call) and the project memory, and reads live state with its tools. A note in the chat says so. The chat's history in the app is unchanged.
+7. Threads are told to read only what they need to write a task and leave exploring the code to the workspace, passing on what they already know.
+8. Automatic updates skip Claude Code's suggested next prompt, since nobody is waiting on their reply.
+
+
 
 1. Default on; `Settings.usageSavings !== false`.
 2. Off restores the earlier behavior exactly: memory in the system prompt, transcript from `read_workspace`, one wake per finished workspace (still batched over 4 seconds), no task suffix.
@@ -69,6 +82,7 @@ The Usage page gets a **Project work** card when there was orchestrated work in 
 - `src/main/index.ts`: `wakeOrchestrator` holds updates with `holdUpdate` while other workspaces reporting to the same chat still run.
 - `src/shared/roleModels.ts`: `pickFor(role, settings, project)` resolves project › Settings › default, field by field. `Settings.roleModels`, `RepoGroup.models`; `Chat.rolePicked` marks a project chat given its role's pick. Used by `newThread`, the project chat's creation and `start_workspace` (through `Host.modelFor`). Pickers in `src/renderer/src/components/RoleModels.tsx`.
 - `src/shared/usageHistory.ts` / `src/main/usageHistory.ts`: `Attributor.role` and `orchestrationSplit` for the Project work card.
+- Second pass: `freshSessionDue` and `sessionRecap` in `src/shared/usageSavings.ts`, used by `freshSessionIfIdle` in `src/main/index.ts` (context size from `contextNow` in `src/main/usage.ts`; the recap rides in `Chat.handoff`). `upgradeRoleModels` and `adoptThreadPick` in `src/shared/roleModels.ts`. `noSuggestion` option on `agent.send`.
 
 ## Compliance, privacy and security
 
@@ -77,7 +91,7 @@ The Usage page gets a **Project work** card when there was orchestrated work in 
 
 ## Testing
 
-`test/roleModels.test.ts` (defaults, overrides, cleaning), `test/usageSavings.test.ts` (report text, memory prefix, batch rule, usage split), `test/orchestrator.test.ts` (prompt without memory, memory sent once per version, report-first `read_workspace`), `test/usageHistory.test.ts` (roles).
+`test/roleModels.test.ts` (defaults, overrides, cleaning, filling saved settings, moving old threads), `test/usageSavings.test.ts` (report text, memory prefix, batch rule, usage split, fresh-session rule, recap), `test/orchestrator.test.ts` (prompt without memory, memory sent once per version, report-first `read_workspace`), `test/usageHistory.test.ts` (roles).
 
 ## Rollout
 
@@ -85,8 +99,9 @@ On by default for everyone. No migration: the new chat fields are optional.
 
 ## Open questions
 
-- How much each change saves on Ben's work laptop. The Project work card shows it; compare a week before and after.
+- How much each change saves on Ben's work laptop. The Project work card shows it; compare a week before and after. The cache-write share counts every write (new tool results too), not only rebuilds.
 
 ## Future work
 
-- Hand a thread's findings (files read, decisions) to the workspaces it starts, and use the scout subagent for searches (item 5 of the original proposal, not built).
+- Use the scout subagent for a thread's searches (item 5 of the original proposal; handing findings to workspaces is now in the thread's instructions).
+- Leave user MCP servers and plugins out of orchestrator chats, which rarely need them.
