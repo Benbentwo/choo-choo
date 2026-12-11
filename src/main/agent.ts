@@ -438,7 +438,7 @@ export async function send(
   onAsk?: (chat: Chat, req: PermissionRequest) => void,
   /** Builds extra query() options, such as the orchestrator's tools. */
   extraOptions?: (sdk: Awaited<ReturnType<typeof loadSdk>>) => Record<string, unknown>,
-  opts: { fromAdvisor?: boolean; afterRestart?: boolean } = {}
+  opts: { fromAdvisor?: boolean; afterRestart?: boolean; noSuggestion?: boolean } = {}
 ) {
   // A finished turn still waiting on its suggested next prompt gives way to the new message.
   const prev = running.get(chat.id)
@@ -601,7 +601,8 @@ export async function send(
     }
     const session = chatSettings(chat, extras, style.style)
     const budget = budgetFor(chat, settings)
-    const suggest = settings.promptSuggestions !== false
+    // Turns nobody typed, such as automatic updates, skip the suggested next prompt (usage savings).
+    const suggest = settings.promptSuggestions !== false && !opts.noSuggestion
     const tasks = new Map<string, BackgroundTask>()
     const mcpServers: Record<string, unknown> = { ...(extra.mcpServers as Record<string, unknown> | undefined) }
     if (store.get().settings.notionAgentTools) {

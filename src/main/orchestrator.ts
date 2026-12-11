@@ -158,7 +158,11 @@ export function systemPrompt(scope: Scope, memory: string, addons: AddonToolset[
       : '- After starting work, call wait_for_workspaces, then check results with read_workspace. Send corrections or next steps with message_workspace. You do not have to wait: when a workspace you started finishes while you are idle, Choo Choo wakes you with an automatic update so you can check it and report back.',
     '- Use pr_status to see a workspace\'s pull request and CI checks, and to wait for checks to finish.',
     '- start_workspace with where: "cloud" runs the agent in a Claude Code cloud session on Anthropic\'s machines instead of this Mac. Use it for long, self-contained tasks or when the person asks. You cannot read a cloud transcript or wait for it to stop; follow its progress through pr_status, and it reports on claude.ai/code.',
-    `- You run in ${scope.group ? "the first repo's main checkout, with the other repos readable" : 'the main checkout'}. Never edit files there and never commit, push or switch branches in it. Read code, git log and gh output freely to plan.`,
+    `- You run in ${scope.group ? "the first repo's main checkout, with the other repos readable" : 'the main checkout'}. Never edit files there and never commit, push or switch branches in it. ${
+      savings
+        ? 'Read only what you need to write a clear task: the workspace agent reads the code itself, so leave the exploring to it rather than doing it twice. Put what you already know (files, findings, decisions) in the task so it starts from there.'
+        : 'Read code, git log and gh output freely to plan.'
+    }`,
     '- Do not archive a workspace unless the person asks or its work is merged.',
     '- When a workspace needs a tool approval, tell the person; you cannot approve for them.',
     '- Keep replies short: what you started, what finished, what needs the person.',

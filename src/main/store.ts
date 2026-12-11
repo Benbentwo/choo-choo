@@ -1,6 +1,7 @@
 import { app } from 'electron'
 import { mkdirSync, readFileSync, writeFileSync, renameSync, existsSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
+import { upgradeRoleModels } from '@shared/roleModels'
 import { DEFAULT_SETTINGS, normalizeExtras, normalizeTelemetry, type AppState, type ChatItem } from '@shared/types'
 import { normalizeDuet } from '@shared/duet'
 
@@ -31,6 +32,7 @@ export function load(): AppState {
   state.settings.extras = normalizeExtras(state.settings.extras)
   state.settings.telemetry = normalizeTelemetry(state.settings.telemetry)
   state.settings.duet = normalizeDuet(state.settings.duet)
+  Object.assign(state.settings, upgradeRoleModels(state.settings))
   // A chat cannot still be running after a restart. One that was is picked up again (shared/restart.ts):
   // a quit marks it first; still running with no mark means the app closed without quitting.
   for (const c of state.chats) {
