@@ -29,6 +29,7 @@ interface Term {
   /** Script terminals keep their output after the process exits. */
   keepOnExit: boolean
   shell: string
+  startedAt: number
   /** Resolves when the process first prints (its shell is up). */
   ready: Promise<void>
 }
@@ -53,7 +54,7 @@ export function create(
   // A string runs through the script shell; an argument list (claude handoffs on Windows) runs as is.
   const shell = Array.isArray(command) ? argvShell(command) : command ? scriptShell(command) : interactiveShell()
   let markReady = () => {}
-  const t: Term = { proc: null, buffer: '', keepOnExit: !!command, shell: shell.file, ready: new Promise<void>((r) => (markReady = r)) }
+  const t: Term = { proc: null, buffer: '', keepOnExit: !!command, shell: shell.file, startedAt: Date.now(), ready: new Promise<void>((r) => (markReady = r)) }
   const push = (d: string) => {
     t.buffer = (t.buffer + d).slice(-MAX_BUFFER)
     onData(id, d)
@@ -121,6 +122,11 @@ export async function whenReady(id: string, timeoutMs = 4000) {
 export function lastLine(id: string): string {
   const b = terms.get(id)?.buffer ?? ''
   return b.slice(b.lastIndexOf('\n') + 1)
+}
+
+/** When a terminal's process started (0 if there is none). */
+export function startedAt(id: string): number {
+  return terms.get(id)?.startedAt ?? 0
 }
 
 /** The program a terminal started (its shell for an interactive terminal). */

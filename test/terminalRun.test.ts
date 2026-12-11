@@ -92,6 +92,16 @@ describe('terminalRun', () => {
     expect(sent[1].text).toContain('the terminal closed')
   })
 
+  it('drops captures without sending when the app quits or the workspace goes away', async () => {
+    const run = await start('npm run dev')
+    terminalRun.onData(T, `${startMark(nonceOf(run))}listening\n`)
+    terminalRun.abandon('ws1:')
+    terminalRun.onClosed(T)
+    expect(sent).toEqual([])
+    expect(changes.at(-1)).toMatchObject({ status: 'closed' })
+    expect(terminalRun.isCapturing(T)).toBe(false)
+  })
+
   it('refuses a second Claude command in a terminal that is still capturing', async () => {
     await start('npm run dev')
     await expect(start('npm test')).rejects.toThrow(/already running/)

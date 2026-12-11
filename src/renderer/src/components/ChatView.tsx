@@ -266,11 +266,13 @@ async function revert(chat: Chat, itemId: string) {
 }
 
 /** Claude's text. A review's closing findings block shows as tiles that open the code, not as raw JSON. */
-function AssistantText({ text, chat, itemId }: { text: string; chat: Chat; itemId: string }) {
+function AssistantText({ text, chat, itemId, streaming }: { text: string; chat: Chat; itemId: string; streaming?: boolean }) {
   const split = useMemo(() => splitFindingsBlock(text), [text])
-  // Commands in Claude's own messages get Run (Run in terminal), in workspaces that have a worktree and terminal.
+  // Commands in Claude's own messages get Run (Run in terminal), in workspaces that have a worktree and terminal,
+  // once the message is complete so a half-written command can't run.
   const hasTerminal = useStore((s) => !!s.workspaces.find((w) => w.id === chat.workspaceId && !w.orchestrator))
-  const run = useMemo(() => (hasTerminal ? { chatId: chat.id, workspaceId: chat.workspaceId, itemId } : null), [hasTerminal, chat.id, chat.workspaceId, itemId])
+  const runnable = hasTerminal && !streaming
+  const run = useMemo(() => (runnable ? { chatId: chat.id, workspaceId: chat.workspaceId, itemId } : null), [runnable, chat.id, chat.workspaceId, itemId])
   const md = (t: string) => t && <ReactMarkdown remarkPlugins={[remarkGfm]} components={MARKDOWN_COMPONENTS}>{tidyMarkdown(t)}</ReactMarkdown>
   if (!split)
     return (
@@ -393,7 +395,7 @@ function Item({ item, chat, children }: { item: ChatItem; chat: Chat; children?:
     case 'model':
       return <ModelSwitch item={item} />
     case 'assistant':
-      return <AssistantText text={item.text} chat={chat} itemId={item.id} />
+      return <AssistantText text={item.text} chat={chat} itemId={item.id} streaming={item.streaming} />
     case 'tool':
       if (item.name === 'ExitPlanMode') return <PlanItem item={item} chat={chat} />
       if (item.name === 'Agent' || item.name === 'Task') return <SubagentItem item={item} calls={children ?? []} />

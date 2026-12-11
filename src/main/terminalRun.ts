@@ -111,6 +111,22 @@ export function onClosed(terminalId: string) {
   if (active.has(terminalId)) finish(terminalId, 'closed', null)
 }
 
+/**
+ * The app is quitting, or a workspace is being archived or deleted: drop its captures without
+ * sending anything, so teardown never starts a Claude turn. Call before killing the terminals.
+ */
+export function abandon(prefix = '') {
+  for (const [tid, a] of [...active]) {
+    if (!tid.startsWith(prefix)) continue
+    active.delete(tid)
+    if (a.interruptTimer) clearTimeout(a.interruptTimer)
+    rmSync(a.scriptPath, { force: true })
+    const run: TerminalRun = { ...a.run, status: 'closed', endedAt: Date.now() }
+    remember(run)
+    deps?.changed(run)
+  }
+}
+
 /** "Send output so far": stop waiting, send what's there, and leave the command running. */
 export function detach(runId: string) {
   for (const [tid, a] of active) if (a.run.id === runId) return finish(tid, 'detached', null)

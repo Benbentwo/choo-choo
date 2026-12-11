@@ -1260,6 +1260,7 @@ async function archiveWorkspace(id: string) {
     return store.save()
   }
   const repo = store.get().repos.find((r) => r.id === ws.repoId)
+  terminalRun.abandon(`${id}:`)
   pty.killPrefix(`${id}:`)
   const archiveCmd = scriptsFor(ws).archive
   if (archiveCmd) {
@@ -1290,6 +1291,7 @@ async function deleteFolder(repoPath: string, path: string) {
 
 async function stopWorkspace(ws: Workspace) {
   for (const c of store.get().chats.filter((c) => c.workspaceId === ws.id)) await agent.stop(c.id)
+  terminalRun.abandon(`${ws.id}:`)
   pty.killPrefix(`${ws.id}:`)
 }
 
@@ -1341,12 +1343,14 @@ const terminalEnv = (ws: Workspace) => ({ ...workspaceEnv(ws), [RUNS_ENV]: termi
 function registerIpc() {
   terminalRun.init({
     async ensureTerminal(id, wsId) {
-      if (pty.isAlive(id)) return
-      const ws = findWs(wsId)
-      pty.create(id, ws.path, terminalEnv(ws), (i, d) => send('pty:data', i, d), (i, c) => send('pty:exit', i, c))
-      // Let the shell start and print its prompt; rc files can drop typeahead sent before that.
+      const fresh = !pty.isAlive(id)
+      if (fresh) {
+        const ws = findWs(wsId)
+        pty.create(id, ws.path, terminalEnv(ws), (i, d) => send('pty:data', i, d), (i, c) => send('pty:exit', i, c))
+      }
+      // Let the shell start and print its prompt (the view may have just started it); rc files can drop typeahead sent before that.
       await pty.whenReady(id)
-      await new Promise((r) => setTimeout(r, 300))
+      if (fresh || Date.now() - pty.startedAt(id) < 2000) await new Promise((r) => setTimeout(r, 400))
     },
     write: (id, d) => pty.write(id, d),
     shellPath: (id) => pty.shellOf(id),
@@ -2468,6 +2472,7 @@ app.on('before-quit', () => {
   agent.stopAll()
   duet.stop()
   store.flush()
+  terminalRun.abandon()
   pty.killAll()
 })
 
