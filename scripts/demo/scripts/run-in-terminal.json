@@ -1,0 +1,17 @@
+{
+  "titles": [{ "match": "dev server", "title": "Fix the dev server start", "branch": "fix-dev-server" }],
+  "turns": [
+    {
+      "match": "in the terminal \\(exit",
+      "steps": [
+        { "sleep": 900, "text": "Thanks. Node and npm are both new enough for Vite, so versions aren't the problem. The next suspect is a stale Vite cache: I'll clear `node_modules/.vite` and add a `predev` script that does it, so a broken cache can't stop the dev server again." }
+      ]
+    },
+    {
+      "match": "dev server",
+      "steps": [
+        { "sleep": 700, "text": "Vite needs a recent Node to start. Can you check which versions this machine has?\n\n```bash\nnode --version\nnpm --version\n```\n\nRun it and I'll take it from there." }
+      ]
+    }
+  ]
+}

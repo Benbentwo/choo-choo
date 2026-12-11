@@ -32,7 +32,7 @@ describe('terminalRun', () => {
   it('types a source line, captures between markers and sends the result to the chat', async () => {
     const run = await start()
     expect(writes).toHaveLength(1)
-    const path = join(terminalRun.RUN_DIR, writes[0].match(/\/(\w+\.sh)"/)![1])
+    const path = join(terminalRun.runDir(), writes[0].match(/\/(\w+\.sh)"/)![1])
     expect(readFileSync(path, 'utf8')).toContain('npm test')
     terminalRun.onData(T, `% ${writes[0]}\n${startMark(nonceOf(run))}\x1b[32m3 passed\x1b[0m\r\n`)
     expect(terminalRun.isCapturing(T)).toBe(true)

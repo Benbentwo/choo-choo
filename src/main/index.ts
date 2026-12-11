@@ -1338,7 +1338,7 @@ function agentEnv(ws: Workspace, chat?: Chat): Record<string, string> {
 }
 
 /** A workspace terminal's env: the workspace's, plus where Run in terminal writes its scripts. */
-const terminalEnv = (ws: Workspace) => ({ ...workspaceEnv(ws), [RUNS_ENV]: terminalRun.RUN_DIR })
+const terminalEnv = (ws: Workspace) => ({ ...workspaceEnv(ws), [RUNS_ENV]: terminalRun.runDir() })
 
 function registerIpc() {
   terminalRun.init({

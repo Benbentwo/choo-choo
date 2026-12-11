@@ -88,5 +88,4 @@ On for everyone, with no setting. Nothing is saved, so there's no migration. Run
 
 ## Future work
 
-- README GIF and What's new highlight. The README GIF must be recorded from the real app in a Linux container, where node-pty isn't built for Electron today, so the terminal panel can't be filmed there yet.
 - Let Claude ask to run a command through a tool that renders a Run card, instead of relying on code block detection.

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { TerminalRun } from '@shared/types'
@@ -34,8 +34,16 @@ export interface Deps {
   changed(run: TerminalRun): void
 }
 
-/** Where run scripts are written; workspace terminals get it as `CHOO_CHOO_RUNS`. */
-export const RUN_DIR = join(tmpdir(), 'choo-choo-runs')
+/**
+ * Where run scripts are written; workspace terminals get it as `CHOO_CHOO_RUNS`. A fresh private
+ * (0700) folder per app run: a fixed name in a shared /tmp could be made first by another user,
+ * who could then swap a script before the shell sources it.
+ */
+let dir = ''
+export function runDir(): string {
+  if (!dir) dir = mkdtempSync(join(tmpdir(), 'choo-choo-runs-'))
+  return dir
+}
 /** After Ctrl-C, how long to wait for the command to finish printing before sending what's there. */
 const INTERRUPT_GRACE_MS = 1500
 /** Finished runs kept so code blocks can show their status. */
@@ -47,7 +55,6 @@ let deps: Deps | null = null
 
 export function init(d: Deps) {
   deps = d
-  rmSync(RUN_DIR, { recursive: true, force: true })
 }
 
 export function list(): TerminalRun[] {
@@ -77,9 +84,8 @@ export async function start(opts: { terminalId: string; workspaceId: string; cha
     status: 'running',
     startedAt: Date.now()
   }
-  mkdirSync(RUN_DIR, { recursive: true })
   const { script, typed, file } = wrapCommand(command, nonce, shellKindOf(d.shellPath(opts.terminalId)))
-  const scriptPath = join(RUN_DIR, file)
+  const scriptPath = join(runDir(), file)
   writeFileSync(scriptPath, script, { mode: 0o600 })
   active.set(opts.terminalId, { run, parser: new CaptureParser(nonce), out: new HeadTail(), scriptPath, prompt: d.lastLine(opts.terminalId) })
   remember(run)
@@ -124,6 +130,10 @@ export function abandon(prefix = '') {
     const run: TerminalRun = { ...a.run, status: 'closed', endedAt: Date.now() }
     remember(run)
     deps?.changed(run)
+  }
+  if (!prefix && dir) {
+    rmSync(dir, { recursive: true, force: true })
+    dir = ''
   }
 }
 

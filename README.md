@@ -128,6 +128,10 @@ Choo Choo is an open-source, community-driven option for people who want to keep
   <img src="docs/media/gifs/stop.gif" alt="Claude is running a long test command and doesn't respond to Stop. The button shows Stopping…, then turns into Force stop; clicking it ends the turn and the chat shows Stopped by you." width="900">
 </p>
 
+<p align="center">
+  <img src="docs/media/gifs/run-in-terminal.gif" alt="Asked why the dev server won't start, Claude suggests checking the Node and npm versions in a code block. Run on the block types it into the workspace terminal, labelled Claude, and the versions print there. The output goes back to the chat as a message, the block reads Exit 0, output sent to Claude, and Claude answers with its next step." width="900">
+</p>
+
 **Review and ship**
 - **Build and Review modes.** Each workspace knows whether you're building it or reviewing someone else's PR, and the top right shows the PR and one button for the next step.
 - **Review before you ship.** Diffs against the PR's target branch, with arrows that show more of the file around a change and a Tree or Flat file list. GitHub-style reviews: AI drafts line comments with suggested changes into your review, you edit, delete or add your own, then submit it with Comment, Approve or Request changes. Line comments can also go to the agent instead.

@@ -612,6 +612,26 @@ const scenes = {
       await d.shot?.('3-opened')
     }),
 
+  // Run on a command Claude suggests types it into the workspace terminal, labelled as Claude's,
+  // and sends that command's output back to the chat.
+  'run-in-terminal': () =>
+    record('run-in-terminal', { script: 'run-in-terminal.json' }, async (d) => {
+      await d.wait(500)
+      await startWorkspace(d, 'Why won’t the dev server start?')
+      const run = d.page.locator('button[title^="Run in the workspace terminal"]').first()
+      await run.waitFor({ timeout: 30_000 })
+      // The app's tooltip takes the title off while hovered, so hold on to the element itself.
+      const button = await run.elementHandle()
+      await d.wait(1800)
+      await d.shot?.('1-suggested')
+      await d.moveTo(button)
+      await d.wait(700)
+      await d.click(button)
+      await d.page.getByText('Node and npm are both new enough', { exact: false }).first().waitFor({ timeout: 40_000 })
+      await d.wait(3000)
+      await d.shot?.('2-sent-back')
+    }),
+
   // An update's card is dismissed before it downloads; the footer's Update button downloads it, then
   // restarts into it, with the card hidden until the restart.
   'update-dismiss': () =>
