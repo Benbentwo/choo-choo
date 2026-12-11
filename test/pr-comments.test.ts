@@ -114,6 +114,7 @@ describe('readableBody', () => {
 
   it('leaves generics and plain Markdown alone', () => {
     expect(readableBody('Use `Map<string>` and **bold**')).toBe('Use `Map<string>` and **bold**')
+    expect(readableBody('A Map<string> or <https://example.com>')).toBe('A Map&lt;string> or <https://example.com>')
   })
 
   it('strips tags that only form once others are gone', () => {

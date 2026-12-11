@@ -162,7 +162,12 @@ function readableText(text: string): string {
     prev = text
     text = stripHtml(text)
   }
-  return text.replace(/^(\s*>\s*)\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*$/gim, '$1**$2**')
+  return (
+    text
+      .replace(/^(\s*>\s*)\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*$/gim, '$1**$2**')
+      // Any `<` left (`Map<string>`) becomes an entity the Markdown shows as `<`, so no tag can survive. Autolinks stay.
+      .replace(/<(?!https?:\/\/)/g, '&lt;')
+  )
 }
 
 function stripHtml(text: string): string {
