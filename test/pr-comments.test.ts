@@ -117,8 +117,8 @@ describe('readableBody', () => {
     expect(readableBody('A Map<string> or <https://example.com>')).toBe('A Map&lt;string> or <https://example.com>')
   })
 
-  it('strips tags that only form once others are gone', () => {
-    expect(readableBody('a <scr<b>ipt>x</scr</b>ipt> <!<!-- y -->-- z --> b')).toBe('a x  b')
+  it('escapes tags that only form once others are gone', () => {
+    expect(readableBody('a <scr<b>ipt>x</scr</b>ipt> <!<!-- y -->-- z --> b')).toBe('a &lt;script>x&lt;/script> &lt;!-- z --> b')
   })
 
   it('keeps HTML inside code', () => {

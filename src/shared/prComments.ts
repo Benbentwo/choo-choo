@@ -156,27 +156,33 @@ export function readableBody(body: string): string {
     .trim()
 }
 
-function readableText(text: string): string {
-  // Strip until nothing changes, so pieces like `<scr<b>ipt>` can't join into a new tag.
-  for (let prev = ''; prev !== text; ) {
-    prev = text
-    text = stripHtml(text)
-  }
-  return (
-    text
-      .replace(/^(\s*>\s*)\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*$/gim, '$1**$2**')
-      // Any `<` left (`Map<string>`) becomes an entity the Markdown shows as `<`, so no tag can survive. Autolinks stay.
-      .replace(/<(?!https?:\/\/)/g, '&lt;')
-  )
-}
+/** HTML that `readableText` drops (or swaps for its text), matched where a `<` starts. */
+const HTML_BITS = /<!--[\s\S]*?(?:-->|$)|<img\b[^>]*?\balt="([^"]*)"[^>]*>|<(br)\s*\/?>|<\/?(?:a|b|i|u|s|p|div|span|img|h[1-6]|details|summary|strong|em|sub|sup|picture|source|table|thead|tbody|tr|td|th|ul|ol|li|hr|kbd|script|style)\b[^<>]*>/iy
 
-function stripHtml(text: string): string {
-  return text
-    .replace(/<!--[\s\S]*?(-->|$)/g, '')
-    .replace(/<img\b[^>]*?\balt="([^"]*)"[^>]*>/gi, '$1')
-    .replace(/<br\s*\/?>/gi, '\n')
-    // Only HTML's own tags, so `Map<string>` in prose survives.
-    .replace(/<\/?(a|b|i|u|s|p|div|span|img|h[1-6]|details|summary|strong|em|sub|sup|picture|source|table|thead|tbody|tr|td|th|ul|ol|li|hr|kbd|script|style)\b[^<>]*>/gi, '')
+function readableText(text: string): string {
+  // One pass over each `<`: known HTML goes (an image keeps its alt, a <br> becomes a line break),
+  // an autolink stays, and any other `<` (`Map<string>`) becomes `&lt;`, which the Markdown shows
+  // as `<`. So no tag survives, however the pieces were nested.
+  let out = ''
+  let i = 0
+  while (i < text.length) {
+    const at = text.indexOf('<', i)
+    if (at < 0) {
+      out += text.slice(i)
+      break
+    }
+    out += text.slice(i, at)
+    HTML_BITS.lastIndex = at
+    const m = HTML_BITS.exec(text)
+    if (m) {
+      out += m[1] ?? (m[2] ? '\n' : '')
+      i = at + m[0].length
+    } else {
+      out += /^<https?:\/\//.test(text.slice(at, at + 9)) ? '<' : '&lt;'
+      i = at + 1
+    }
+  }
+  return out.replace(/^(\s*>\s*)\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*$/gim, '$1**$2**')
 }
 
 /** Where a piece of feedback is: `path:line` for an inline thread, else what kind it is. */
