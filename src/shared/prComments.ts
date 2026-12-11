@@ -157,13 +157,21 @@ export function readableBody(body: string): string {
 }
 
 function readableText(text: string): string {
+  // Strip until nothing changes, so pieces like `<scr<b>ipt>` can't join into a new tag.
+  for (let prev = ''; prev !== text; ) {
+    prev = text
+    text = stripHtml(text)
+  }
+  return text.replace(/^(\s*>\s*)\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*$/gim, '$1**$2**')
+}
+
+function stripHtml(text: string): string {
   return text
     .replace(/<!--[\s\S]*?(-->|$)/g, '')
     .replace(/<img\b[^>]*?\balt="([^"]*)"[^>]*>/gi, '$1')
     .replace(/<br\s*\/?>/gi, '\n')
     // Only HTML's own tags, so `Map<string>` in prose survives.
-    .replace(/<\/?(a|b|i|u|s|p|div|span|img|h[1-6]|details|summary|strong|em|sub|sup|picture|source|table|thead|tbody|tr|td|th|ul|ol|li|hr|kbd)\b[^<>]*>/gi, '')
-    .replace(/^(\s*>\s*)\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*$/gim, '$1**$2**')
+    .replace(/<\/?(a|b|i|u|s|p|div|span|img|h[1-6]|details|summary|strong|em|sub|sup|picture|source|table|thead|tbody|tr|td|th|ul|ol|li|hr|kbd|script|style)\b[^<>]*>/gi, '')
 }
 
 /** Where a piece of feedback is: `path:line` for an inline thread, else what kind it is. */

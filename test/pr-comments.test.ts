@@ -116,6 +116,10 @@ describe('readableBody', () => {
     expect(readableBody('Use `Map<string>` and **bold**')).toBe('Use `Map<string>` and **bold**')
   })
 
+  it('strips tags that only form once others are gone', () => {
+    expect(readableBody('a <scr<b>ipt>x</scr</b>ipt> <!<!-- y -->-- z --> b')).toBe('a x  b')
+  })
+
   it('keeps HTML inside code', () => {
     const body = 'Wrap it in `<details>` <b>here</b>:\n\n```html\n<div class="x"><span>hi</span></div>\n```'
     expect(readableBody(body)).toBe('Wrap it in `<details>` here:\n\n```html\n<div class="x"><span>hi</span></div>\n```')
