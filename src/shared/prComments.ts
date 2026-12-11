@@ -140,6 +140,24 @@ export function withoutIgnored(items: PrComment[], ignored: string[] | undefined
   return items.filter((c) => !skip.has(loginKey(c.author)))
 }
 
+/**
+ * A comment's Markdown made readable in the app, which doesn't render raw HTML: bots' hidden
+ * `<!-- -->` markers and tags go (keeping their text, and an image's alt), alert markers like
+ * `[!NOTE]` turn bold, and runs of blank lines shrink to one. Entities are left to the Markdown.
+ */
+export function readableBody(body: string): string {
+  return body
+    .replace(/<!--[\s\S]*?(-->|$)/g, '')
+    .replace(/<img\b[^>]*?\balt="([^"]*)"[^>]*>/gi, '$1')
+    .replace(/<br\s*\/?>/gi, '\n')
+    // Only HTML's own tags, so `Map<string>` in prose or code survives.
+    .replace(/<\/?(a|b|i|u|s|p|div|span|img|h[1-6]|details|summary|strong|em|sub|sup|picture|source|table|thead|tbody|tr|td|th|ul|ol|li|hr|kbd)\b[^<>]*>/gi, '')
+    .replace(/^(\s*>\s*)\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*$/gim, '$1**$2**')
+    .replace(/[ \t]+$/gm, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+}
+
 /** Where a piece of feedback is: `path:line` for an inline thread, else what kind it is. */
 export function feedbackWhere(c: PrComment): string {
   if (c.kind === 'inline') return `${c.path?.split('/').pop() ?? ''}${c.line ? `:${c.startLine && c.startLine !== c.line ? `${c.startLine}-${c.line}` : c.line}` : ''}`
