@@ -115,4 +115,9 @@ describe('readableBody', () => {
   it('leaves generics and plain Markdown alone', () => {
     expect(readableBody('Use `Map<string>` and **bold**')).toBe('Use `Map<string>` and **bold**')
   })
+
+  it('keeps HTML inside code', () => {
+    const body = 'Wrap it in `<details>` <b>here</b>:\n\n```html\n<div class="x"><span>hi</span></div>\n```'
+    expect(readableBody(body)).toBe('Wrap it in `<details>` here:\n\n```html\n<div class="x"><span>hi</span></div>\n```')
+  })
 })

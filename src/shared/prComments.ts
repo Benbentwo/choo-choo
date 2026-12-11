@@ -146,16 +146,24 @@ export function withoutIgnored(items: PrComment[], ignored: string[] | undefined
  * `[!NOTE]` turn bold, and runs of blank lines shrink to one. Entities are left to the Markdown.
  */
 export function readableBody(body: string): string {
+  // Code keeps its tags: odd parts of the split are fenced blocks and inline code.
   return body
-    .replace(/<!--[\s\S]*?(-->|$)/g, '')
-    .replace(/<img\b[^>]*?\balt="([^"]*)"[^>]*>/gi, '$1')
-    .replace(/<br\s*\/?>/gi, '\n')
-    // Only HTML's own tags, so `Map<string>` in prose or code survives.
-    .replace(/<\/?(a|b|i|u|s|p|div|span|img|h[1-6]|details|summary|strong|em|sub|sup|picture|source|table|thead|tbody|tr|td|th|ul|ol|li|hr|kbd)\b[^<>]*>/gi, '')
-    .replace(/^(\s*>\s*)\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*$/gim, '$1**$2**')
+    .split(/(```[\s\S]*?(?:```|$)|`[^`\n]*`)/)
+    .map((part, i) => (i % 2 ? part : readableText(part)))
+    .join('')
     .replace(/[ \t]+$/gm, '')
     .replace(/\n{3,}/g, '\n\n')
     .trim()
+}
+
+function readableText(text: string): string {
+  return text
+    .replace(/<!--[\s\S]*?(-->|$)/g, '')
+    .replace(/<img\b[^>]*?\balt="([^"]*)"[^>]*>/gi, '$1')
+    .replace(/<br\s*\/?>/gi, '\n')
+    // Only HTML's own tags, so `Map<string>` in prose survives.
+    .replace(/<\/?(a|b|i|u|s|p|div|span|img|h[1-6]|details|summary|strong|em|sub|sup|picture|source|table|thead|tbody|tr|td|th|ul|ol|li|hr|kbd)\b[^<>]*>/gi, '')
+    .replace(/^(\s*>\s*)\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*$/gim, '$1**$2**')
 }
 
 /** Where a piece of feedback is: `path:line` for an inline thread, else what kind it is. */
