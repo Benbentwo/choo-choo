@@ -128,6 +128,10 @@ Choo Choo is an open-source, community-driven option for people who want to keep
   <img src="docs/media/gifs/stop.gif" alt="Claude is running a long test command and doesn't respond to Stop. The button shows Stopping…, then turns into Force stop; clicking it ends the turn and the chat shows Stopped by you." width="900">
 </p>
 
+<p align="center">
+  <img src="docs/media/gifs/run-in-terminal.gif" alt="Asked why the dev server won't start, Claude suggests checking the Node and npm versions in a code block. Run on the block types it into the workspace terminal, labelled Claude, and the versions print there. The output goes back to the chat as a message, the block reads Exit 0, output sent to Claude, and Claude answers with its next step." width="900">
+</p>
+
 **Review and ship**
 - **Build and Review modes.** Each workspace knows whether you're building it or reviewing someone else's PR, and the top right shows the PR and one button for the next step.
 - **Review before you ship.** Diffs against the PR's target branch, with arrows that show more of the file around a change and a Tree or Flat file list. GitHub-style reviews: AI drafts line comments with suggested changes into your review, you edit, delete or add your own, then submit it with Comment, Approve or Request changes. Line comments can also go to the agent instead.
@@ -245,7 +249,7 @@ Choo Choo is an open-source, community-driven option for people who want to keep
 - **Continue on your phone, in the cloud or in Claude desktop**, and bring the chat back when you return.
 - **Shared sessions.** Send a coworker a link to your workspace: branch, uncommitted changes and chats.
 - **Copy that pastes well.** Replies copy cleanly into Notion and Docs, or as Slack-ready text, and file links point at GitHub.
-- **Real terminals.** Setup, Run (⌘R) and terminal tabs per workspace, driven by `choo-choo.json` or `conductor.json`.
+- **Real terminals.** Setup, Run (⌘R) and terminal tabs per workspace, driven by `choo-choo.json` or `conductor.json`. Run on a command Claude suggests types it into the workspace terminal and sends the output back to Claude.
 - **Codex too.** Optionally run OpenAI's Codex CLI as a workspace agent.
 - **Keyboard first.** ⌘K search, ⌘T/⌘W tabs, ⌘B/⌘J panels, ⌘⇧U next unread.
 - **Native Mac app.** Signed and notarized builds for Apple silicon and Intel that update themselves, on a Stable or Beta channel. **What's new** shows what an update brings, and restarting waits for running chats; a chat that a restart cuts off picks up where it left off. Updates download in the background unless you turn that off, and a ready update's card can be dismissed: **Update** in the sidebar footer restarts into it later.

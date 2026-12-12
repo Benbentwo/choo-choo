@@ -128,6 +128,13 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   },
   {
     version: '0.5.1',
+    id: 'run-in-terminal',
+    title: 'Run Claude’s commands in your terminal',
+    body: 'When Claude suggests a shell command, click Run on it. It runs in the workspace terminal, labelled as Claude’s, and its output goes back to the chat. What you type in the terminal yourself is never sent.',
+    gif: 'run-in-terminal.gif'
+  },
+  {
+    version: '0.5.1',
     id: 'pr-default-project',
     title: 'Open a repo’s PRs in a project',
     body: 'On the PRs page, pick a default project on a repo’s header. Every PR you open from that repo then lands in the project, so its AI review follows the project’s memory.',

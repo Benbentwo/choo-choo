@@ -1065,6 +1065,25 @@ export interface LinkPreviewResult {
   workspaceId?: string
 }
 
+/** A command from a Claude message that the person ran in a workspace terminal with Run. */
+export interface TerminalRun {
+  id: string
+  terminalId: string
+  workspaceId: string
+  /** The chat and message the command came from; the output goes back to that chat. */
+  chatId: string
+  itemId: string
+  command: string
+  /** done: it exited; interrupted: Ctrl-C; detached: stopped waiting with it still running; closed: the terminal went away. */
+  status: 'running' | 'done' | 'interrupted' | 'detached' | 'closed'
+  exitCode?: number
+  startedAt: number
+  endedAt?: number
+  /** The output was sent to Claude. */
+  sent?: boolean
+  error?: string
+}
+
 export interface Api {
   getState(): Promise<AppState>
   pickAndAddRepo(): Promise<Repo | null>
@@ -1371,6 +1390,14 @@ export interface Api {
   ptyKill(id: string): void
   onPtyData(cb: (id: string, data: string) => void): () => void
   onPtyExit(cb: (id: string, code: number) => void): () => void
+  /** Runs a command Claude suggested in a workspace terminal and sends its output back to the chat (Run in terminal). */
+  terminalRun(opts: { terminalId: string; workspaceId: string; chatId: string; itemId: string; command: string }): Promise<TerminalRun>
+  /** True when the terminal's shell is busy (a program in front, or a Claude command still running). */
+  terminalBusy(terminalId: string): Promise<boolean>
+  /** Stops waiting on a run and sends the output so far; the command keeps running. */
+  terminalRunDetach(runId: string): Promise<void>
+  terminalRuns(): Promise<TerminalRun[]>
+  onTerminalRun(cb: (run: TerminalRun) => void): () => void
   openExternal(url: string): Promise<void>
   /** Opens claude.ai's sign-in in a window on the artifact panes' session. True once signed in. */
   artifactSignIn(url?: string): Promise<boolean>

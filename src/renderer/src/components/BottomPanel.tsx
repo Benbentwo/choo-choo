@@ -8,6 +8,33 @@ import { keyLabel } from '../keys'
 // Terminal tabs per workspace survive switching workspaces (the ptys live in the main process).
 const termTabs: Record<string, { id: string; n: number }[]> = {}
 const activeTab: Record<string, string> = {}
+/** Tells a mounted BottomPanel its tabs changed from outside (Run in terminal). */
+const TABS_EVENT = 'choo:terminal-tabs'
+
+const termsOf = (wsId: string) => (termTabs[wsId] ??= [{ id: `${wsId}:term-1`, n: 1 }])
+
+function newTerm(wsId: string) {
+  const terms = termsOf(wsId)
+  const n = Math.max(0, ...terms.map((t) => t.n)) + 1
+  const t = { id: `${wsId}:term-${n}`, n }
+  terms.push(t)
+  return t
+}
+
+/**
+ * The terminal a Claude command runs in: the open terminal tab, or the first one. When something is
+ * already running there (the person's dev server, or another Claude command), a new tab instead.
+ * Shows the panel with that tab selected.
+ */
+export async function terminalForRun(wsId: string): Promise<string> {
+  const terms = termsOf(wsId)
+  const cur = terms.find((t) => t.id === activeTab[wsId]) ?? terms[0] ?? newTerm(wsId)
+  const id = (await window.api.terminalBusy(cur.id)) ? newTerm(wsId).id : cur.id
+  activeTab[wsId] = id
+  useStore.getState().set({ bottomOpen: true, rightOpen: true })
+  window.dispatchEvent(new Event(TABS_EVENT))
+  return id
+}
 
 const EXAMPLE = `{
   "scripts": {
@@ -19,7 +46,7 @@ const EXAMPLE = `{
 
 export function BottomPanel({ ws }: { ws: Workspace }) {
   const s = useStore()
-  const terms = (termTabs[ws.id] ??= [{ id: `${ws.id}:term-1`, n: 1 }])
+  const terms = termsOf(ws.id)
   const [, force] = useState(0)
   const [scripts, setScripts] = useState<Scripts>({})
   const [running, setRunning] = useState<Record<string, boolean>>({})
@@ -48,7 +75,10 @@ export function BottomPanel({ ws }: { ws: Workspace }) {
     const offMenu = window.api.onMenu((a) => {
       if (a === 'run' && useStore.getState().selectedWs === ws.id) void toggleRun()
     })
+    const onTabs = () => force((x) => x + 1)
+    window.addEventListener(TABS_EVENT, onTabs)
     return () => {
+      window.removeEventListener(TABS_EVENT, onTabs)
       offStart()
       offExit()
       offMenu()
@@ -80,9 +110,7 @@ export function BottomPanel({ ws }: { ws: Workspace }) {
   }
 
   const addTerm = () => {
-    const n = Math.max(0, ...terms.map((t) => t.n)) + 1
-    const t = { id: `${ws.id}:term-${n}`, n }
-    terms.push(t)
+    const t = newTerm(ws.id)
     setCur(t.id)
     s.set({ bottomOpen: true })
   }

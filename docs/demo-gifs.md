@@ -27,7 +27,7 @@ NODE_PATH=$(npm root -g) xvfb-run -a -s "-screen 0 1600x1000x24" node scripts/de
 NODE_PATH=$(npm root -g) xvfb-run -a -s "-screen 0 1600x1000x24" node scripts/demo/record.cjs prs-page   # one scene
 ```
 
-Don't record on a Mac: macOS ignores the fake `HOME` for the app's data folder, so the app would open your real `~/Library/Application Support/Choo Choo` and add the sample repos and demo settings to it. The recorder refuses to start there. `CHOO_DEMO_SHOTS=<dir>` also saves the screenshots a scene asks for with `d.shot('name')`, which is the quickest way to check a scene while writing it. `CHOO_DEMO_NO_GIF=1` runs a scene without video, screenshots only, and a scene that gets stuck saves `<scene>-failed.png` there. Record in a Linux container; there the terminal panel is closed because `node-pty` isn't built for Electron.
+Don't record on a Mac: macOS ignores the fake `HOME` for the app's data folder, so the app would open your real `~/Library/Application Support/Choo Choo` and add the sample repos and demo settings to it. The recorder refuses to start there. `CHOO_DEMO_SHOTS=<dir>` also saves the screenshots a scene asks for with `d.shot('name')`, which is the quickest way to check a scene while writing it. `CHOO_DEMO_NO_GIF=1` runs a scene without video, screenshots only, and a scene that gets stuck saves `<scene>-failed.png` there. Record in a Linux container. There `node-pty` has no prebuilt binary, so the terminal panel stays closed until you build it once: it uses N-API, so `cd node_modules/node-pty && npx node-gyp rebuild` (against Node's headers) also works in Electron. The `run-in-terminal` scene needs it.
 
 ## Adding a scene
 

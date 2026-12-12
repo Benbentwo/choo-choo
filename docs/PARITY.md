@@ -106,6 +106,7 @@ Worktrees live at `~/choo-choo/workspaces/<repo>/<city-name>`, like Conductor's 
 
 ### Bottom panel
 - ✅ Terminal tabs (xterm + pty), persist across workspace switches (replayed scrollback never types into the shell)
+- 🚧 Run in terminal (beyond Conductor): Run on a command in Claude's message runs it in the workspace terminal, labelled as Claude's, and sends that command's output and exit code back to the chat; your own typing is never sent ([PRD](prd/run-in-terminal.md))
 - ✅ Setup script on workspace creation, Run ⌘R start/stop, archive script
 - ✅ `choo-choo.json` / `conductor.json` scripts; `CONDUCTOR_*` and `CHOO_*` env vars
 

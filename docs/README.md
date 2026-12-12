@@ -70,6 +70,7 @@ Start here when you join the project, human or agent. These docs hold what the c
 | [Rich copy from chat](prd/rich-copy.md) | Shipped |
 | [Settings search](prd/settings-search.md) | Shipped (PR #118) |
 | [Stop that always stops](prd/stop.md) | Shipped (PR #122) |
+| [Run in terminal](prd/run-in-terminal.md) | In review |
 | [GitHub link previews](prd/link-previews.md) | Shipped (PR #125, #126) |
 | [Claude artifacts, live](prd/artifacts.md) | In review |
 | [Live status and check-ins](prd/check-in.md) | Shipped (PR #128) |
