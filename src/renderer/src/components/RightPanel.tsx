@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { TitleBarSpacer } from './TitleBarSpacer'
 import { createPortal } from 'react-dom'
 import type { CheckRun, FileChange, PrComment, PrInfo, Workspace } from '@shared/types'
 import { canUpdateBranch, fixChecksPrompt, nextPrAction, resolveConflictsPrompt, summarizeChecks } from '@shared/prStatus'
-import { feedbackWhere, freshFeedback, loginKey, withoutIgnored } from '@shared/prComments'
+import { feedbackWhere, freshFeedback, loginKey, readableBody, withoutIgnored } from '@shared/prComments'
+import { CommentBody } from './DraftComment'
 import { isTheirs, type PrReviewInfo } from '@shared/prReview'
 import { useStore, reportError, openDoc, destOf, commentCounts, queuePrComments, savePanelWidth, toggleRightExpanded, type RightTab } from '../store'
 import { CHAT_MIN, RIGHT, rightMax, rightWidth, sidebarWidth } from '@shared/panelWidths'
@@ -694,39 +695,16 @@ function PrCommentsViewer(p: {
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto">
           {p.comments.length === 0 && <div className="px-3 py-3 text-[12px] text-faint">No open comments{p.hidden ? ' from authors you follow' : ''}.</div>}
-          {p.comments.map((c) => {
-            const inChat = Object.values(queued).some((l) => l.some((x) => x.id === c.id))
-            return (
-              <div key={c.id} className="group border-b border-line px-3 py-2 last:border-0">
-                <div className="flex items-center gap-2 text-[11.5px]">
-                  <span className="font-medium">@{c.author}</span>
-                  <span className="min-w-0 truncate font-mono text-faint" title={c.path}>
-                    {feedbackWhere(c)}
-                    {c.outdated ? ' (outdated)' : ''}
-                  </span>
-                  <span className="flex-1" />
-                  <span className="hidden shrink-0 items-center gap-2 group-hover:flex">
-                    <button className="text-faint hover:text-fg" onClick={() => p.ignore(c.author)} title={`Leave comments by @${c.author} out of this repo's PR feedback`}>
-                      Ignore @{c.author}
-                    </button>
-                    <button className="text-faint hover:text-fg" onClick={() => void window.api.openExternal(c.url)}>
-                      GitHub
-                    </button>
-                  </span>
-                  {p.canAdd &&
-                    (inChat ? (
-                      <span className="shrink-0 text-faint">In chat</span>
-                    ) : (
-                      <button className="shrink-0 text-accent hover:underline" onClick={() => p.add([c])}>
-                        Add to chat
-                      </button>
-                    ))}
-                </div>
-                <div className="selectable mt-1 line-clamp-6 text-[12.5px] whitespace-pre-wrap text-fg/85">{c.body || 'Changes requested.'}</div>
-                {(c.replies?.length ?? 0) > 0 && <div className="mt-1 text-[11px] text-faint">{c.replies!.length} repl{c.replies!.length === 1 ? 'y' : 'ies'}</div>}
-              </div>
-            )
-          })}
+          {p.comments.map((c) => (
+            <PrCommentItem
+              key={c.id}
+              c={c}
+              inChat={Object.values(queued).some((l) => l.some((x) => x.id === c.id))}
+              canAdd={p.canAdd}
+              add={() => p.add([c])}
+              ignore={() => p.ignore(c.author)}
+            />
+          ))}
         </div>
         {p.ignored.length > 0 && (
           <div className="flex flex-wrap items-center gap-1.5 border-t border-line px-3 py-2 text-[11.5px] text-faint">
@@ -741,6 +719,70 @@ function PrCommentsViewer(p: {
             ))}
           </div>
         )}
+      </div>
+    </div>
+  )
+}
+
+/** Taller than this, a comment shows "Show more" instead of all of it. */
+const COMMENT_CLAMP_PX = 160
+
+/**
+ * One comment in the viewer: who and what kind, the formatted text (clamped, with "Show more"),
+ * then its links. Nothing appears or disappears on hover, so the row never reflows under the mouse.
+ */
+function PrCommentItem(p: { c: PrComment; inChat: boolean; canAdd: boolean; add: () => void; ignore: () => void }) {
+  const { c } = p
+  const body = readableBody(c.body ?? '') || 'Changes requested.'
+  const [open, setOpen] = useState(false)
+  const [tall, setTall] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    if (ref.current) setTall(ref.current.scrollHeight > COMMENT_CLAMP_PX + 8)
+  }, [body])
+  const replies = c.replies?.length ?? 0
+  const where = feedbackWhere(c)
+  const tone = c.kind === 'review' && c.state === 'CHANGES_REQUESTED' ? 'bg-del/15 text-del' : c.kind === 'review' && c.state === 'APPROVED' ? 'bg-add/15 text-add' : 'bg-hover text-muted'
+  return (
+    <div className="border-b border-line px-3 py-2.5 last:border-0" data-testid="pr-comment">
+      <div className="flex min-w-0 items-center gap-2 text-[11.5px]">
+        <span className="shrink-0 font-medium">@{c.author}</span>
+        <span className={`min-w-0 truncate rounded px-1.5 py-px ${c.kind === 'inline' ? 'font-mono' : ''} ${tone}`} title={c.path ?? where}>
+          {c.kind === 'review' && c.state === 'APPROVED' ? 'approved' : where}
+          {c.outdated ? ' (outdated)' : ''}
+        </span>
+        <span className="flex-1" />
+        {p.canAdd &&
+          (p.inChat ? (
+            <span className="shrink-0 text-faint">In chat</span>
+          ) : (
+            <button className="shrink-0 rounded-md px-1.5 py-0.5 text-accent hover:bg-accent/15" onClick={p.add}>
+              Add to chat
+            </button>
+          ))}
+      </div>
+      <div ref={ref} className={`relative mt-1.5 text-[12.5px] text-fg/85 ${open ? '' : 'overflow-hidden'}`} style={open ? undefined : { maxHeight: COMMENT_CLAMP_PX }}>
+        <CommentBody text={body} />
+        {tall && !open && <div className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-linear-to-t from-raised" />}
+      </div>
+      <div className="mt-1.5 flex items-center gap-3 text-[11px] text-faint">
+        {tall && (
+          <button className="hover:text-fg" onClick={() => setOpen(!open)}>
+            {open ? 'Show less' : 'Show more'}
+          </button>
+        )}
+        {replies > 0 && (
+          <span>
+            {replies} repl{replies === 1 ? 'y' : 'ies'}
+          </span>
+        )}
+        <span className="flex-1" />
+        <button className="hover:text-fg" onClick={() => void window.api.openExternal(c.url)} title="Open this comment on GitHub">
+          GitHub
+        </button>
+        <button className="hover:text-fg" onClick={p.ignore} title={`Leave comments by @${c.author} out of this repo's PR feedback`}>
+          Ignore @{c.author}
+        </button>
       </div>
     </div>
   )

@@ -140,6 +140,51 @@ export function withoutIgnored(items: PrComment[], ignored: string[] | undefined
   return items.filter((c) => !skip.has(loginKey(c.author)))
 }
 
+/**
+ * A comment's Markdown made readable in the app, which doesn't render raw HTML: bots' hidden
+ * `<!-- -->` markers and tags go (keeping their text, and an image's alt), alert markers like
+ * `[!NOTE]` turn bold, and runs of blank lines shrink to one. Entities are left to the Markdown.
+ */
+export function readableBody(body: string): string {
+  // Code keeps its tags: odd parts of the split are fenced blocks and inline code.
+  return body
+    .split(/(```[\s\S]*?(?:```|$)|`[^`\n]*`)/)
+    .map((part, i) => (i % 2 ? part : readableText(part)))
+    .join('')
+    .replace(/[ \t]+$/gm, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+}
+
+/** HTML that `readableText` drops (or swaps for its text), matched where a `<` starts. */
+const HTML_BITS = /<!--[\s\S]*?(?:-->|$)|<img\b[^>]*?\balt="([^"]*)"[^>]*>|<(br)\s*\/?>|<\/?(?:a|b|i|u|s|p|div|span|img|h[1-6]|details|summary|strong|em|sub|sup|picture|source|table|thead|tbody|tr|td|th|ul|ol|li|hr|kbd|script|style)\b[^<>]*>/iy
+
+function readableText(text: string): string {
+  // One pass over each `<`: known HTML goes (an image keeps its alt, a <br> becomes a line break),
+  // an autolink stays, and any other `<` (`Map<string>`) becomes `&lt;`, which the Markdown shows
+  // as `<`. So no tag survives, however the pieces were nested.
+  let out = ''
+  let i = 0
+  while (i < text.length) {
+    const at = text.indexOf('<', i)
+    if (at < 0) {
+      out += text.slice(i)
+      break
+    }
+    out += text.slice(i, at)
+    HTML_BITS.lastIndex = at
+    const m = HTML_BITS.exec(text)
+    if (m) {
+      out += m[1] ?? (m[2] ? '\n' : '')
+      i = at + m[0].length
+    } else {
+      out += /^<https?:\/\//.test(text.slice(at, at + 9)) ? '<' : '&lt;'
+      i = at + 1
+    }
+  }
+  return out.replace(/^(\s*>\s*)\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*$/gim, '$1**$2**')
+}
+
 /** Where a piece of feedback is: `path:line` for an inline thread, else what kind it is. */
 export function feedbackWhere(c: PrComment): string {
   if (c.kind === 'inline') return `${c.path?.split('/').pop() ?? ''}${c.line ? `:${c.startLine && c.startLine !== c.line ? `${c.startLine}-${c.line}` : c.line}` : ''}`
