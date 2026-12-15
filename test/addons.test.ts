@@ -8,7 +8,7 @@ import { ADDON_API_VERSION, actionTarget, addonActions, addonKey, addonState, ch
 import { availableFrom, contentType, describeAddons, pinStatus, readManifest, readPins, resolveFile, toolShape } from '../src/main/addons'
 import { backgroundPress, call, MAX_RUNNING_PER_ADDON, transcriptEntries, type AddonHost, type Caller } from '../src/main/addonApi'
 import { HOST_SCRIPT } from '../src/main/addonClient'
-import type { Chat, ChatItem, Repo, Workspace } from '../src/shared/types'
+import type { Chat, ChatItem, Repo, RepoGroup, Workspace } from '../src/shared/types'
 
 const good = {
   apiVersion: 1,
@@ -278,6 +278,9 @@ describe('add-on permissions', () => {
     expect(netHost('net:*.example.com')).toBe('*.example.com')
     for (const bad of ['net:', 'net:localhost', 'net:exa mple.com', 'net:https://x.com', 'net:x.com:8080', "net:x.com' 'unsafe-eval"]) expect(netHost(bad)).toBeNull()
   })
+  it('says that seeing workspaces includes thread and project names', () => {
+    expect(describePermission('workspaces:read').detail).toMatch(/names of the thread and project/)
+  })
   it('every method names a permission the app knows', () => {
     for (const p of Object.values(METHOD_PERMISSION)) if (p) expect(describePermission(p).detail).not.toMatch(/Not a permission/)
   })
@@ -511,6 +514,7 @@ function fakeHost() {
     workspaces: [ws('a'), ws('b'), ws('old', { archived: true }), ws('orch', { orchestrator: true })],
     chats: [chat('ca', 'a', { status: 'running' }), chat('cb', 'b'), chat('co', 'orch')],
     items: { ca: [{ id: '1', kind: 'user', text: 'fix it', ts: 1 }, { id: '2', kind: 'tool', name: 'Edit', input: { file: 'a.ts' }, ts: 2 }, { id: '3', kind: 'assistant', text: 'On it', ts: 3 }] } as Record<string, ChatItem[]>,
+    groups: [] as RepoGroup[],
     sent: [] as [string, string][],
     stopped: [] as string[],
     notified: [] as string[],
@@ -521,6 +525,7 @@ function fakeHost() {
   const host: AddonHost = {
     repos: () => repos,
     workspaces: () => state.workspaces,
+    groups: () => state.groups,
     chats: () => state.chats,
     chatItems: (id) => state.items[id] ?? [],
     pendingChatIds: () => new Set(['cb']),
@@ -555,7 +560,7 @@ function fakeHost() {
     storageDir: () => storage
   }
   const storage = mkdtempSync(join(tmpdir(), 'choo-addon-store-'))
-  return { host, state }
+  return { host, state, ws, chat }
 }
 
 const all = Object.values(METHOD_PERMISSION).filter((p): p is string => !!p)
@@ -591,6 +596,42 @@ describe('host API', () => {
     expect(await call(host, caller(), 'workspaces.list', { repoId: 'other' })).toEqual([])
     await expect(call(host, caller(), 'workspaces.read', { workspaceId: 'orch' })).rejects.toThrow(/No workspace/)
     await expect(call(host, caller(), 'workspaces.stop', { workspaceId: 'old' })).rejects.toThrow(/No workspace/)
+  })
+  it('names the thread and project a workspace belongs to, and nothing else about them', async () => {
+    const { host, state, ws, chat } = fakeHost()
+    state.groups.push({ id: 'g1', name: 'Launch v2', repoIds: ['r1'], createdAt: 1 })
+    state.workspaces.push(
+      ws('orch-g1', { orchestrator: true, groupId: 'g1' }),
+      ws('owned', { orchestratorId: 'g1', threadId: 't1' }),
+      ws('loose', { orchestratorId: 'g1' }),
+      ws('dangling', { orchestratorId: 'g1', threadId: 'deleted' }),
+      ws('no-project', { orchestratorId: 'deleted', threadId: 't1' }),
+      // The id of the orchestrator chat itself, which isn't a thread.
+      ws('router', { orchestratorId: 'g1', threadId: 'r' })
+    )
+    state.chats.push(chat('r', 'orch-g1', { title: 'Orchestrator' }), chat('t1', 'orch-g1', { thread: true, title: 'Onboarding' }), chat('t2', 'orch-g1', { thread: true, title: 'Idle thread' }))
+    state.items.t1 = [{ id: '1', kind: 'assistant', text: 'private thread words', ts: 1 }]
+    const list = (await call(host, caller(), 'workspaces.list', {})) as { id: string; thread?: unknown }[]
+    const of = (id: string) => list.find((w) => w.id === id)!
+    expect(of('owned').thread).toEqual({ id: 't1', title: 'Onboarding', project: 'Launch v2' })
+    for (const id of ['a', 'loose', 'dangling', 'no-project', 'router']) expect(of(id)).not.toHaveProperty('thread')
+    // A thread with no live workspace, a thread's messages and the orchestrator's workspace stay unseen.
+    expect(list.map((w) => w.id)).not.toContain('orch-g1')
+    expect(JSON.stringify(list)).not.toMatch(/Idle thread|private thread words/)
+    await expect(call(host, caller(), 'workspaces.read', { workspaceId: 'orch-g1' })).rejects.toThrow(/No workspace/)
+    // Resolving hides a thread from the sidebar, but its live workspaces still say whose they are.
+    state.chats.find((c) => c.id === 't1')!.resolved = true
+    state.chats.push(chat('c-owned', 'owned'))
+    expect(((await call(host, caller(), 'workspaces.read', { workspaceId: 'owned' })) as any).workspace.thread).toEqual({ id: 't1', title: 'Onboarding', project: 'Launch v2' })
+  })
+  it('gives thread names only to add-ons that may see workspaces', async () => {
+    const { host, state, chat } = fakeHost()
+    state.groups.push({ id: 'g1', name: 'Launch v2', repoIds: ['r1'], createdAt: 1 })
+    Object.assign(state.workspaces.find((w) => w.id === 'orch')!, { groupId: 'g1' })
+    Object.assign(state.workspaces.find((w) => w.id === 'b')!, { orchestratorId: 'g1', threadId: 't1' })
+    state.chats.push(chat('t1', 'orch', { thread: true, title: 'Onboarding' }))
+    expect(await call(host, caller(['workspaces:start']), 'workspaces.forPr', { repoId: 'r1', number: 12 })).not.toHaveProperty('thread')
+    expect(await call(host, caller(['workspaces:start', 'workspaces:read']), 'workspaces.forPr', { repoId: 'r1', number: 12 })).toMatchObject({ id: 'b', thread: { id: 't1', title: 'Onboarding', project: 'Launch v2' } })
   })
   it('reads a transcript as entries', async () => {
     const { host } = fakeHost()

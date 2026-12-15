@@ -78,6 +78,8 @@ import * as reviewWatch from './reviewWatch'
 import { freshSessionDue, holdUpdate, sessionRecap } from '@shared/usageSavings'
 import { adoptThreadPick, pickFor, cleanRoleModels, type ModelRole } from '@shared/roleModels'
 import { followPrBase, prRef, syncWorkspaceBranch } from './workspacePr'
+import * as projectEdits from './projectEdits'
+import { EFFORT_IDS, MODEL_IDS } from './projectEdits'
 
 let win: BrowserWindow | null = null
 
@@ -188,40 +190,10 @@ function chatFor(ws: Workspace): Chat {
   return chats.filter((c) => !c.review).at(-1) ?? chats.at(-1) ?? newChat(ws.id)
 }
 
-// Opens a workspace in a project (or takes it out of one with null): it moves under the project in the
-// sidebar, with no thread, and AI reviews there use the project's memory. A repo the project lacks is added.
-// `threadId` (one of the project's threads, or null for none) also hands it to that thread, as take_workspace does.
-function setWorkspaceProject(id: string, groupId: string | null, threadId?: string | null) {
-  const ws = findWs(id)
-  if (ws.orchestrator) throw new Error("An orchestrator's workspace can't move to a project.")
-  const s = store.get()
-  if (groupId) {
-    const g = s.groups?.find((x) => x.id === groupId)
-    if (!g) throw new Error('Unknown project')
-    let thread: Chat | undefined
-    if (threadId) {
-      const orch = s.workspaces.find((w) => w.orchestrator && w.groupId === g.id && !w.archived)
-      thread = s.chats.find((c) => c.id === threadId && c.thread && c.workspaceId === orch?.id)
-      if (!thread) throw new Error('That thread is not in this project')
-    }
-    const was = ws.threadId
-    if (!g.repoIds.includes(ws.repoId)) g.repoIds.push(ws.repoId)
-    if (ws.orchestratorId !== g.id) ws.threadId = undefined
-    ws.orchestratorId = g.id
-    if (threadId !== undefined) ws.threadId = thread?.id
-    // A resolved thread hides its work; taking new work brings it back.
-    if (thread?.resolved) setThreadResolved(thread, false, 'person')
-    if (was && was !== ws.threadId) void checkThreadResolve(was)
-  } else if (ws.orchestratorId && s.groups?.some((g) => g.id === ws.orchestratorId)) {
-    const was = ws.threadId
-    ws.orchestratorId = undefined
-    ws.threadId = undefined
-    if (was) void checkThreadResolve(was)
-    ws.orchestrated = undefined
-  }
-  store.save()
-  send('state:changed')
-  return ws
+const projectDeps: projectEdits.Deps = {
+  changed: () => send('state:changed'),
+  reopenThread: (thread) => void setThreadResolved(thread, false, 'person'),
+  checkThreadResolve: (threadId) => void checkThreadResolve(threadId)
 }
 
 /**
@@ -765,9 +737,6 @@ function groupOf(ws: Workspace): RepoGroup | undefined {
   return ws.groupId ? store.get().groups?.find((g) => g.id === ws.groupId) : undefined
 }
 
-const MODEL_IDS = ['opus', 'fable', 'sonnet', 'haiku', 'codex'] as const
-const EFFORT_IDS = ['low', 'medium', 'high', 'xhigh', 'max'] as const
-
 const orchestratorHost: orchestrator.Host = {
   changed: () => send('state:changed'),
   modelFor: (role: ModelRole, groupId?: string) => pickFor(role, store.get().settings, groupId ? store.get().groups?.find((g) => g.id === groupId) : undefined),
@@ -876,6 +845,7 @@ const addonDeps: addonHost.Deps = {
   host: {
     repos: () => store.get().repos,
     workspaces: () => store.get().workspaces,
+    groups: () => store.get().groups ?? [],
     chats: () => store.get().chats,
     chatItems: (id) => store.chatItems(id),
     pendingChatIds: () => new Set(agent.pendingPermissions().map((p) => p.chatId)),
@@ -979,39 +949,6 @@ async function openGroupOrchestrator(groupId: string) {
   return { workspace: ws, chat }
 }
 
-function saveGroup(input: { id?: string; name: string; repoIds: string[]; icon?: string; color?: string; models?: unknown }) {
-  const s = store.get()
-  const name = String(input?.name ?? '').trim()
-  const known = new Set(s.repos.map((r) => r.id))
-  const repoIds = [...new Set((input?.repoIds ?? []).filter((id) => known.has(id)))]
-  if (!name) throw new Error('Give the project group a name')
-  if (!repoIds.length) throw new Error('Pick at least one repository')
-  s.groups ??= []
-  if (s.groups.some((g) => g.name.toLowerCase() === name.toLowerCase() && g.id !== input.id)) throw new Error(`There is already a project group called ${name}`)
-  let group = input.id ? s.groups.find((g) => g.id === input.id) : undefined
-  if (input.id && !group) throw new Error('Unknown project group')
-  if (!group) {
-    group = { id: randomUUID(), name, repoIds, createdAt: Date.now() }
-    s.groups.push(group)
-  } else {
-    group.name = name
-    group.repoIds = repoIds
-  }
-  // Short names only; the renderer falls back to the orchestrator mark for anything it doesn't know.
-  const icon = typeof input.icon === 'string' && /^[a-z0-9-]{1,40}$/.test(input.icon) ? input.icon : undefined
-  const color = typeof input.color === 'string' && /^[a-z]{1,20}$/.test(input.color) ? input.color : undefined
-  if (input.icon !== undefined) group.icon = icon
-  if (input.color !== undefined) group.color = color
-  if (input.models !== undefined) {
-    const models = cleanRoleModels(input.models, MODEL_IDS, EFFORT_IDS)
-    group.models = Object.keys(models).length ? models : undefined
-  }
-  const orch = s.workspaces.find((w) => w.orchestrator && w.groupId === group.id)
-  if (orch) orch.title = name
-  store.save()
-  return group
-}
-
 async function deleteGroup(groupId: string) {
   const s = store.get()
   for (const ws of s.workspaces.filter((w) => w.orchestrator && w.groupId === groupId)) {
@@ -1021,6 +958,7 @@ async function deleteGroup(groupId: string) {
   }
   s.groups = (s.groups ?? []).filter((g) => g.id !== groupId)
   store.save()
+  send('state:changed')
 }
 
 /**
@@ -1427,7 +1365,7 @@ function registerIpc() {
   h('ws:archive', (id: string) => archiveWorkspace(id))
   h('ws:orchestrator', (repoId: string) => openOrchestrator(repoId))
   h('group:orchestrator', (groupId: string) => openGroupOrchestrator(groupId))
-  h('group:save', (g: { id?: string; name: string; repoIds: string[]; icon?: string; color?: string; models?: unknown }) => saveGroup(g))
+  h('group:save', (g: { id?: string; name: string; repoIds: string[]; icon?: string; color?: string; models?: unknown }) => projectEdits.saveGroup(projectDeps, g))
   h('group:delete', (groupId: string) => deleteGroup(groupId))
   h('automation:save', (a: Parameters<typeof automations.save>[0]) => automations.save(a))
   h('automation:enable', (id: string, on: boolean) => automations.setEnabled(id, on))
@@ -1514,6 +1452,8 @@ function registerIpc() {
     s.chats = s.chats.filter((c) => c.id !== id)
     store.deleteChatItems(id)
     store.save()
+    // Work a deleted thread owned has no thread now.
+    if (closing?.thread) send('state:changed')
   })
   h('chat:items', (id: string) => store.chatItems(id))
   h('chat:usage', (id: string) => {
@@ -1541,10 +1481,7 @@ function registerIpc() {
       c.model = patch.model
     }
     if (patch.effort) c.effort = patch.effort
-    if (patch.title) {
-      const t = patch.title.replace(/\s+/g, ' ').trim().slice(0, 80)
-      if (t) c.title = t
-    }
+    if (patch.title) projectEdits.renameChat(projectDeps, c, patch.title)
     if (patch.unread !== undefined) c.unread = patch.unread
     if (patch.planMode !== undefined) c.planMode = patch.planMode
     if (patch.review !== undefined) c.review = patch.review
@@ -1685,7 +1622,7 @@ function registerIpc() {
     if (r.lessons.length) send('state:changed')
     return r
   })
-  h('ws:setProject', (id: string, groupId: string | null, threadId?: string | null) => setWorkspaceProject(id, groupId, threadId))
+  h('ws:setProject', (id: string, groupId: string | null, threadId?: string | null) => projectEdits.setWorkspaceProject(projectDeps, findWs(id), groupId, threadId))
   h('pr:replyThread', async (id: string, threadId: string, body: string) => {
     const ws = findWs(id)
     await gh.replyToThread(ws.path, threadId, body)
@@ -2356,7 +2293,7 @@ app.whenReady().then(async () => {
     addRepo,
     createWorkspace: (repoId, o) => createWorkspace(repoId, undefined, [], o),
     projectExists: (id) => !!store.get().groups?.some((g) => g.id === id),
-    setProject: (wsId, groupId) => void setWorkspaceProject(wsId, groupId),
+    setProject: (wsId, groupId) => void projectEdits.setWorkspaceProject(projectDeps, findWs(wsId), groupId),
     sendToChat: (chat, text, images) => sendToChat(chat, text, images)
   })
   registerUiAsk()
