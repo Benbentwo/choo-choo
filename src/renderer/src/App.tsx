@@ -20,6 +20,7 @@ import { useShareRefresh } from './components/ShareModals'
 import { IconCollapse } from './icons'
 import { appendDraft } from './components/Composer'
 import { keyLabel } from './keys'
+import { playSound } from './sounds'
 
 export function App() {
   const s = useStore()
@@ -167,9 +168,15 @@ export function App() {
       useStore.getState().setActiveChat(wsId, chatId)
       useStore.getState().selectWorkspace(wsId)
     })
+    const offSound = window.api.onAlertSound((sound, wsId) => {
+      // Looking right at the workspace already: no need to call you over.
+      if (document.hasFocus() && useStore.getState().selectedWs === wsId) return
+      playSound(sound)
+    })
     const offArtifact = window.api.onArtifactOpen((url, beside) => openArtifact(url, beside ? { beside } : {}))
     const offArtifactSession = window.api.onArtifactSignedIn(() => useStore.getState().set({ artifactSession: useStore.getState().artifactSession + 1 }))
     return () => {
+      offSound()
       offArtifact()
       offArtifactSession()
       offStack()

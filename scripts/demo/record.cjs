@@ -1061,6 +1061,34 @@ const scenes = {
       await d.wait(2000)
     }),
 
+  // Settings › General: pick a train sound for when an agent finishes or needs you, and play it.
+  'train-sounds': () =>
+    record('train-sounds', {}, async (d) => {
+      await d.wait(600)
+      await d.menu('settings')
+      await d.wait(900)
+      const row = (label) => d.page.locator('div.flex.items-start.gap-4').filter({ has: d.page.getByText(label, { exact: true }) })
+      await row('Sound when done').scrollIntoViewIfNeeded()
+      await d.page.mouse.wheel(0, 120)
+      await d.wait(1200)
+      const done = row('Sound when done').locator('select')
+      await d.moveTo(done)
+      await d.wait(500)
+      await done.selectOption('whistle')
+      await d.wait(1200)
+      await d.shot?.('1-whistle')
+      await d.click(row('Sound when done').getByRole('button', { name: 'Play' }))
+      await d.wait(1200)
+      const ask = row('Sound when it needs you').locator('select')
+      await d.moveTo(ask)
+      await d.wait(500)
+      await ask.selectOption('bell')
+      await d.wait(1200)
+      await d.shot?.('2-bell')
+      await d.click(row('Sound when it needs you').getByRole('button', { name: 'Play' }))
+      await d.wait(1800)
+    }),
+
   // The PRs page: PRs waiting on your review and your own, grouped by repo, with filters.
   'prs-page': () =>
     record('prs-page', { gh: 'prs.json', opts: { fps: 7 } }, async (d) => {
