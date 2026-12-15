@@ -3,7 +3,7 @@ import { ADDON_API_VERSION, ADDON_SCHEME, BACKGROUND_VIEW, addonActions, isAddon
 import { monoFontStack, uiFontStack, type AppearanceSettings } from '@shared/themes'
 import { runAddonAction, useStore } from '../store'
 import { APPEARANCE_EVENT, resolved } from '../appearance'
-import { IconAddon, IconBranch, IconChart, IconCheck, IconComment, IconEye, IconFile, IconFolder, IconImport, IconPlay, IconPlus, IconPR, IconRefresh, IconRight, IconSearch, IconSidebar, IconTool } from '../icons'
+import { IconBranch, IconChart, IconCheck, IconComment, IconEye, IconFile, IconFolder, IconImport, IconPlay, IconPlus, IconPR, IconRefresh, IconSearch, IconTool } from '../icons'
 
 /** The views running add-ons contribute to a slot. */
 export function addonViews(addons: AddonInfo[], slot: AddonSlot): { addon: AddonInfo; view: AddonView }[] {

@@ -41,7 +41,7 @@ jobs:
       TAG: ${{ inputs.tag }}
       SIGNED: ${{ inputs.signed }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Update the Homebrew cask
         run: |
           if [ -z "$TAP_TOKEN" ]; then

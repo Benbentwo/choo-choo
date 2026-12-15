@@ -23,7 +23,7 @@ jobs:
         # Both are interpreted languages, so CodeQL reads the source with no build step.
         language: [javascript-typescript, actions]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: github/codeql-action/init@v4
         with:
           languages: ${{ matrix.language }}
