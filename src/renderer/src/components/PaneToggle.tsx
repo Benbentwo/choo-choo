@@ -54,3 +54,26 @@ export function RightPaneToggle({ ws }: { ws: Workspace | null | undefined }) {
     </PaneToggle>
   )
 }
+
+/** True while a workspace's terminal is on screen: the Details pane is open and its terminal isn't folded. */
+export const terminalShown = (st: { rightOpen: boolean; bottomOpen: boolean }): boolean => st.rightOpen && st.bottomOpen
+
+/**
+ * Shows or hides the workspace terminal (⌘J). It lives at the bottom of the Details pane, so showing it
+ * opens that pane too; hiding it only folds the terminal and leaves Details as it was.
+ */
+export function toggleTerminal(): void {
+  const st = useStore.getState()
+  if (terminalShown(st)) st.set({ bottomOpen: false })
+  else st.set({ bottomOpen: true, rightOpen: true })
+}
+
+/** The title bar's Terminal button, beside Details in a workspace. */
+export function TerminalPaneToggle() {
+  const open = useStore(terminalShown)
+  return (
+    <PaneToggle testId="toggle-terminal" open={open} onToggle={toggleTerminal} title={keyLabel(`${open ? 'Hide' : 'Show'} terminal (⌘J)`)}>
+      Terminal
+    </PaneToggle>
+  )
+}

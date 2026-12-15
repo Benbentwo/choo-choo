@@ -20,6 +20,7 @@ import { useShareRefresh } from './components/ShareModals'
 import { IconCollapse } from './icons'
 import { appendDraft } from './components/Composer'
 import { keyLabel } from './keys'
+import { toggleTerminal } from './components/PaneToggle'
 
 export function App() {
   const s = useStore()
@@ -139,7 +140,7 @@ export function App() {
         case 'expand-right':
           return toggleRightExpanded()
         case 'toggle-terminal':
-          return st.set({ bottomOpen: !st.bottomOpen, rightOpen: true })
+          return toggleTerminal()
         case 'split-right':
           return st.panesShown && splitPane('right')
         case 'split-down':

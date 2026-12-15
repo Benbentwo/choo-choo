@@ -1469,7 +1469,7 @@ const scenes = {
       await d.shot?.('5-closed-all')
     }),
 
-  // The title bar's pane toggles (Threads, Analytics, Details) and the x on each pane. Screenshots only.
+  // The title bar's pane toggles (Threads, Analytics, Terminal, Details) and the x on each pane. Screenshots only.
   'pane-toggles': () =>
     record('pane-toggles', { script: 'projects.json', opts: { noGif: true } }, async (d) => {
       await d.wait(600)
@@ -1482,6 +1482,15 @@ const scenes = {
       await d.click(d.side('Apple Pay button'))
       await d.wait(4000)
       await d.shot?.('workspace')
+      // Terminal folds the terminal and leaves Details open; with Details closed, it opens both.
+      await d.click(d.page.getByTestId('toggle-terminal'))
+      await d.wait(800)
+      await d.shot?.('terminal-folded')
+      await d.click(d.page.getByTestId('toggle-right'))
+      await d.wait(800)
+      await d.click(d.page.getByTestId('toggle-terminal'))
+      await d.wait(1500)
+      await d.shot?.('terminal-shown')
     }),
 
   // A Markdown file's diff opens as the rendered document: changed blocks in green, removed ones in red.

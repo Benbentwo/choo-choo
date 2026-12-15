@@ -48,7 +48,7 @@ import { TerminalView } from './TerminalView'
 import { Stats } from './Stats'
 import { PaneGrip, RepoChip, PaneMenuItems, DropOverlay, Dividers } from './Panes'
 import { ThreadsPanel } from './Projects'
-import { PaneToggle, RightPaneToggle } from './PaneToggle'
+import { PaneToggle, RightPaneToggle, TerminalPaneToggle } from './PaneToggle'
 import { routerChat, workspaceThread } from '@shared/projects'
 import { isTheirs, prOwnerLabel } from '@shared/prReview'
 import { usePrReview, useWorkspaceMode, type WsMode } from '../prReview'
@@ -219,6 +219,7 @@ function ClassicHeader({ ws, menu, threads }: { ws: Workspace; menu: (close: () 
         <ShareBadges ws={ws} />
       </div>
       <ThreadsButton ws={ws} threads={threads} />
+      {!ws.orchestrator && <TerminalPaneToggle />}
       <RightPaneToggle ws={ws} />
     </header>
   )
