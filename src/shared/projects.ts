@@ -169,6 +169,14 @@ export function workspaceThread(ws: Workspace, chats: Chat[], orchWsId: string |
   return chats.find((c) => c.id === ws.threadId && c.workspaceId === orchWsId && c.thread)
 }
 
+/** The thread a workspace belongs to and that thread's project, looked up in the whole app state as the sidebar does. */
+export function owningThread(ws: Workspace, s: { groups: RepoGroup[]; workspaces: Workspace[]; chats: Chat[] }): { thread: Chat; project: RepoGroup } | undefined {
+  const project = s.groups.find((g) => g.id === ws.orchestratorId)
+  if (!project) return undefined
+  const thread = workspaceThread(ws, s.chats, s.workspaces.find((w) => w.orchestrator && w.groupId === project.id && !w.archived)?.id)
+  return thread && { thread, project }
+}
+
 export interface ThreadNode {
   /** The thread, or undefined for work no thread owns (started before threads, or its thread was deleted). */
   thread?: Chat
@@ -274,7 +282,7 @@ export function telemetryTags(ws: Workspace, chat: Chat | undefined, s: { repos:
     ? chat?.thread
       ? chat
       : undefined
-    : workspaceThread(ws, s.chats, s.workspaces.find((w) => w.orchestrator && w.groupId === group.id && !w.archived)?.id)
+    : owningThread(ws, { ...s, groups })?.thread
   if (thread) tags['choo.thread'] = thread.title
   return tags
 }

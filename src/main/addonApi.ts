@@ -8,13 +8,16 @@ import { parseArtifactLink } from '@shared/artifacts'
 import { closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, realpathSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import { dirname, extname, join, relative } from 'node:path'
 import { z } from 'zod'
-import type { Chat, ChatItem, CheckRun, PrInfo, Repo, Workspace } from '@shared/types'
+import type { Chat, ChatItem, CheckRun, PrInfo, Repo, RepoGroup, Workspace } from '@shared/types'
 import { ACTIONS_PERMISSION, ADDON_API_VERSION, actionTarget, checkCall, safeRelativePath, type AddonActionContext, type AddonActionPress, type AddonContext, type AddonManifest, type AddonWorkspace } from '@shared/addons'
+import { owningThread } from '@shared/projects'
 import { summarizeChecks } from '@shared/prStatus'
 
 export interface AddonHost {
   repos(): Repo[]
   workspaces(): Workspace[]
+  /** Projects. Add-ons only ever learn the name of one a live workspace's thread is in. */
+  groups(): RepoGroup[]
   chats(): Chat[]
   chatItems(chatId: string): ChatItem[]
   /** Chats waiting for the person to approve a tool call. */
@@ -142,18 +145,21 @@ function mainChat(host: AddonHost, ws: Workspace): Chat {
   return chat
 }
 
-function describe(host: AddonHost, ws: Workspace, pending: Set<string>): AddonWorkspace {
+function describe(host: AddonHost, caller: Caller, ws: Workspace): AddonWorkspace {
   const chats = chatsOf(host, ws.id)
   const main = chats.find((c) => !c.review) ?? chats[0]
+  // Other permissions return workspaces too, but only this one tells the person about thread names.
+  const own = caller.granted.includes('workspaces:read') ? owningThread(ws, { groups: host.groups(), workspaces: host.workspaces(), chats: host.chats() }) : undefined
   return {
     id: ws.id,
     repoId: ws.repoId,
     title: ws.title,
     branch: ws.branch,
-    status: statusOf(chats, pending),
+    status: statusOf(chats, host.pendingChatIds()),
     unread: chats.some((c) => c.unread),
     orchestrated: !!ws.orchestrated,
     ...(ws.addonId ? { startedBy: ws.addonId } : {}),
+    ...(own ? { thread: { id: own.thread.id, title: own.thread.title, project: own.project.name } } : {}),
     createdAt: ws.createdAt,
     lastMessage: main ? clip(lastAssistantText(host.chatItems(main.id)), 600) : ''
   }
@@ -269,18 +275,16 @@ export async function call(host: AddonHost, caller: Caller, method: string, args
         .filter((r) => !r.hidden)
         .map((r) => ({ id: r.id, name: r.name, defaultBranch: r.defaultBranch }))
 
-    case 'workspaces.list': {
-      const pending = host.pendingChatIds()
+    case 'workspaces.list':
       return host
         .workspaces()
         .filter((w) => !w.archived && !w.orchestrator && (!a.repoId || w.repoId === a.repoId))
-        .map((w) => describe(host, w, pending))
-    }
+        .map((w) => describe(host, caller, w))
 
     case 'workspaces.read': {
       const ws = findWorkspace(host, a.workspaceId)
       const chat = mainChat(host, ws)
-      return { workspace: describe(host, ws, host.pendingChatIds()), entries: transcriptEntries(host.chatItems(chat.id), a.last ?? 40) }
+      return { workspace: describe(host, caller, ws), entries: transcriptEntries(host.chatItems(chat.id), a.last ?? 40) }
     }
 
     case 'workspaces.start': {
@@ -299,7 +303,7 @@ export async function call(host: AddonHost, caller: Caller, method: string, args
       if (a.planFirst) chat.planMode = true
       host.saved()
       host.sendToChat(chat, a.task)
-      return describe(host, workspace, host.pendingChatIds())
+      return describe(host, caller, workspace)
     }
 
     case 'workspaces.message': {
@@ -327,11 +331,11 @@ export async function call(host: AddonHost, caller: Caller, method: string, args
       if (!pr) throw new Error(`No pull request #${a.number} in ${repo.name}, or GitHub couldn't be reached`)
       // One workspace per pull request: the one already on its branch, however it got there.
       const there = host.workspaces().find((w) => w.repoId === repo.id && !w.archived && !w.orchestrator && (w.branch === pr.headRefName || w.branch === `pr-${a.number}`))
-      if (there) return describe(host, there, host.pendingChatIds())
+      if (there) return describe(host, caller, there)
       const { workspace } = await host.createWorkspace(repo.id, { kind: 'pr', number: a.number })
       workspace.addonId = caller.id
       host.saved()
-      return describe(host, workspace, host.pendingChatIds())
+      return describe(host, caller, workspace)
     }
 
     case 'prs.status':

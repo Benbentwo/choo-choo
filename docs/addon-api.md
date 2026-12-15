@@ -197,7 +197,7 @@ The client sets CSS variables on `<html>` and keeps them current: `--choo-bg`, `
 |---|---|---|
 | `choo.app.info()` | none | `{ apiVersion, appVersion, addon: { id, name, permissions } }` |
 | `choo.repos.list()` | `repos:read` | Projects: `{ id, name, defaultBranch }` |
-| `choo.workspaces.list({ repoId? })` | `workspaces:read` | Live workspaces: `{ id, repoId, title, branch, status, unread, orchestrated, startedBy?, createdAt, lastMessage }`. `status` is `running`, `needs-approval`, `in-cloud`, `error` or `idle`. `startedBy` is the add-on id that started it. |
+| `choo.workspaces.list({ repoId? })` | `workspaces:read` | Live workspaces: `{ id, repoId, title, branch, status, unread, orchestrated, startedBy?, thread?, createdAt, lastMessage }`. `status` is `running`, `needs-approval`, `in-cloud`, `error` or `idle`. `startedBy` is the add-on id that started it. `thread` is the project thread that owns it: `{ id, title, project }`, with the thread's name as the sidebar shows it and its project's name. See [Threads](#threads). |
 | `choo.workspaces.read(workspaceId, { last? })` | `chat:read` | `{ workspace, entries }`: the last `last` (default 40, max 200) transcript entries, each `{ kind, text, ts, ok? }` with kind `user`, `assistant`, `tool`, `note`, `error` or `turn-end`. |
 | `choo.workspaces.start({ repoId, task, title?, model?, planFirst? })` | `workspaces:start` | Creates a worktree, branch and agent, and sends it `task`. Returns the workspace right away; the agent works in the background. At most 8 of your workspaces can be running at once. |
 | `choo.workspaces.message(workspaceId, message)` | `workspaces:message` | Sends a follow-up. Fails while the agent is running. |
@@ -222,12 +222,24 @@ Events, each returning a function that stops listening:
 
 | Event | Fires when | Data |
 |---|---|---|
-| `choo.on('workspaces', cb)` | A workspace or a chat's status changes. Call `list` again. | none |
+| `choo.on('workspaces', cb)` | A workspace or a chat's status changes, a workspace moves to another thread or project, or a thread or project is renamed or deleted. Call `list` again. | none |
 | `choo.on('prs', cb)` | A workspace's pull request or its checks changed. Needs `prs:read`. | `{ workspaceId }` |
 | `choo.on('store', cb)` | Your add-on's storage changed, from any of its pages or tools. | `{ key }` |
 | `choo.on('theme', cb)` | Colors or fonts changed. | `{ theme, dark }` |
 
-Archived workspaces and orchestrator chats are never visible to add-ons.
+Archived workspaces are never visible to add-ons. Neither are orchestrator chats and threads themselves: an add-on can't list them, read their messages or status, or send to them. All it can see is the id, title and project name of a thread that owns a live workspace, on that workspace.
+
+### Threads
+
+Every method that returns a workspace (`list`, `start`, `forPr`, and `workspace` in `read`) gives it the same optional `thread`, when the add-on holds `workspaces:read`:
+
+```js
+const { thread } = workspace // { id: '…', title: 'Onboarding', project: 'Launch v2' } or undefined
+```
+
+- It is missing when no thread owns the workspace, when its thread or project was deleted, without `workspaces:read`, and in versions of Choo Choo from before the field existed. Treat all of these as "no thread".
+- Keep the `id` if you need to remember a thread. Titles and project names change; `choo.on('workspaces')` fires when they do.
+- A thread with no live workspace is not reported anywhere. A resolved thread still is, as long as it owns one.
 
 ## Showing a Claude artifact
 
