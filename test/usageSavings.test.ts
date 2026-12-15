@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { HANDOFF_REPORT, MAX_BATCH_WAIT_MS, holdUpdate, memoryHash, memoryTurnPrefix, withHandoffReport } from '../src/shared/usageSavings'
+import { CACHE_IDLE_MS, FRESH_SESSION_MIN_TOKENS, HANDOFF_REPORT, MAX_BATCH_WAIT_MS, freshSessionDue, holdUpdate, sessionRecap, memoryHash, memoryTurnPrefix, withHandoffReport } from '../src/shared/usageSavings'
 import { orchestrationSplit, type UsageMsg } from '../src/shared/usageHistory'
 
 describe('handoff report', () => {
@@ -53,5 +53,33 @@ describe('project work in the usage page', () => {
     expect(split.cacheWriteShare).toBeCloseTo(5 / 5.04, 3)
     expect(split.shareOfAll).toBeCloseTo(split.cost / total)
     expect(orchestrationSplit([m('x')], () => undefined, 1)).toBeUndefined()
+  })
+})
+
+describe('fresh session for idle orchestrator chats', () => {
+  it('starts fresh only when the cache has expired and the conversation is long', () => {
+    expect(freshSessionDue({ idleMs: CACHE_IDLE_MS, contextTokens: FRESH_SESSION_MIN_TOKENS })).toBe(true)
+    expect(freshSessionDue({ idleMs: CACHE_IDLE_MS - 1, contextTokens: 200_000 })).toBe(false)
+    expect(freshSessionDue({ idleMs: 3 * CACHE_IDLE_MS, contextTokens: 10_000 })).toBe(false)
+    expect(freshSessionDue({ idleMs: 3 * CACHE_IDLE_MS, contextTokens: null })).toBe(false)
+  })
+  it('recaps the latest messages, oldest first, without tool calls, within a size', () => {
+    const items = [
+      { kind: 'user', text: 'Start the onboarding work' },
+      { kind: 'tool', text: 'ignored' },
+      { kind: 'assistant', text: 'Started a workspace.' },
+      { kind: 'note', text: 'ignored' },
+      { kind: 'user', text: 'x'.repeat(5000) },
+      { kind: 'assistant', text: 'Done, PR is up.' }
+    ]
+    const r = sessionRecap({ title: 'Launch "v2" onboarding', items })
+    expect(r).toContain('<earlier-conversation title="Launch \'v2\' onboarding">')
+    expect(r.indexOf('Message: Start the onboarding work')).toBeLessThan(r.indexOf('You: Done, PR is up.'))
+    expect(r).not.toContain('ignored')
+    expect(r).toContain('x'.repeat(1500) + '…')
+    const short = sessionRecap({ title: 't', items, maxChars: 40 })
+    expect(short).toContain('You: Done, PR is up.')
+    expect(short).not.toContain('Start the onboarding work')
+    expect(sessionRecap({ title: 't', items: [] })).toContain('(no messages)')
   })
 })

@@ -95,6 +95,11 @@ Choo Choo is an open-source, community-driven option for people who want to keep
 </p>
 
 <p align="center">
+  <img src="docs/media/gifs/file-editing.gif" alt="CartSummary.tsx's diff is open from Changes. Edit opens the file in an editor tab; Total is changed to Trip total and the tab shows Saved on its own. Claude is then asked to shorten the button label, and the editor picks up its change to the same file. Done goes back, and the diff shows both edits." width="900"><br>
+  <sub>Edit a file right where you read it. Edits save on their own, and when Claude changes the same file the editor keeps up instead of overwriting it.</sub>
+</p>
+
+<p align="center">
   <img src="docs/media/gifs/home-recent.gif" alt="Home lists Pick up where you left off: two workspaces with their PRs and a project thread whose two PRs show in its row, each with its latest message. Also show Slack and Notion mentions adds a row of a Slack thread and a Notion task that mention you; Start workspace on the Slack one opens a new workspace with that thread as its source, and Open in project on another starts a project thread that reads it and suggests what to do." width="900">
 </p>
 
@@ -121,6 +126,10 @@ Choo Choo is an open-source, community-driven option for people who want to keep
 
 <p align="center">
   <img src="docs/media/gifs/stop.gif" alt="Claude is running a long test command and doesn't respond to Stop. The button shows Stopping…, then turns into Force stop; clicking it ends the turn and the chat shows Stopped by you." width="900">
+</p>
+
+<p align="center">
+  <img src="docs/media/gifs/run-in-terminal.gif" alt="Asked why the dev server won't start, Claude suggests checking the Node and npm versions in a code block. Run on the block types it into the workspace terminal, labelled Claude, and the versions print there. The output goes back to the chat as a message, the block reads Exit 0, output sent to Claude, and Claude answers with its next step." width="900">
 </p>
 
 **Review and ship**
@@ -236,15 +245,15 @@ Choo Choo is an open-source, community-driven option for people who want to keep
 </p>
 
 <p align="center">
-  <img src="docs/media/gifs/claude-duet.gif" alt="Settings › Integrations › Claude Duet is turned on and shows Connected with the dispatcher's session link. Moments later a request from Claude Duet starts a workspace, Save cart items for later, in trailhead-web; its first message is labelled From Claude Duet, and the agent, in plan mode, proposes a plan and waits." width="900">
+  <img src="docs/media/gifs/claude-duet.gif" alt="Settings › Integrations › Claude Duet is turned on and shows Connected with the dispatcher's session link, Start in auto mode ticked, and the dispatcher model set to Sonnet at Low thinking. Moments later a request from Claude Duet starts a workspace, Save cart items for later, in trailhead-web; its first message is labelled From Claude Duet, and the agent, in plan mode, proposes a plan and waits." width="900">
 </p>
 
 **Everywhere else**
-- **Hand work over from Claude Duet.** Turn on Settings › Integrations › Claude Duet and a Claude Code session named Choo Choo dispatcher stays connected through Remote Control. Ask Duet, claude.ai/code or the Claude app to start a workspace or send something to a project, and it lands here. Nothing on your computer listens to the internet, and the dispatcher can only use Choo Choo's tools.
+- **Hand work over from Claude Duet.** Turn on Settings › Integrations › Claude Duet and a Claude Code session named Choo Choo dispatcher stays connected through Remote Control. Ask Duet, claude.ai/code or the Claude app to start a workspace or send something to a project, and it lands here. Nothing on your computer listens to the internet, and the dispatcher can only use Choo Choo's tools. It starts in auto mode, so the Claude app's Always allow messages switch works, on a light model at low thinking; both are settings.
 - **Continue on your phone, in the cloud or in Claude desktop**, and bring the chat back when you return.
 - **Shared sessions.** Send a coworker a link to your workspace: branch, uncommitted changes and chats.
 - **Copy that pastes well.** Replies copy cleanly into Notion and Docs, or as Slack-ready text, and file links point at GitHub.
-- **Real terminals.** Setup, Run (⌘R) and terminal tabs per workspace, driven by `choo-choo.json` or `conductor.json`.
+- **Real terminals.** Setup, Run (⌘R) and terminal tabs per workspace, driven by `choo-choo.json` or `conductor.json`. Run on a command Claude suggests types it into the workspace terminal and sends the output back to Claude.
 - **Codex too.** Optionally run OpenAI's Codex CLI as a workspace agent.
 - **Keyboard first.** ⌘K search, ⌘T/⌘W tabs, ⌘B/⌘J panels, ⌘⇧U next unread.
 - **Native Mac app.** Signed and notarized builds for Apple silicon and Intel that update themselves, on a Stable or Beta channel. **What's new** shows what an update brings, and restarting waits for running chats; a chat that a restart cuts off picks up where it left off. Updates download in the background unless you turn that off, and a ready update's card can be dismissed: **Update** in the sidebar footer restarts into it later.

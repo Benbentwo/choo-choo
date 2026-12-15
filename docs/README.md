@@ -43,6 +43,7 @@ Start here when you join the project, human or agent. These docs hold what the c
 | [Reviews in a project: project memory and review lessons](prd/review-memory.md) | In review |
 | [Markdown preview diffs and syntax-colored diffs](prd/markdown-diff.md) | Shipped (PR #137, Mermaid #145) |
 | [Image diffs (PNG and SVG)](prd/image-diff.md) | Shipped (PR #141) |
+| [Edit files in their tab](prd/file-editing.md) | In review |
 | [Show more of the file around a diff](prd/diff-context.md) | Shipped (PR #185) |
 | [Remote sessions (phone, cloud and Claude desktop)](prd/remote-sessions.md) | Shipped |
 | [Update checks](prd/update-checks.md) | Shipped |
@@ -69,6 +70,7 @@ Start here when you join the project, human or agent. These docs hold what the c
 | [Rich copy from chat](prd/rich-copy.md) | Shipped |
 | [Settings search](prd/settings-search.md) | Shipped (PR #118) |
 | [Stop that always stops](prd/stop.md) | Shipped (PR #122) |
+| [Run in terminal](prd/run-in-terminal.md) | In review |
 | [GitHub link previews](prd/link-previews.md) | Shipped (PR #125, #126) |
 | [Claude artifacts, live](prd/artifacts.md) | In review |
 | [Live status and check-ins](prd/check-in.md) | Shipped (PR #128) |

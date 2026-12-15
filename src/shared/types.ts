@@ -671,8 +671,12 @@ export interface Settings extends AppearanceSettings {
   usageSavings?: boolean
   /** Model and effort by role in projects; unset uses DEFAULT_ROLE_MODELS (shared/roleModels.ts). */
   roleModels?: import('./roleModels').RoleModels
+  /** Which DEFAULT_ROLE_MODELS saved roleModels were last filled from (upgradeRoleModels). */
+  roleModelsVersion?: number
   /** GitHub links in chat show as short pills with a hover preview card. On unless turned off. */
   githubLinkPreviews?: boolean
+  /** Edits in a file tab save on their own a moment after typing stops; off saves only on ⌘S, leaving the tab or Done. On unless false. */
+  autoSave?: boolean
   /** claude.ai artifact links in chat open in a tab inside Choo Choo (docs/prd/artifacts.md). Off opens them in the browser. */
   artifactLinksInApp?: boolean
   /** Draw the floating comment bubble at the bottom right. ⌘⇧K and Help › Comment on Choo Choo work either way. */
@@ -825,6 +829,7 @@ export const DEFAULT_SETTINGS: Settings = {
   usageSavings: true,
   commentBubble: true,
   githubLinkPreviews: true,
+  autoSave: true,
   artifactLinksInApp: true,
   experimentalProjects: true,
   claudeBinary: 'bundled',
@@ -901,6 +906,12 @@ export interface FilePreview {
   /** Why content is null: binary, too large or missing. */
   reason?: string
 }
+
+/**
+ * What saving an edit from a file tab did. `changed`: the file on disk is no longer the text the
+ * editor started from, so nothing was written; `content` is what's on disk now (null if deleted).
+ */
+export type FileSaveResult = { ok: true } | { ok: false; reason: 'changed'; content: string | null } | { ok: false; reason: 'error'; message: string }
 
 export interface PermissionRequest {
   id: string
@@ -1052,6 +1063,25 @@ export interface LinkPreviewResult {
   repoId?: string
   /** For a PR: an open workspace already on its branch. */
   workspaceId?: string
+}
+
+/** A command from a Claude message that the person ran in a workspace terminal with Run. */
+export interface TerminalRun {
+  id: string
+  terminalId: string
+  workspaceId: string
+  /** The chat and message the command came from; the output goes back to that chat. */
+  chatId: string
+  itemId: string
+  command: string
+  /** done: it exited; interrupted: Ctrl-C; detached: stopped waiting with it still running; closed: the terminal went away. */
+  status: 'running' | 'done' | 'interrupted' | 'detached' | 'closed'
+  exitCode?: number
+  startedAt: number
+  endedAt?: number
+  /** The output was sent to Claude. */
+  sent?: boolean
+  error?: string
 }
 
 export interface Api {
@@ -1266,6 +1296,8 @@ export interface Api {
   rerunCheck(workspaceId: string, link: string): Promise<void>
   getArtifacts(workspaceId: string): Promise<Artifact[]>
   readFile(workspaceId: string, path: string): Promise<FilePreview>
+  /** Saves an edit from a file tab if the file on disk is still `expected`. */
+  writeFile(workspaceId: string, path: string, content: string, expected: string | null): Promise<FileSaveResult>
   revertTo(chatId: string, itemId: string): Promise<string>
   saveSettings(patch: Partial<Settings>): Promise<Settings>
   /** Interface zoom, 1 = 100%. */
@@ -1362,6 +1394,14 @@ export interface Api {
   ptyKill(id: string): void
   onPtyData(cb: (id: string, data: string) => void): () => void
   onPtyExit(cb: (id: string, code: number) => void): () => void
+  /** Runs a command Claude suggested in a workspace terminal and sends its output back to the chat (Run in terminal). */
+  terminalRun(opts: { terminalId: string; workspaceId: string; chatId: string; itemId: string; command: string }): Promise<TerminalRun>
+  /** True when the terminal's shell is busy (a program in front, or a Claude command still running). */
+  terminalBusy(terminalId: string): Promise<boolean>
+  /** Stops waiting on a run and sends the output so far; the command keeps running. */
+  terminalRunDetach(runId: string): Promise<void>
+  terminalRuns(): Promise<TerminalRun[]>
+  onTerminalRun(cb: (run: TerminalRun) => void): () => void
   openExternal(url: string): Promise<void>
   /** Opens claude.ai's sign-in in a window on the artifact panes' session. True once signed in. */
   artifactSignIn(url?: string): Promise<boolean>

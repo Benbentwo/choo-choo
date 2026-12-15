@@ -170,7 +170,7 @@ interface PermissionText {
 
 const PERMISSIONS: Record<string, PermissionText> = {
   'repos:read': { label: 'See your projects', detail: 'Names and default branches of the projects in Choo Choo.' },
-  'workspaces:read': { label: 'See workspaces and their status', detail: 'Titles, branches, whether an agent is running or waiting for you, and the last thing it said.' },
+  'workspaces:read': { label: 'See workspaces and their status', detail: 'Titles, branches, whether an agent is running or waiting for you, the last thing it said, and the names of the thread and project each workspace belongs to.' },
   'chat:read': { label: 'Read chat transcripts', detail: 'What you and the agents wrote in a workspace, and which tools ran.' },
   'workspaces:start': { label: 'Start workspaces', detail: 'Create a worktree and branch and give its agent a task, or open a pull request in a workspace of its own. Agents run with your default permissions.' },
   'workspaces:message': { label: 'Message agents', detail: 'Send a follow-up to the agent in an existing workspace.' },
@@ -546,6 +546,12 @@ export interface AddonWorkspace {
   orchestrated: boolean
   /** The add-on that started it, when one did. */
   startedBy?: string
+  /**
+   * The project thread that owns it, by name only: `title` is the thread's name in the sidebar and
+   * `project` its project's. Missing when no thread owns it, the thread is gone, or the add-on
+   * doesn't hold `workspaces:read`.
+   */
+  thread?: { id: string; title: string; project: string }
   createdAt: number
   lastMessage: string
 }

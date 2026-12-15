@@ -1,0 +1,34 @@
+{
+  "include": [
+    "markdown-diff.json"
+  ],
+  "titles": [],
+  "turns": [
+    {
+      "match": "Shorten the button label",
+      "steps": [
+        {
+          "sleep": 900
+        },
+        {
+          "text": "I'll shorten the button label and keep your Trip total change."
+        },
+        {
+          "tool": "Edit",
+          "input": {
+            "file_path": "src/components/CartSummary.tsx"
+          },
+          "writeFile": {
+            "path": "src/components/CartSummary.tsx",
+            "content": "import { showApplePay } from '../payments'\n\n/** The cart total, with Apple Pay when the browser offers it. */\nexport function CartSummary({ items = [] }: { items?: { name: string; price: number }[] }) {\n  const total = items.reduce((sum, item) => sum + item.price, 0)\n  return (\n    <aside>\n      Trip total: ${total.toFixed(2)}\n      {showApplePay() && <button className=\"apple-pay\">Apple Pay</button>}\n    </aside>\n  )\n}\n"
+          },
+          "result": "Edited.",
+          "wait": 700
+        },
+        {
+          "text": "Done: the button now says **Apple Pay**."
+        }
+      ]
+    }
+  ]
+}

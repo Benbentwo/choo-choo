@@ -6,7 +6,7 @@
 // Needs `npm run build` first, Playwright (`npm i -g playwright` or on NODE_PATH) and ffmpeg.
 const { _electron } = require('playwright')
 const { execFileSync } = require('node:child_process')
-const { appendFileSync, mkdirSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } = require('node:fs')
+const { appendFileSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } = require('node:fs')
 const { dirname, join, resolve } = require('node:path')
 
 const REPO = resolve(__dirname, '../..')
@@ -612,6 +612,7 @@ const scenes = {
       await d.shot?.('3-opened')
     }),
 
+<<<<<<< HEAD
   // A PR's description, read formatted from the PR menu, then edited and saved back to GitHub.
   'pr-description': () =>
     record('pr-description', { script: 'pr-comments.json', gh: 'pr-description-gh.json' }, async (d) => {
@@ -640,6 +641,26 @@ const scenes = {
       await dialog.getByRole('heading', { name: 'Testing' }).waitFor({ timeout: 10_000 })
       await d.wait(2200)
       await d.shot?.('3-saved')
+=======
+  // Run on a command Claude suggests types it into the workspace terminal, labelled as Claude's,
+  // and sends that command's output back to the chat.
+  'run-in-terminal': () =>
+    record('run-in-terminal', { script: 'run-in-terminal.json' }, async (d) => {
+      await d.wait(500)
+      await startWorkspace(d, 'Why won’t the dev server start?')
+      const run = d.page.locator('button[title^="Run in the workspace terminal"]').first()
+      await run.waitFor({ timeout: 30_000 })
+      // The app's tooltip takes the title off while hovered, so hold on to the element itself.
+      const button = await run.elementHandle()
+      await d.wait(1800)
+      await d.shot?.('1-suggested')
+      await d.moveTo(button)
+      await d.wait(700)
+      await d.click(button)
+      await d.page.getByText('Node and npm are both new enough', { exact: false }).first().waitFor({ timeout: 40_000 })
+      await d.wait(3000)
+      await d.shot?.('2-sent-back')
+>>>>>>> origin/main
     }),
 
   // An update's card is dismissed before it downloads; the footer's Update button downloads it, then
@@ -814,8 +835,17 @@ const scenes = {
       await d.wait(900)
       await d.click(d.page.locator('input[type=checkbox]').last())
       await d.page.getByText('Connected', { exact: true }).first().waitFor({ timeout: 15_000 })
-      await d.wait(1800)
+      await d.wait(1200)
       await d.shot?.('1-connected')
+      // It starts in auto mode, so the Claude app can always allow its messages, on a light model.
+      const model = d.page.getByLabel('Dispatcher model')
+      await d.page.getByRole('button', { name: 'Restart', exact: true }).scrollIntoViewIfNeeded()
+      await d.wait(400)
+      await d.moveTo(d.page.locator('label', { hasText: 'Start in auto mode' }).locator('input').first(), 600)
+      await d.wait(1400)
+      await d.moveTo(model, 500)
+      await d.wait(1400)
+      await d.shot?.('2-auto-mode')
       await d.page.keyboard.press('Escape')
       const row = d.side('Save cart items for later')
       await row.waitFor({ timeout: 30_000 })
@@ -823,7 +853,7 @@ const scenes = {
       await d.click(row)
       await d.page.getByText("I'll wait for your OK", { exact: false }).first().waitFor({ timeout: 40_000 })
       await d.wait(2500)
-      await d.shot?.('2-planned')
+      await d.shot?.('3-planned')
     }).finally(() => delete process.env.CHOO_DEMO_DUET)
   },
 
@@ -1519,6 +1549,74 @@ const scenes = {
       await d.click(d.page.getByText('checkout.md').last())
       await d.click(d.page.getByRole('button', { name: 'Preview', exact: true }))
       await d.wait(1500)
+    }),
+
+  // Edit a changed file right from its diff: the tab saves on its own, and when the agent edits the same
+  // file the editor takes its change.
+  'file-editing': () =>
+    record('file-editing', { script: 'file-editing.json' }, async (d) => {
+      await d.wait(500)
+      await d.menu('toggle-terminal')
+      await startWorkspace(d, 'Document Apple Pay in the checkout doc and add the button')
+      await d.page.getByText('Documented Apple Pay', { exact: false }).first().waitFor({ timeout: 40_000 })
+      await d.wait(1200)
+      d.startGif()
+      await d.click(d.page.getByText('CartSummary.tsx').last())
+      await d.wait(1500)
+      await d.shot?.('1-diff')
+      await d.click(d.page.getByTestId('diff-edit'))
+      const editor = d.page.getByTestId('file-editor')
+      await editor.waitFor({ timeout: 10_000 })
+      await d.wait(1200)
+      await d.shot?.('2-editor')
+      const word = editor.locator('.cm-line').filter({ hasText: 'Total:' }).first()
+      await d.click(word)
+      // Home goes to where the line's text starts, which is "Total:".
+      await d.page.keyboard.press('End')
+      await d.page.keyboard.press('Home')
+      await d.wait(300)
+      await d.type('Trip t', 90)
+      await d.page.keyboard.press('Delete')
+      await d.page.getByTestId('file-save-status').filter({ hasText: 'Saved' }).waitFor({ timeout: 10_000 })
+      await d.wait(1200)
+      await d.shot?.('3-saved')
+      await d.click(d.page.getByTestId('composer-input').first())
+      await d.type('Shorten the button label to just Apple Pay', 26)
+      await d.page.keyboard.press('Enter')
+      await editor.locator('.cm-line').filter({ hasText: '>Apple Pay</button>' }).first().waitFor({ timeout: 20_000 })
+      await d.wait(1800)
+      await d.shot?.('4-agent-edit')
+      await d.click(d.page.getByTestId('file-edit-done'))
+      await d.wait(600)
+      await d.click(d.page.getByText('CartSummary.tsx').last())
+      await d.wait(1800)
+      await d.shot?.('5-diff-after')
+    }),
+
+  // Screenshots only: the agent changes a file while it has unsaved edits, and the editor asks which to keep.
+  'file-editing-conflict': () =>
+    record('file-editing-conflict', { script: 'file-editing.json', opts: { noGif: true } }, async (d) => {
+      await d.menu('toggle-terminal')
+      await startWorkspace(d, 'Document Apple Pay in the checkout doc and add the button')
+      await d.page.getByText('Documented Apple Pay', { exact: false }).first().waitFor({ timeout: 40_000 })
+      await d.click(d.page.getByText('CartSummary.tsx').last())
+      await d.click(d.page.getByTestId('diff-edit'))
+      const editor = d.page.getByTestId('file-editor')
+      await editor.waitFor({ timeout: 10_000 })
+      const file = execFileSync('find', [join(WORK, 'file-editing-conflict'), '-path', '*/src/components/CartSummary.tsx', '-not', '-path', '*/code/*'], { encoding: 'utf8' }).trim().split('\n')[0]
+      await d.click(editor.locator('.cm-line').filter({ hasText: 'Total:' }).first())
+      await d.page.keyboard.press('End')
+      // Hold the auto save off for a moment by writing the disk at once, as an agent edit would land.
+      await d.page.keyboard.type(' // mine')
+      writeFileSync(file, readFileSync(file, 'utf8').replace('Pay with Apple Pay', 'Apple Pay'))
+      await d.page.getByTestId('file-conflict').waitFor({ timeout: 10_000 })
+      await d.wait(400)
+      await d.shot?.('conflict')
+      await d.click(d.page.getByTestId('file-conflict-mine'))
+      await d.page.getByTestId('file-save-status').filter({ hasText: 'Saved' }).waitFor({ timeout: 10_000 })
+      const saved = readFileSync(file, 'utf8')
+      if (!saved.includes('// mine') || saved.includes('>Apple Pay<')) throw new Error(`Keep mine did not save: ${saved}`)
+      await d.shot?.('kept-mine')
     }),
 
   // A ```mermaid block in a Markdown diff draws as its diagram: the old one in red, the new one in green.

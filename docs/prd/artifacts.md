@@ -5,7 +5,7 @@
 | Status | In review |
 | Owner | Build thread |
 | Requested by | Ben, 2026-12-07 |
-| Last updated | 2026-12-07 |
+| Last updated | 2026-12-09 |
 
 ## Problem
 
@@ -40,7 +40,7 @@ Teams keep pictures of their work as claude.ai artifacts: a milestone's tickets 
 3. Every artifact tab of a group stays mounted while another tab shows; only the shown one is visible.
 4. Webviews may attach only with partition `persist:claude-artifacts` and a src the pane may show; preload is removed and Node, sandbox, context isolation and web security are forced.
 5. The pane's main frame may only load https pages on claude.ai, claude.site, claudeusercontent.com and their subdomains. A refused navigation opens the default browser, or the sign-in window when the pane is on a claude.ai sign-in page.
-6. The sign-in window uses the same session, allows only https in its main frame, loads popups in itself, and closes once it's on claude.ai off the sign-in pages.
+6. The sign-in window uses the same session, allows only https in its main frame, and closes once it's on claude.ai off the sign-in pages. Its popups (Google, Apple sign-in) open as real popups on the same session, https only, so they can hand their result back to the claude.ai page that opened them; they close with the window. A sign-in popup from the pane can't reach its opener, so the pane opens the sign-in window on its current sign-in page instead.
 7. Only clipboard writes and full screen are granted to pages; everything else is refused.
 8. The app never reads the session's cookies or storage, and injects no script.
 9. `choo.ui.openArtifact(url, { beside? })` needs the `artifacts:open` permission and refuses anything that isn't an artifact link.

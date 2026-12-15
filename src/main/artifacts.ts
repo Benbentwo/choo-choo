@@ -86,6 +86,9 @@ function guardPane(contents: WebContents) {
     const artifact = parseArtifactLink(url)
     if (artifact) deps?.send('artifact:open', artifact.url)
     else if (canShowInPane(url) && isSignInPage(url)) openSignIn(url)
+    // A sign-in popup (Google, Apple) hands its result back to the page that opened it, so on its own it
+    // never finishes. The sign-in window starts from this sign-in page instead, where popups keep their opener.
+    else if (isSignInPage(contents.getURL())) openSignIn(contents.getURL())
     else offsite(url)
     return { action: 'deny' }
   })
@@ -114,33 +117,66 @@ export function openSignIn(url = 'https://claude.ai/login'): Promise<boolean> {
   })
   signInWin = win
   let done = false
+  const popups = new Set<BrowserWindow>()
+  const closePopups = () => {
+    for (const p of popups) if (!p.isDestroyed()) p.close()
+    popups.clear()
+  }
   const finish = (url: string) => {
     if (done || !signInDone(url)) return
     done = true
     deps?.send('artifact:signed-in')
+    closePopups()
     if (!win.isDestroyed()) win.close()
   }
   const contents = win.webContents
-  const httpsOnly = (e: { preventDefault: () => void }, url: string, isMainFrame = true) => {
-    if (isMainFrame && !/^https:\/\//i.test(url)) e.preventDefault()
-  }
-  contents.on('will-navigate', (e, u) => httpsOnly(e, u))
-  contents.on('will-redirect', (e, u, _p, isMainFrame) => httpsOnly(e, u, isMainFrame))
+  httpsOnly(contents)
   contents.on('did-navigate', (_e, u) => finish(u))
   contents.on('did-navigate-in-page', (_e, u, isMainFrame) => isMainFrame && finish(u))
-  // Sign-in popups load here instead: one window for the whole flow.
+  // Sign-in popups (Google, Apple) open as real popups over this window, on the same session. They
+  // hand their result back to the claude.ai page that opened them, so loading one in place of that
+  // page, or in a window of its own, would never finish signing in.
   contents.setWindowOpenHandler(({ url: u }) => {
-    if (/^https:\/\//i.test(u)) void contents.loadURL(u)
-    return { action: 'deny' }
+    if (!/^https:\/\//i.test(u)) return { action: 'deny' }
+    return {
+      action: 'allow',
+      overrideBrowserWindowOptions: {
+        width: 500,
+        height: 640,
+        parent: win,
+        autoHideMenuBar: true,
+        webPreferences: { partition: ARTIFACT_PARTITION, sandbox: true, contextIsolation: true, nodeIntegration: false, webviewTag: false }
+      }
+    }
+  })
+  contents.on('did-create-window', (popup) => {
+    popups.add(popup)
+    popup.once('closed', () => popups.delete(popup))
+    httpsOnly(popup.webContents)
+    // A popup's own popups load in the popup: one more window is enough for any sign-in.
+    popup.webContents.setWindowOpenHandler(({ url: u }) => {
+      if (/^https:\/\//i.test(u)) void popup.webContents.loadURL(u)
+      return { action: 'deny' }
+    })
   })
   void win.loadURL(url)
   signingIn = new Promise((resolve) =>
     win.once('closed', () => {
+      closePopups()
       if (signInWin === win) (signInWin = null), (signingIn = null)
       resolve(done)
     })
   )
   return signingIn
+}
+
+/** The sign-in window and its popups may visit any https page in their main frame, and nothing else. */
+function httpsOnly(contents: WebContents) {
+  const check = (e: { preventDefault: () => void }, url: string, isMainFrame = true) => {
+    if (isMainFrame && !/^https:\/\//i.test(url)) e.preventDefault()
+  }
+  contents.on('will-navigate', (e, u) => check(e, u))
+  contents.on('will-redirect', (e, u, _p, isMainFrame) => check(e, u, isMainFrame))
 }
 
 /** Forgets the claude.ai sign-in and everything claude.ai stored in Choo Choo. */

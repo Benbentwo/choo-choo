@@ -65,3 +65,54 @@ export function holdUpdate(o: { finished: { state: 'finished' | 'error'; at: num
   return { hold: true, recheckInMs: left }
 }
 
+
+/**
+ * How long Claude Code keeps a subscriber's prompt cache (one hour). A turn that starts later pays to
+ * write the whole conversation into the cache again, so that is when a fresh session costs nothing extra.
+ */
+export const CACHE_IDLE_MS = 60 * 60_000
+
+/** Below this a conversation is cheap to rebuild, and keeping it whole is worth more than a recap. */
+export const FRESH_SESSION_MIN_TOKENS = 40_000
+
+/**
+ * Whether an orchestrator chat's next turn should start a fresh session with a recap instead of
+ * resuming: its cache has expired, so the whole conversation would be written again, and the
+ * conversation is long enough for that to cost far more than a recap does.
+ */
+export function freshSessionDue(o: { idleMs: number; contextTokens?: number | null }): boolean {
+  return o.idleMs >= CACHE_IDLE_MS && (o.contextTokens ?? 0) >= FRESH_SESSION_MIN_TOKENS
+}
+
+type RecapItem = { kind: string; text?: string }
+
+const RECAP_MESSAGE_CHARS = 1500
+const RECAP_CHARS = 12_000
+
+/**
+ * What a fresh session is told about the conversation before it: the latest messages from the
+ * person and Claude, oldest first, without tool calls, within a fixed size. Built from the chat's
+ * own items, so it costs no model call. Live state (workspaces, pull requests) comes from tools.
+ */
+export function sessionRecap(o: { title: string; items: RecapItem[]; maxChars?: number }): string {
+  const max = o.maxChars ?? RECAP_CHARS
+  const lines: string[] = []
+  let used = 0
+  for (let i = o.items.length - 1; i >= 0; i--) {
+    const it = o.items[i]
+    if ((it.kind !== 'user' && it.kind !== 'assistant') || !it.text?.trim()) continue
+    let body = it.text.trim()
+    if (body.length > RECAP_MESSAGE_CHARS) body = `${body.slice(0, RECAP_MESSAGE_CHARS)}…`
+    const line = `${it.kind === 'user' ? 'Message' : 'You'}: ${body}`
+    if (used + line.length > max) break
+    lines.unshift(line)
+    used += line.length + 2
+  }
+  return [
+    `<earlier-conversation title="${o.title.replace(/"/g, "'")}">`,
+    'Choo Choo started a new session for this conversation to save usage: the earlier one was long and had been idle for over an hour. These are its latest messages, oldest first, without tool calls. Check list_workspaces, read_workspace and pr_status for where its work stands now.',
+    '',
+    lines.length ? lines.join('\n\n') : '(no messages)',
+    '</earlier-conversation>'
+  ].join('\n')
+}

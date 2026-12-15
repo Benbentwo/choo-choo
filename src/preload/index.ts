@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer, webFrame, webUtils } from 'electron'
-import type { Api, ChatEvent } from '@shared/types'
+import type { Api, ChatEvent, TerminalRun } from '@shared/types'
 import type { UpdateStatus } from '@shared/updates'
 import type { AddonAppEvent, AddonReloaded, AddonToolCall } from '@shared/addons'
 import type { InboxPr, PrInbox } from '@shared/prInbox'
@@ -166,6 +166,7 @@ const api: Api = {
   rerunCheck: inv('checks:rerun') as Api['rerunCheck'],
   getArtifacts: inv('ws:artifacts') as Api['getArtifacts'],
   readFile: inv('ws:readFile') as Api['readFile'],
+  writeFile: inv('ws:writeFile') as Api['writeFile'],
   revertTo: inv('chat:revert') as Api['revertTo'],
   saveSettings: inv('settings:save') as Api['saveSettings'],
   setZoom: (f) => webFrame.setZoomFactor(f),
@@ -212,6 +213,11 @@ const api: Api = {
   ptyKill: (id) => ipcRenderer.send('pty:kill', id),
   onPtyData: (cb) => on<[string, string]>('pty:data', cb),
   onPtyExit: (cb) => on<[string, number]>('pty:exit', cb),
+  terminalRun: inv('terminal:run') as Api['terminalRun'],
+  terminalBusy: inv('terminal:busy') as Api['terminalBusy'],
+  terminalRunDetach: inv('terminal:detach') as Api['terminalRunDetach'],
+  terminalRuns: inv('terminal:runs') as Api['terminalRuns'],
+  onTerminalRun: (cb) => on<[TerminalRun]>('terminal:run', cb),
   openExternal: inv('shell:open') as Api['openExternal'],
   artifactSignIn: inv('artifacts:sign-in') as Api['artifactSignIn'],
   artifactSignOut: inv('artifacts:sign-out') as Api['artifactSignOut'],

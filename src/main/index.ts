@@ -4,6 +4,7 @@ import { homedir } from 'node:os'
 import { basename, join } from 'node:path'
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync, rmSync } from 'node:fs'
 import { isAbsolute, relative, resolve } from 'node:path'
+import { saveFile } from './fileSave'
 import type { LinkPreviewResult, SourceOption, WorkspaceSource } from '@shared/types'
 import type { Automation } from '@shared/automations'
 import type { Artifact, Chat, ChatItem, FeedbackOptions, FilePreview, PrInfo, PromptCustom, Repo, RepoGroup, Settings, Workspace } from '@shared/types'
@@ -19,6 +20,8 @@ import * as store from './store'
 import * as git from './git'
 import * as agent from './agent'
 import * as pty from './pty'
+import * as terminalRun from './terminalRun'
+import { RUNS_ENV } from '@shared/runInTerminal'
 import { agentShellEnv, missingWindowsTools, scriptEnv, scriptShell } from './shell'
 import { expandHome, isInside } from './paths'
 import { namesInUse, pickCityName } from './names'
@@ -46,7 +49,7 @@ import * as orchestrator from './orchestrator'
 import * as reviewMem from './reviewMemory'
 import * as automations from './automations'
 import * as continueWork from './continueWork'
-import { projectThreads, resolveNote, routerChat, shouldAutoResolve, telemetryTags, threadTitle, threadWorkspaces, updateTarget, type PrState } from '@shared/projects'
+import { AUTO_UPDATE_PREFIX, projectThreads, resolveNote, routerChat, shouldAutoResolve, telemetryTags, threadTitle, threadWorkspaces, updateTarget, type PrState } from '@shared/projects'
 import * as reflection from './reflect'
 import { isReflectTarget, type ReflectProposal } from '@shared/reflect'
 import { onModelPicked } from '@shared/modelSwitch'
@@ -72,9 +75,11 @@ import { activeGlobs, normalizeReviewSettings } from '@shared/reviewUpdates'
 import * as interdiff from './interdiff'
 import { linkPreview } from './linkPreview'
 import * as reviewWatch from './reviewWatch'
-import { holdUpdate } from '@shared/usageSavings'
-import { pickFor, cleanRoleModels, type ModelRole } from '@shared/roleModels'
+import { freshSessionDue, holdUpdate, sessionRecap } from '@shared/usageSavings'
+import { adoptThreadPick, pickFor, cleanRoleModels, type ModelRole } from '@shared/roleModels'
 import { followPrBase, prRef, syncWorkspaceBranch } from './workspacePr'
+import * as projectEdits from './projectEdits'
+import { EFFORT_IDS, MODEL_IDS } from './projectEdits'
 
 let win: BrowserWindow | null = null
 
@@ -185,40 +190,10 @@ function chatFor(ws: Workspace): Chat {
   return chats.filter((c) => !c.review).at(-1) ?? chats.at(-1) ?? newChat(ws.id)
 }
 
-// Opens a workspace in a project (or takes it out of one with null): it moves under the project in the
-// sidebar, with no thread, and AI reviews there use the project's memory. A repo the project lacks is added.
-// `threadId` (one of the project's threads, or null for none) also hands it to that thread, as take_workspace does.
-function setWorkspaceProject(id: string, groupId: string | null, threadId?: string | null) {
-  const ws = findWs(id)
-  if (ws.orchestrator) throw new Error("An orchestrator's workspace can't move to a project.")
-  const s = store.get()
-  if (groupId) {
-    const g = s.groups?.find((x) => x.id === groupId)
-    if (!g) throw new Error('Unknown project')
-    let thread: Chat | undefined
-    if (threadId) {
-      const orch = s.workspaces.find((w) => w.orchestrator && w.groupId === g.id && !w.archived)
-      thread = s.chats.find((c) => c.id === threadId && c.thread && c.workspaceId === orch?.id)
-      if (!thread) throw new Error('That thread is not in this project')
-    }
-    const was = ws.threadId
-    if (!g.repoIds.includes(ws.repoId)) g.repoIds.push(ws.repoId)
-    if (ws.orchestratorId !== g.id) ws.threadId = undefined
-    ws.orchestratorId = g.id
-    if (threadId !== undefined) ws.threadId = thread?.id
-    // A resolved thread hides its work; taking new work brings it back.
-    if (thread?.resolved) setThreadResolved(thread, false, 'person')
-    if (was && was !== ws.threadId) void checkThreadResolve(was)
-  } else if (ws.orchestratorId && s.groups?.some((g) => g.id === ws.orchestratorId)) {
-    const was = ws.threadId
-    ws.orchestratorId = undefined
-    ws.threadId = undefined
-    if (was) void checkThreadResolve(was)
-    ws.orchestrated = undefined
-  }
-  store.save()
-  send('state:changed')
-  return ws
+const projectDeps: projectEdits.Deps = {
+  changed: () => send('state:changed'),
+  reopenThread: (thread) => void setThreadResolved(thread, false, 'person'),
+  checkThreadResolve: (threadId) => void checkThreadResolve(threadId)
 }
 
 /**
@@ -430,7 +405,7 @@ const afterTurn = new Map<string, { text: string; images: string[] }[]>()
  * A message the person typed. While Claude is working it goes into the running turn, steered
  * or queued per Settings; when the turn can't take it, it waits and is sent when the turn ends.
  */
-function sendFromPerson(chat: Chat, text: string, images: string[]) {
+function sendFromPerson(chat: Chat, text: string, images: string[], whileRunning?: 'steer' | 'queue') {
   // Writing to a resolved thread (here or through the orchestrator chat) reopens it.
   if (chat.resolved) setThreadResolved(chat, false, 'message')
   // `/desktop` (or `/app`) hands the chat to Claude desktop, as it does in Claude Code's terminal.
@@ -452,13 +427,13 @@ function sendFromPerson(chat: Chat, text: string, images: string[]) {
     return
   }
   if (!agent.isRunning(chat.id)) return sendToChat(chat, text, images)
-  if (agent.pushMessage(chat, text, images.slice(0, 10), store.get().settings.whileRunning ?? 'steer', emitChat)) return
+  if (agent.pushMessage(chat, text, images.slice(0, 10), whileRunning ?? store.get().settings.whileRunning ?? 'steer', emitChat)) return
   afterTurn.set(chat.id, [...(afterTurn.get(chat.id) ?? []), { text, images }])
   emitChat(chat.id, { item: { id: randomUUID(), kind: 'note', text: 'Your message will be sent when Claude finishes.', ts: Date.now() } })
 }
 
 /** Starts a turn. Fire and forget; progress arrives through chat:event. */
-function sendToChat(chat: Chat, text: string, images: string[] = [], opts: { fromAdvisor?: boolean; afterRestart?: boolean } = {}) {
+function sendToChat(chat: Chat, text: string, images: string[] = [], opts: { fromAdvisor?: boolean; afterRestart?: boolean; noSuggestion?: boolean } = {}) {
   if (agent.isRunning(chat.id)) throw new Error('Agent is already running in this chat')
   // An automatic update waking a resolved thread shows it again until it is read.
   if (chat.resolved) setThreadResolved(chat, false, 'auto')
@@ -484,11 +459,41 @@ function sendToChat(chat: Chat, text: string, images: string[] = [], opts: { fro
       store.save()
       emitChat(chat.id, { chat })
     }
+    // A thread made while threads ran on the default model moves to the thread role's model once.
+    if (role?.kind === 'thread' && !chat.rolePicked) {
+      Object.assign(chat, adoptThreadPick(chat, store.get().settings, groupOf(ws)) ?? {}, { rolePicked: true })
+      store.save()
+      emitChat(chat.id, { chat })
+    }
+    if (savings && !opts.afterRestart) freshSessionIfIdle(chat)
     extra = (sdk) => orchestrator.queryOptions(sdk, scope, orchestratorHost, addonHost.toolsets(), role, run, savings ? { chat } : undefined)
+    // Nobody is waiting on an automatic update's reply, so it skips the suggested next prompt.
+    if (savings && text.startsWith(AUTO_UPDATE_PREFIX)) opts = { ...opts, noSuggestion: true }
   }
   // After a new thread is titled, so its telemetry carries the title.
   const env = agentEnv(ws, chat)
   void agent.send(chat, ws, text, env, emitChat, onChatDone, images.slice(0, 10), notifyAsk, extra, opts)
+}
+
+/**
+ * Usage savings: an orchestrator chat (project chat or thread) idle past the prompt cache's lifetime
+ * would write its whole long conversation into the cache again. Above a size, start a fresh session
+ * instead, told the latest messages by a recap built here (no model call). See shared/usageSavings.ts.
+ */
+function freshSessionIfIdle(chat: Chat) {
+  if (!chat.sdkSessionId || chat.forkAt !== undefined || chat.model === 'codex') return
+  const items = store.chatItems(chat.id)
+  const last = items.at(-1)?.ts
+  if (!last) return
+  const context = contextNow(chat.sdkSessionId, { contextWindow: chat.contextWindow })
+  if (!freshSessionDue({ idleMs: Date.now() - last, contextTokens: context?.used })) return
+  chat.handoff = sessionRecap({ title: chat.title, items })
+  chat.sdkSessionId = undefined
+  chat.lastUuid = undefined
+  const note: ChatItem = { id: randomUUID(), kind: 'note', text: 'Started a fresh session to save usage: this conversation was long and idle for over an hour. Claude got a recap of the latest messages.', ts: Date.now() }
+  store.upsertItem(chat.id, note)
+  emitChat(chat.id, { item: note })
+  store.save()
 }
 
 /**
@@ -552,7 +557,7 @@ function newThread(ws: Workspace, title = 'New thread'): Chat {
   const chat = newChat(ws.id)
   chat.thread = true
   chat.title = title
-  Object.assign(chat, pickFor('thread', store.get().settings, groupOf(ws)))
+  Object.assign(chat, pickFor('thread', store.get().settings, groupOf(ws)), { rolePicked: true })
   const router = routerChat(store.get().chats, ws.id)
   if (router?.additionalDirectories) chat.additionalDirectories = [...router.additionalDirectories]
   store.save()
@@ -732,9 +737,6 @@ function groupOf(ws: Workspace): RepoGroup | undefined {
   return ws.groupId ? store.get().groups?.find((g) => g.id === ws.groupId) : undefined
 }
 
-const MODEL_IDS = ['opus', 'fable', 'sonnet', 'haiku', 'codex'] as const
-const EFFORT_IDS = ['low', 'medium', 'high', 'xhigh', 'max'] as const
-
 const orchestratorHost: orchestrator.Host = {
   changed: () => send('state:changed'),
   modelFor: (role: ModelRole, groupId?: string) => pickFor(role, store.get().settings, groupId ? store.get().groups?.find((g) => g.id === groupId) : undefined),
@@ -831,6 +833,7 @@ function applyDuet() {
     nodeEnv: { ELECTRON_RUN_AS_NODE: '1' },
     version: app.getVersion(),
     host: duetHost,
+    launch: () => normalizeDuet(store.get().settings.duet),
     onData: (i, d) => send('pty:data', i, d),
     onExit: (i, c) => send('pty:exit', i, c),
     changed: () => send('state:changed')
@@ -842,6 +845,7 @@ const addonDeps: addonHost.Deps = {
   host: {
     repos: () => store.get().repos,
     workspaces: () => store.get().workspaces,
+    groups: () => store.get().groups ?? [],
     chats: () => store.get().chats,
     chatItems: (id) => store.chatItems(id),
     pendingChatIds: () => new Set(agent.pendingPermissions().map((p) => p.chatId)),
@@ -945,39 +949,6 @@ async function openGroupOrchestrator(groupId: string) {
   return { workspace: ws, chat }
 }
 
-function saveGroup(input: { id?: string; name: string; repoIds: string[]; icon?: string; color?: string; models?: unknown }) {
-  const s = store.get()
-  const name = String(input?.name ?? '').trim()
-  const known = new Set(s.repos.map((r) => r.id))
-  const repoIds = [...new Set((input?.repoIds ?? []).filter((id) => known.has(id)))]
-  if (!name) throw new Error('Give the project group a name')
-  if (!repoIds.length) throw new Error('Pick at least one repository')
-  s.groups ??= []
-  if (s.groups.some((g) => g.name.toLowerCase() === name.toLowerCase() && g.id !== input.id)) throw new Error(`There is already a project group called ${name}`)
-  let group = input.id ? s.groups.find((g) => g.id === input.id) : undefined
-  if (input.id && !group) throw new Error('Unknown project group')
-  if (!group) {
-    group = { id: randomUUID(), name, repoIds, createdAt: Date.now() }
-    s.groups.push(group)
-  } else {
-    group.name = name
-    group.repoIds = repoIds
-  }
-  // Short names only; the renderer falls back to the orchestrator mark for anything it doesn't know.
-  const icon = typeof input.icon === 'string' && /^[a-z0-9-]{1,40}$/.test(input.icon) ? input.icon : undefined
-  const color = typeof input.color === 'string' && /^[a-z]{1,20}$/.test(input.color) ? input.color : undefined
-  if (input.icon !== undefined) group.icon = icon
-  if (input.color !== undefined) group.color = color
-  if (input.models !== undefined) {
-    const models = cleanRoleModels(input.models, MODEL_IDS, EFFORT_IDS)
-    group.models = Object.keys(models).length ? models : undefined
-  }
-  const orch = s.workspaces.find((w) => w.orchestrator && w.groupId === group.id)
-  if (orch) orch.title = name
-  store.save()
-  return group
-}
-
 async function deleteGroup(groupId: string) {
   const s = store.get()
   for (const ws of s.workspaces.filter((w) => w.orchestrator && w.groupId === groupId)) {
@@ -987,6 +958,7 @@ async function deleteGroup(groupId: string) {
   }
   s.groups = (s.groups ?? []).filter((g) => g.id !== groupId)
   store.save()
+  send('state:changed')
 }
 
 /**
@@ -1226,6 +1198,7 @@ async function archiveWorkspace(id: string) {
     return store.save()
   }
   const repo = store.get().repos.find((r) => r.id === ws.repoId)
+  terminalRun.abandon(`${id}:`)
   pty.killPrefix(`${id}:`)
   const archiveCmd = scriptsFor(ws).archive
   if (archiveCmd) {
@@ -1256,6 +1229,7 @@ async function deleteFolder(repoPath: string, path: string) {
 
 async function stopWorkspace(ws: Workspace) {
   for (const c of store.get().chats.filter((c) => c.workspaceId === ws.id)) await agent.stop(c.id)
+  terminalRun.abandon(`${ws.id}:`)
   pty.killPrefix(`${ws.id}:`)
 }
 
@@ -1301,7 +1275,28 @@ function agentEnv(ws: Workspace, chat?: Chat): Record<string, string> {
   return env
 }
 
+/** A workspace terminal's env: the workspace's, plus where Run in terminal writes its scripts. */
+const terminalEnv = (ws: Workspace) => ({ ...workspaceEnv(ws), [RUNS_ENV]: terminalRun.runDir() })
+
 function registerIpc() {
+  terminalRun.init({
+    async ensureTerminal(id, wsId) {
+      const fresh = !pty.isAlive(id)
+      if (fresh) {
+        const ws = findWs(wsId)
+        pty.create(id, ws.path, terminalEnv(ws), (i, d) => send('pty:data', i, d), (i, c) => send('pty:exit', i, c))
+      }
+      // Let the shell start and print its prompt (the view may have just started it); rc files can drop typeahead sent before that.
+      await pty.whenReady(id)
+      if (fresh || Date.now() - pty.startedAt(id) < 2000) await new Promise((r) => setTimeout(r, 400))
+    },
+    write: (id, d) => pty.write(id, d),
+    shellPath: (id) => pty.shellOf(id),
+    lastLine: (id) => pty.lastLine(id),
+    sendResult: (chatId, text) => void Promise.resolve(sendFromPerson(findChat(chatId), text, [], 'queue')).catch((e) => console.error('[run in terminal]', e)),
+    changed: (run) => send('terminal:run', run)
+  })
+  pty.setTap({ data: terminalRun.onData, closed: terminalRun.onClosed })
   const h = (ch: string, fn: (...a: any[]) => unknown) => ipcMain.handle(ch, (_e, ...a) => fn(...a))
 
   h('state:get', () => {
@@ -1370,7 +1365,7 @@ function registerIpc() {
   h('ws:archive', (id: string) => archiveWorkspace(id))
   h('ws:orchestrator', (repoId: string) => openOrchestrator(repoId))
   h('group:orchestrator', (groupId: string) => openGroupOrchestrator(groupId))
-  h('group:save', (g: { id?: string; name: string; repoIds: string[]; icon?: string; color?: string; models?: unknown }) => saveGroup(g))
+  h('group:save', (g: { id?: string; name: string; repoIds: string[]; icon?: string; color?: string; models?: unknown }) => projectEdits.saveGroup(projectDeps, g))
   h('group:delete', (groupId: string) => deleteGroup(groupId))
   h('automation:save', (a: Parameters<typeof automations.save>[0]) => automations.save(a))
   h('automation:enable', (id: string, on: boolean) => automations.setEnabled(id, on))
@@ -1457,6 +1452,8 @@ function registerIpc() {
     s.chats = s.chats.filter((c) => c.id !== id)
     store.deleteChatItems(id)
     store.save()
+    // Work a deleted thread owned has no thread now.
+    if (closing?.thread) send('state:changed')
   })
   h('chat:items', (id: string) => store.chatItems(id))
   h('chat:usage', (id: string) => {
@@ -1484,10 +1481,7 @@ function registerIpc() {
       c.model = patch.model
     }
     if (patch.effort) c.effort = patch.effort
-    if (patch.title) {
-      const t = patch.title.replace(/\s+/g, ' ').trim().slice(0, 80)
-      if (t) c.title = t
-    }
+    if (patch.title) projectEdits.renameChat(projectDeps, c, patch.title)
     if (patch.unread !== undefined) c.unread = patch.unread
     if (patch.planMode !== undefined) c.planMode = patch.planMode
     if (patch.review !== undefined) c.review = patch.review
@@ -1628,7 +1622,7 @@ function registerIpc() {
     if (r.lessons.length) send('state:changed')
     return r
   })
-  h('ws:setProject', (id: string, groupId: string | null, threadId?: string | null) => setWorkspaceProject(id, groupId, threadId))
+  h('ws:setProject', (id: string, groupId: string | null, threadId?: string | null) => projectEdits.setWorkspaceProject(projectDeps, findWs(id), groupId, threadId))
   h('pr:replyThread', async (id: string, threadId: string, body: string) => {
     const ws = findWs(id)
     await gh.replyToThread(ws.path, threadId, body)
@@ -1671,6 +1665,7 @@ function registerIpc() {
   h('checks:rerun', (id: string, link: string) => gh.rerunFailed(findWs(id).path, link))
   h('ws:artifacts', (id: string) => artifacts(findWs(id)))
   h('ws:readFile', (id: string, rel: string) => readPreview(findWs(id), rel))
+  h('ws:writeFile', (id: string, rel: string, content: string, expected: string | null) => saveFile(findWs(id).path, rel, content, expected))
   h('chat:revert', (id: string, itemId: string) => {
     const chat = findChat(id)
     return agent.revert(chat, findWs(chat.workspaceId), itemId)
@@ -1955,12 +1950,26 @@ function registerIpc() {
   })
   h('pty:create', (id: string, wsId: string) => {
     const ws = findWs(wsId)
-    return pty.create(id, ws.path, workspaceEnv(ws), (i, d) => send('pty:data', i, d), (i, c) => send('pty:exit', i, c))
+    return pty.create(id, ws.path, terminalEnv(ws), (i, d) => send('pty:data', i, d), (i, c) => send('pty:exit', i, c))
   })
   h('pty:attach', (id: string) => pty.attach(id))
   h('duet:status', () => duet.duetStatus())
   h('duet:restart', () => duet.restart())
-  ipcMain.on('pty:write', (_e, id: string, d: string) => pty.write(id, d))
+  ipcMain.on('pty:write', (_e, id: string, d: string) => {
+    terminalRun.onInput(id, d)
+    pty.write(id, d)
+  })
+  h('terminal:run', (opts: { terminalId: string; workspaceId: string; chatId: string; itemId: string; command: string }) => {
+    const ws = findWs(opts.workspaceId)
+    // Only the workspace's own terminal tabs, never a script or remote terminal.
+    const prefix = `${ws.id}:term-`
+    if (!opts.terminalId.startsWith(prefix) || !/^\d+$/.test(opts.terminalId.slice(prefix.length))) throw new Error('Not a terminal of this workspace')
+    if (findChat(opts.chatId).workspaceId !== ws.id) throw new Error('That chat is in another workspace')
+    return terminalRun.start(opts)
+  })
+  h('terminal:busy', (id: string) => terminalRun.isCapturing(id) || pty.hasForegroundProgram(id))
+  h('terminal:detach', (runId: string) => terminalRun.detach(runId))
+  h('terminal:runs', () => terminalRun.list())
   ipcMain.on('pty:resize', (_e, id: string, c: number, r: number) => pty.resize(id, c, r))
   ipcMain.on('pty:kill', (_e, id: string) => pty.kill(id))
   h('updates:status', () => updates.getStatus())
@@ -2298,7 +2307,7 @@ app.whenReady().then(async () => {
     addRepo,
     createWorkspace: (repoId, o) => createWorkspace(repoId, undefined, [], o),
     projectExists: (id) => !!store.get().groups?.some((g) => g.id === id),
-    setProject: (wsId, groupId) => void setWorkspaceProject(wsId, groupId),
+    setProject: (wsId, groupId) => void projectEdits.setWorkspaceProject(projectDeps, findWs(wsId), groupId),
     sendToChat: (chat, text, images) => sendToChat(chat, text, images)
   })
   registerUiAsk()
@@ -2414,6 +2423,7 @@ app.on('before-quit', () => {
   agent.stopAll()
   duet.stop()
   store.flush()
+  terminalRun.abandon()
   pty.killAll()
 })
 

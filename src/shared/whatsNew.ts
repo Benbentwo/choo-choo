@@ -120,10 +120,32 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   },
   {
     version: '0.5.1',
+    id: 'duet-auto-mode',
+    title: 'Always allow Claude Duet’s messages',
+    body: 'The Claude Duet dispatcher now starts in auto mode, so the Claude app’s “Always allow messages” switch works and you stop approving each message. It runs on Sonnet at low thinking; change either in Settings › Integrations.',
+    gif: 'duet-auto-mode.gif',
+    action: { kind: 'settings', tab: 'integrations' }
+  },
+  {
+    version: '0.5.1',
+    id: 'run-in-terminal',
+    title: 'Run Claude’s commands in your terminal',
+    body: 'When Claude suggests a shell command, click Run on it. It runs in the workspace terminal, labelled as Claude’s, and its output goes back to the chat. What you type in the terminal yourself is never sent.',
+    gif: 'run-in-terminal.gif'
+  },
+  {
+    version: '0.5.1',
     id: 'pr-default-project',
     title: 'Open a repo’s PRs in a project',
     body: 'On the PRs page, pick a default project on a repo’s header. Every PR you open from that repo then lands in the project, so its AI review follows the project’s memory.',
     gif: 'pr-default-project.gif'
+  },
+  {
+    version: '0.5.1',
+    id: 'file-editing',
+    title: 'Edit files in their tab',
+    body: 'Click Edit on a diff or a file from All files to change it right there. Edits save on their own, and if Claude changes the same file, the editor takes its change or asks which version to keep.',
+    gif: 'file-editing.gif'
   },
   {
     version: '0.5.1',

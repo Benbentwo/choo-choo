@@ -52,6 +52,7 @@ export const SETTINGS_INDEX: SettingEntry[] = [
   { section: 'general', label: 'Orchestrator updates', hint: 'Wake the orchestrator when a workspace it started finishes.', keywords: 'orchestrator wake report' },
   { section: 'general', label: 'Save usage in project threads', hint: 'Short handoff reports, one update per batch, memory sent only when it changes.', keywords: 'usage limit tokens cheaper savings threads orchestrator handoff' },
   { section: 'general', label: 'GitHub link previews', hint: 'Short pills and hover cards for GitHub links in chat.', keywords: 'hover card popover preview pill url pr pull request issue commit link unfurl' },
+  { section: 'general', label: 'Auto save', hint: 'Edits in a file tab save a moment after you stop typing.', keywords: 'editor edit file save autosave write ide' },
   { section: 'general', label: 'Comment bubble', hint: 'The 💬 Comment and ❓ Ask buttons at the bottom right, for asking for app changes or how something works.', keywords: 'feedback comment mode pill floating button report bug suggest cmd shift k ask help question docs how' },
   { section: 'general', label: 'Pick up where you left off', hint: 'Home lists your recent threads and workspaces.', keywords: 'home recent continue resume last active threads workspaces' },
   { section: 'general', label: 'Slack and Notion mentions on Home', hint: 'Slack threads and Notion pages that mention you, with Start workspace.', keywords: 'home slack notion mentions inbox assigned connectors mcp' },
@@ -148,6 +149,8 @@ export const SETTINGS_INDEX: SettingEntry[] = [
   { section: 'integrations', label: 'Repos it may use', hint: 'All repos, or picked repos and GitHub orgs.', keywords: 'duet allowlist repositories limit org organization owner', needs: DUET_ON },
   { section: 'integrations', label: 'Start new workspaces in plan mode', hint: 'Duet workspaces propose a plan and wait.', keywords: 'duet plan approve', needs: DUET_ON },
   { section: 'integrations', label: 'Ask me first', hint: 'Approve each workspace or message Claude Duet sends.', keywords: 'duet approve confirm permission prompt', needs: DUET_ON },
+  { section: 'integrations', label: 'Start in auto mode', hint: 'Lets the Claude app always allow messages to the dispatcher.', keywords: 'duet auto mode permission always allow messages approve', needs: DUET_ON },
+  { section: 'integrations', label: 'Dispatcher model', hint: 'The Claude Duet dispatcher’s model and thinking level.', keywords: 'duet dispatcher model thinking effort haiku sonnet cheap tokens', needs: DUET_ON },
 
   // Updates
   { section: 'updates', label: 'Check for Choo Choo updates', keywords: 'update version upgrade release' },

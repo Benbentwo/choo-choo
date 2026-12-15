@@ -7,6 +7,16 @@ type Exit = (id: string, code: number) => void
 
 const MAX_BUFFER = 256 * 1024
 
+/** Watches every terminal's output and closing (Run in terminal reads its markers from here). */
+export interface Tap {
+  data(id: string, data: string): void
+  closed(id: string): void
+}
+let tap: Tap | null = null
+export function setTap(t: Tap) {
+  tap = t
+}
+
 // Loaded lazily so a broken native build disables terminals instead of the whole app.
 let ptyMod: typeof Pty | null = null
 function loadPty(): typeof Pty {
@@ -18,6 +28,10 @@ interface Term {
   buffer: string
   /** Script terminals keep their output after the process exits. */
   keepOnExit: boolean
+  shell: string
+  startedAt: number
+  /** Resolves when the process first prints (its shell is up). */
+  ready: Promise<void>
 }
 
 const terms = new Map<string, Term>()
@@ -39,7 +53,8 @@ export function create(
   if (existing?.proc) return existing.buffer
   // A string runs through the script shell; an argument list (claude handoffs on Windows) runs as is.
   const shell = Array.isArray(command) ? argvShell(command) : command ? scriptShell(command) : interactiveShell()
-  const t: Term = { proc: null, buffer: '', keepOnExit: !!command }
+  let markReady = () => {}
+  const t: Term = { proc: null, buffer: '', keepOnExit: !!command, shell: shell.file, startedAt: Date.now(), ready: new Promise<void>((r) => (markReady = r)) }
   const push = (d: string) => {
     t.buffer = (t.buffer + d).slice(-MAX_BUFFER)
     onData(id, d)
@@ -59,10 +74,16 @@ export function create(
     return t.buffer
   }
   const proc = t.proc
-  proc.onData(push)
+  proc.onData((d) => {
+    markReady()
+    push(d)
+    tap?.data(id, d)
+  })
   proc.onExit(({ exitCode }) => {
+    markReady()
     if (terms.get(id) !== t) return // replaced by a newer process
     t.proc = null
+    tap?.closed(id)
     if (t.keepOnExit) push(`\r\n\x1b[2m[exited with code ${exitCode}]\x1b[0m\r\n`)
     else terms.delete(id)
     onExit(id, exitCode)
@@ -87,6 +108,47 @@ export function kill(id: string) {
   const t = terms.get(id)
   terms.delete(id)
   t?.proc?.kill()
+  if (t) tap?.closed(id)
+}
+
+/** Waits until a terminal's shell has printed something (its prompt), up to `timeoutMs`. */
+export async function whenReady(id: string, timeoutMs = 4000) {
+  const t = terms.get(id)
+  if (!t) return
+  await Promise.race([t.ready, new Promise((r) => setTimeout(r, timeoutMs))])
+}
+
+/** The terminal's last line of output (its prompt while it waits for input). */
+export function lastLine(id: string): string {
+  const b = terms.get(id)?.buffer ?? ''
+  return b.slice(b.lastIndexOf('\n') + 1)
+}
+
+/** When a terminal's process started (0 if there is none). */
+export function startedAt(id: string): number {
+  return terms.get(id)?.startedAt ?? 0
+}
+
+/** The program a terminal started (its shell for an interactive terminal). */
+export function shellOf(id: string): string {
+  return terms.get(id)?.shell ?? ''
+}
+
+/**
+ * True when something other than the shell is in front (the person is running a program), so
+ * typing a command there would go to that program. Windows can't tell; it says not busy.
+ */
+export function hasForegroundProgram(id: string): boolean {
+  const t = terms.get(id)
+  if (!t?.proc || process.platform === 'win32') return false
+  const base = (p: string) => p.split(/[\\/]/).pop()!.replace(/^-/, '').toLowerCase()
+  let fg = ''
+  try {
+    fg = t.proc.process
+  } catch {
+    return false
+  }
+  return !!fg && base(fg) !== base(t.shell)
 }
 
 export function isAlive(id: string) {

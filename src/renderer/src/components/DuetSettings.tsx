@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
-import { DEFAULT_DUET, DISPATCHER_NAME, normalizeDuet, type DuetSettings, type DuetStatus } from '@shared/duet'
-import { reportError, useStore } from '../store'
+import type { Effort } from '@shared/types'
+import { DEFAULT_DUET, DISPATCHER_NAME, DUET_MODELS, normalizeDuet, type DuetModel, type DuetSettings, type DuetStatus } from '@shared/duet'
+import { modelLabel, reportError, useStore } from '../store'
+import { EFFORT_LABEL, EFFORTS } from './Composer'
 import { TerminalView } from './TerminalView'
 
 const STATE_LABEL: Record<DuetStatus['state'], string> = {
@@ -18,6 +20,7 @@ const STATE_LABEL: Record<DuetStatus['state'], string> = {
 export function DuetSettingsBlock() {
   const raw = useStore((s) => s.settings.duet)
   const repos = useStore((s) => s.repos)
+  const details = useStore((s) => s.modelDetails)
   const d = normalizeDuet(raw ?? DEFAULT_DUET)
   const status = useDuetStatus()
   const [showTerm, setShowTerm] = useState(false)
@@ -121,6 +124,44 @@ export function DuetSettingsBlock() {
               <span className="block text-faint">Choo Choo asks before Claude Duet starts a workspace or sends a message. Reading never asks.</span>
             </span>
           </label>
+          <label className="flex items-start gap-2 text-[12px]">
+            <input type="checkbox" className="mt-0.5" checked={d.autoMode} onChange={(e) => void save({ autoMode: e.target.checked })} />
+            <span>
+              Start in auto mode
+              <span className="block text-faint">
+                Lets “Always allow messages” work in the Claude app, so you don't approve every message Claude Duet sends. Shell, file and web tools stay blocked either way.
+              </span>
+            </span>
+          </label>
+          <div className="flex flex-wrap items-center gap-2 text-[12px]">
+            Dispatcher model
+            <select
+              aria-label="Dispatcher model"
+              className="rounded border border-line bg-panel px-1.5 py-0.5 text-[12px]"
+              value={d.model}
+              onChange={(e) => void save({ model: e.target.value as DuetModel })}
+            >
+              {DUET_MODELS.map((m) => (
+                <option key={m} value={m}>
+                  {modelLabel(m, details)}
+                </option>
+              ))}
+            </select>
+            Thinking
+            <select
+              aria-label="Dispatcher thinking"
+              className="rounded border border-line bg-panel px-1.5 py-0.5 text-[12px]"
+              value={d.effort}
+              onChange={(e) => void save({ effort: e.target.value as Effort })}
+            >
+              {EFFORTS.map((x) => (
+                <option key={x} value={x}>
+                  {EFFORT_LABEL[x]}
+                </option>
+              ))}
+            </select>
+            <span className="text-faint">It only passes requests along, so a light model at low thinking is plenty. Changing these restarts it.</span>
+          </div>
           <div className="flex gap-2">
             <button className="rounded-md border border-line px-2.5 py-1 text-[12px] hover:bg-hover" onClick={() => setShowTerm(!termOpen)}>
               {termOpen ? 'Hide terminal' : 'Show terminal'}
