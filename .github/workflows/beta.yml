@@ -40,7 +40,7 @@ jobs:
       # Only a merge publishes; a manual run publishes only with dry run unticked.
       DRY_RUN: ${{ github.event_name != 'workflow_run' && (github.event_name != 'workflow_dispatch' || inputs.dry_run) }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           ref: ${{ env.SHA }}
           fetch-depth: 2
@@ -107,7 +107,7 @@ jobs:
           cat notes.md
           # A draft until every file is uploaded, so the updater never sees a half-finished release.
           gh release create "$TAG" --draft --prerelease --title "$TAG" --target "$SHA" --notes-file notes.md
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         if: steps.gate.outputs.build == 'true'
         with:
           node-version: 22
@@ -169,7 +169,7 @@ jobs:
           # Every draft under this tag. Only the publish job publishes, so anything still a draft is unfinished.
           gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq ".[] | select(.draft and .tag_name == \"$TAG\") | .id" \
             | while read -r id; do gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/$id"; done
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: steps.gate.outputs.build == 'true' && env.DRY_RUN == 'true'
         with:
           name: choo-choo-beta-mac
@@ -190,10 +190,10 @@ jobs:
       VERSION: ${{ needs.mac.outputs.version }}
       DRY_RUN: ${{ needs.mac.outputs.dry_run }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           ref: ${{ env.SHA }}
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
@@ -209,7 +209,7 @@ jobs:
       - name: Upload to the prerelease
         if: env.DRY_RUN != 'true'
         run: gh release upload "$TAG" dist/*.AppImage dist/*.deb dist/*-linux.yml --clobber
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: env.DRY_RUN == 'true'
         with:
           name: choo-choo-beta-linux
@@ -233,10 +233,10 @@ jobs:
       VERSION: ${{ needs.mac.outputs.version }}
       DRY_RUN: ${{ needs.mac.outputs.dry_run }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           ref: ${{ env.SHA }}
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
@@ -255,7 +255,7 @@ jobs:
           files=(dist/*.exe dist/*.exe.blockmap)
           for f in dist/beta.yml dist/latest.yml; do [ -f "$f" ] && files+=("$f"); done
           gh release upload "$TAG" "${files[@]}" --clobber
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: env.DRY_RUN == 'true'
         with:
           name: choo-choo-beta-windows

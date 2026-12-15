@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import type { Chat, Repo, RepoGroup, Workspace } from '../src/shared/types'
-import { inProject, projectPrs, treeWorkspaces, foldKey, parseAutoUpdate, resolvedThreads, shouldAutoResolve, threadWorkspaces, workDone, projectThreads, projectTree, routerChat, stripRouted, threadKey, threadTitle, updateTarget, workspaceThread, ROUTED_PREFIX, personTurn, routedMessage, AUTO_UPDATE_PREFIX } from '../src/shared/projects'
+import { inProject, projectPrs, foldKey, parseAutoUpdate, resolvedThreads, shouldAutoResolve, threadWorkspaces, workDone, projectThreads, projectTree, routerChat, stripRouted, threadKey, threadTitle, updateTarget, workspaceThread, ROUTED_PREFIX, personTurn, routedMessage, AUTO_UPDATE_PREFIX } from '../src/shared/projects'
 import { autoUpdatePrompt } from '../src/main/orchestrator'
 
 const repo = (id: string): Repo => ({ id, name: id, path: `/r/${id}`, defaultBranch: 'main' })
