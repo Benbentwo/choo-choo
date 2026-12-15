@@ -35,7 +35,8 @@ const store = await import('../src/main/store')
 const addonHost = await import('../src/main/addonHost')
 const { renameChat, saveGroup, setWorkspaceProject } = await import('../src/main/projectEdits')
 
-const s = store.get()
+// Also makes the data folder the store's delayed saves go to.
+const s = store.load()
 const deps = { changed: () => addonHost.appEvent('state:changed'), reopenThread: vi.fn(), checkThreadResolve: vi.fn() }
 const ws = (id: string) => s.workspaces.find((w) => w.id === id)!
 const chat = (id: string) => s.chats.find((c) => c.id === id)!
@@ -58,7 +59,10 @@ addonHost.start({ host: {} as never, env: () => ({}), send: () => {}, inspectVie
 await settle()
 
 beforeEach(() => void toBackground.splice(0))
-afterAll(() => rmSync(home, { recursive: true, force: true }))
+afterAll(() => {
+  store.flush()
+  rmSync(home, { recursive: true, force: true })
+})
 
 describe('add-ons hear about moves and renames', () => {
   it('when a workspace moves to another thread, or out of its project', async () => {
