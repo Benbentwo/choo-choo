@@ -33,6 +33,7 @@ Choo Choo is an Electron app built with electron-vite. Three processes, one shar
 | Module | Job |
 |---|---|
 | `index.ts` | App lifecycle, all IPC handlers, menus, notifications, `choo-choo://` deep links, startup jobs (archive cleanup every 6h) |
+| `projectEdits.ts` | Moves a workspace to a project or thread, saves a project, renames a thread, and tells the window and add-ons |
 | `store.ts` | Loads and saves `state.json` and per-chat item files with atomic writes and a debounce; fills defaults on load |
 | `agent.ts` | Runs a Claude turn with the Agent SDK: system prompt, permission mode, `canUseTool` prompts, resume/fork, streaming items to the renderer, auth hints |
 | `claudeBinary.ts` | Picks the Claude Code binary: bundled with the SDK (default) or the user's installed `claude` |

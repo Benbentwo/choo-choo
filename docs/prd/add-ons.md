@@ -5,7 +5,7 @@
 | Status | Shipped: views, permissions and the host API (PR #55); background pages, orchestrator tools and project pins (PR #56); project files for add-ons (PR #58); buttons in the app (PR #64); pull requests by number and files in a workspace (PR #66); developing add-ons from a folder with reload on save; the thread and project a workspace belongs to. The Plan board, the first real add-on, is in its own repo and uses the first three |
 | Owner | Claude (project thread) |
 | Requested by | Ben, 2026-11-09 ("How do we support add-ons that expand functionality? Organizations can have a private add-on … so that the main project can stay open-sourced.") |
-| Last updated | 2026-11-10 |
+| Last updated | 2026-12-15 |
 
 ## Problem
 
