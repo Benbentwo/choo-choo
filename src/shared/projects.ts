@@ -177,6 +177,22 @@ export function owningThread(ws: Workspace, s: { groups: RepoGroup[]; workspaces
   return thread && { thread, project }
 }
 
+/** A project's threads as the sidebar lists them: open ones newest first, then its Resolved list. None while it has no live orchestrator. */
+export function listedThreads(group: RepoGroup, s: { workspaces: Workspace[]; chats: Chat[] }): Chat[] {
+  const orch = s.workspaces.find((w) => w.orchestrator && w.groupId === group.id && !w.archived)
+  return orch ? [...projectThreads(s.chats, orch.id, { open: true }), ...resolvedThreads(s.chats, orch.id)] : []
+}
+
+/**
+ * Makes a new workspace a thread's own: it shows under the thread in the sidebar, and
+ * `orchestrated` is what sends the thread an update when its agent finishes.
+ */
+export function ownByThread(ws: Workspace, projectId: string, threadId: string | undefined) {
+  ws.orchestrated = true
+  ws.orchestratorId = projectId
+  if (threadId) ws.threadId = threadId
+}
+
 export interface ThreadNode {
   /** The thread, or undefined for work no thread owns (started before threads, or its thread was deleted). */
   thread?: Chat

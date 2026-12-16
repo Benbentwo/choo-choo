@@ -9,14 +9,15 @@ import { closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, open
 import { dirname, extname, join, relative } from 'node:path'
 import { z } from 'zod'
 import type { Chat, ChatItem, CheckRun, PrInfo, Repo, RepoGroup, Workspace } from '@shared/types'
-import { ACTIONS_PERMISSION, ADDON_API_VERSION, actionTarget, checkCall, safeRelativePath, type AddonActionContext, type AddonActionPress, type AddonContext, type AddonManifest, type AddonWorkspace } from '@shared/addons'
-import { owningThread } from '@shared/projects'
+import { ACTIONS_PERMISSION, ADDON_API_VERSION, actionTarget, checkCall, safeRelativePath, type AddonActionContext, type AddonActionPress, type AddonContext, type AddonManifest, type AddonProject, type AddonWorkspace } from '@shared/addons'
+import { listedThreads, ownByThread, owningThread } from '@shared/projects'
 import { summarizeChecks } from '@shared/prStatus'
+import { withHandoffReport } from '@shared/usageSavings'
 
 export interface AddonHost {
   repos(): Repo[]
   workspaces(): Workspace[]
-  /** Projects. Add-ons only ever learn the name of one a live workspace's thread is in. */
+  /** Projects, in sidebar order. */
   groups(): RepoGroup[]
   chats(): Chat[]
   chatItems(chatId: string): ChatItem[]
@@ -27,6 +28,12 @@ export interface AddonHost {
   /** Starts a turn in a chat. Throws if the chat is busy. */
   sendToChat(chat: Chat, text: string): void
   stopChat(chatId: string): Promise<void>
+  /** The model and effort a project's threads start workspaces on. */
+  workspaceModel(groupId: string): Pick<Chat, 'model' | 'effort'>
+  /** Whether a thread's workspaces are asked to end with a short report (usage savings). */
+  handoffReports(): boolean
+  /** Puts a resolved thread back in the sidebar because it has new work. */
+  reopenThread(thread: Chat): void
   prStatus(ws: Workspace): Promise<{ pr: PrInfo | null; checks: CheckRun[] }>
   /** A pull request of the project by its number, whether or not a workspace is on it. */
   prByNumber(repo: Repo, number: number): Promise<{ pr: PrInfo | null; checks: CheckRun[] }>
@@ -68,9 +75,10 @@ const MODELS = ['opus', 'fable', 'sonnet', 'haiku', 'codex'] as const
 const schemas = {
   'app.info': z.object({}).optional(),
   'repos.list': z.object({}).optional(),
+  'projects.list': z.object({}).optional(),
   'workspaces.list': z.object({ repoId: z.string().optional() }).optional(),
   'workspaces.read': z.object({ workspaceId: z.string(), last: z.number().int().min(1).max(200).optional() }),
-  'workspaces.start': z.object({ repoId: z.string(), task: z.string().min(1).max(100_000), title: z.string().max(80).optional(), model: z.enum(MODELS).optional(), planFirst: z.boolean().optional() }),
+  'workspaces.start': z.object({ repoId: z.string(), task: z.string().min(1).max(100_000), title: z.string().max(80).optional(), model: z.enum(MODELS).optional(), planFirst: z.boolean().optional(), threadId: z.string().optional() }),
   'workspaces.message': z.object({ workspaceId: z.string(), message: z.string().min(1).max(100_000) }),
   'workspaces.stop': z.object({ workspaceId: z.string() }),
   'workspaces.forPr': z.object({ repoId: z.string(), number: z.number().int().min(1) }),
@@ -212,6 +220,27 @@ function findRepo(host: AddonHost, repoId: string): Repo {
   return repo
 }
 
+/** A project's repositories as add-ons see them: in the project's order, without hidden ones. */
+const visibleRepos = (host: AddonHost, group: RepoGroup): Repo[] => group.repoIds.map((id) => host.repos().find((r) => r.id === id && !r.hidden)).filter((r): r is Repo => !!r)
+
+function describeProject(host: AddonHost, group: RepoGroup): AddonProject {
+  return {
+    id: group.id,
+    name: group.name,
+    repos: visibleRepos(host, group).map((r) => ({ id: r.id, name: r.name, defaultBranch: r.defaultBranch })),
+    threads: listedThreads(group, { workspaces: host.workspaces(), chats: host.chats() }).map((t) => ({ id: t.id, title: t.title, resolved: !!t.resolved }))
+  }
+}
+
+/** A thread `projects.list` shows, and its project. */
+function findThread(host: AddonHost, threadId: string): { thread: Chat; project: RepoGroup } | undefined {
+  for (const project of host.groups()) {
+    const thread = listedThreads(project, { workspaces: host.workspaces(), chats: host.chats() }).find((t) => t.id === threadId)
+    if (thread) return { thread, project }
+  }
+  return undefined
+}
+
 /**
  * The absolute path for `rel` inside a project's `.choo-choo` folder: the one in its main checkout,
  * or the one in a workspace's worktree when `workspaceId` names a workspace of that project.
@@ -275,6 +304,9 @@ export async function call(host: AddonHost, caller: Caller, method: string, args
         .filter((r) => !r.hidden)
         .map((r) => ({ id: r.id, name: r.name, defaultBranch: r.defaultBranch }))
 
+    case 'projects.list':
+      return host.groups().map((g) => describeProject(host, g))
+
     case 'workspaces.list':
       return host
         .workspaces()
@@ -290,6 +322,10 @@ export async function call(host: AddonHost, caller: Caller, method: string, args
     case 'workspaces.start': {
       const repo = host.repos().find((r) => r.id === a.repoId)
       if (!repo) throw new Error(`No project ${a.repoId}`)
+      // Checked before anything is made, so a refusal leaves no worktree or branch behind.
+      const own = a.threadId === undefined ? undefined : findThread(host, a.threadId)
+      if (a.threadId !== undefined && !own) throw new Error(`No thread ${a.threadId}. It may have been deleted.`)
+      if (own && !visibleRepos(host, own.project).some((r) => r.id === repo.id)) throw new Error(`Repository ${a.repoId} isn't in the project thread ${a.threadId} belongs to`)
       const mine = host.workspaces().filter((w) => w.addonId === caller.id && !w.archived)
       const running = mine.filter((w) => chatsOf(host, w.id).some((c) => c.status === 'running')).length
       if (running >= MAX_RUNNING_PER_ADDON) throw new Error(`${caller.name} already has ${running} agents running. Wait for one to finish.`)
@@ -299,10 +335,18 @@ export async function call(host: AddonHost, caller: Caller, method: string, args
         workspace.title = a.title
         workspace.named = true
       }
+      // In a thread, everything start_workspace does when the thread itself calls it (orchestrator.ts).
+      if (own) {
+        ownByThread(workspace, own.project.id, own.thread.id)
+        Object.assign(chat, host.workspaceModel(own.project.id))
+        // Looked up again: making the worktree takes a while, and the thread may be gone or reopened by now.
+        const now = findThread(host, own.thread.id)
+        if (now?.thread.resolved) host.reopenThread(now.thread)
+      }
       if (a.model) chat.model = a.model
       if (a.planFirst) chat.planMode = true
       host.saved()
-      host.sendToChat(chat, a.task)
+      host.sendToChat(chat, own && host.handoffReports() ? withHandoffReport(a.task) : a.task)
       return describe(host, caller, workspace)
     }
 

@@ -8,6 +8,8 @@ import { ADDON_API_VERSION, actionTarget, addonActions, addonKey, addonState, ch
 import { availableFrom, contentType, describeAddons, pinStatus, readManifest, readPins, resolveFile, toolShape } from '../src/main/addons'
 import { backgroundPress, call, MAX_RUNNING_PER_ADDON, transcriptEntries, type AddonHost, type Caller } from '../src/main/addonApi'
 import { HOST_SCRIPT } from '../src/main/addonClient'
+import { projectTree, updateTarget } from '../src/shared/projects'
+import { withHandoffReport } from '../src/shared/usageSavings'
 import type { Chat, ChatItem, Repo, RepoGroup, Workspace } from '../src/shared/types'
 
 const good = {
@@ -281,6 +283,13 @@ describe('add-on permissions', () => {
   it('says that seeing workspaces includes thread and project names', () => {
     expect(describePermission('workspaces:read').detail).toMatch(/names of the thread and project/)
   })
+  it('says that seeing projects means names, not messages, and that started work can land in a thread', () => {
+    const { label, detail } = describePermission('projects:read')
+    expect(label).toBe('See the names of your projects and threads')
+    expect(detail).toMatch(/Not the threads' messages/)
+    expect(label).not.toBe(describePermission('repos:read').label)
+    expect(describePermission('workspaces:start').detail).toMatch(/threads, which then gets its updates/)
+  })
   it('every method names a permission the app knows', () => {
     for (const p of Object.values(METHOD_PERMISSION)) if (p) expect(describePermission(p).detail).not.toMatch(/Not a permission/)
   })
@@ -517,6 +526,8 @@ function fakeHost() {
     groups: [] as RepoGroup[],
     sent: [] as [string, string][],
     stopped: [] as string[],
+    reopened: [] as string[],
+    handoff: false,
     notified: [] as string[],
     opened: [] as string[],
     artifacts: [] as { url: string; beside?: { key: string; viewId: string; repoId?: string } }[],
@@ -541,6 +552,12 @@ function fakeHost() {
       c.status = 'running'
     },
     stopChat: async (id) => void state.stopped.push(id),
+    workspaceModel: () => ({ model: 'haiku', effort: 'low' }),
+    handoffReports: () => state.handoff,
+    reopenThread: (t) => {
+      state.reopened.push(t.id)
+      t.resolved = undefined
+    },
     prStatus: async () => ({
       pr: { number: 7, url: 'https://github.com/x/y/pull/7', state: 'OPEN', isDraft: true, title: 'Fix' },
       checks: [
@@ -561,6 +578,23 @@ function fakeHost() {
   }
   const storage = mkdtempSync(join(tmpdir(), 'choo-addon-store-'))
   return { host, state, ws, chat }
+}
+
+/** Two projects, dragged so the newer one is first. `Launch v2` has open and resolved threads. */
+function withProjects() {
+  const f = fakeHost()
+  const { state, ws, chat } = f
+  f.host.repos().push({ id: 'r3', name: 'api', path: '/api', defaultBranch: 'dev' })
+  state.groups.push({ id: 'g2', name: 'Docs refresh', repoIds: ['r2', 'gone', 'r1'], createdAt: 2 }, { id: 'g1', name: 'Launch v2', repoIds: ['r3', 'r1'], createdAt: 1 })
+  state.workspaces.push(ws('orch-g1', { orchestrator: true, groupId: 'g1' }))
+  state.chats.push(
+    chat('router', 'orch-g1', { title: 'Orchestrator' }),
+    chat('t1', 'orch-g1', { thread: true, title: 'Onboarding', createdAt: 1 }),
+    chat('t2', 'orch-g1', { thread: true, title: 'Billing', createdAt: 2 }),
+    chat('t3', 'orch-g1', { thread: true, title: 'Research', createdAt: 3, resolved: true, resolvedAt: 10 }),
+    chat('t4', 'orch-g1', { thread: true, title: 'Emails', createdAt: 4, resolved: true, resolvedAt: 20 })
+  )
+  return f
 }
 
 const all = Object.values(METHOD_PERMISSION).filter((p): p is string => !!p)
@@ -632,6 +666,84 @@ describe('host API', () => {
     state.chats.push(chat('t1', 'orch', { thread: true, title: 'Onboarding' }))
     expect(await call(host, caller(['workspaces:start']), 'workspaces.forPr', { repoId: 'r1', number: 12 })).not.toHaveProperty('thread')
     expect(await call(host, caller(['workspaces:start', 'workspaces:read']), 'workspaces.forPr', { repoId: 'r1', number: 12 })).toMatchObject({ id: 'b', thread: { id: 't1', title: 'Onboarding', project: 'Launch v2' } })
+  })
+  it('lists projects in sidebar order with their repositories and threads, by name only', async () => {
+    const { host } = withProjects()
+    expect(await call(host, caller(['projects:read']), 'projects.list', undefined)).toEqual([
+      {
+        id: 'g2',
+        name: 'Docs refresh',
+        // r2 is hidden and 'gone' was removed.
+        repos: [{ id: 'r1', name: 'web', defaultBranch: 'main' }],
+        threads: []
+      },
+      {
+        id: 'g1',
+        name: 'Launch v2',
+        repos: [{ id: 'r3', name: 'api', defaultBranch: 'dev' }, { id: 'r1', name: 'web', defaultBranch: 'main' }],
+        // Open ones newest first, then resolved ones, last resolved first. Not the orchestrator chat.
+        threads: [
+          { id: 't2', title: 'Billing', resolved: false },
+          { id: 't1', title: 'Onboarding', resolved: false },
+          { id: 't4', title: 'Emails', resolved: true },
+          { id: 't3', title: 'Research', resolved: true }
+        ]
+      }
+    ])
+  })
+  it('leaves out deleted projects and threads, and threads of an archived orchestrator', async () => {
+    const { host, state } = withProjects()
+    state.groups = state.groups.filter((g) => g.id !== 'g2')
+    state.chats = state.chats.filter((c) => c.id !== 't2')
+    const list = async () => (await call(host, caller(), 'projects.list', {})) as { id: string; threads: { id: string }[] }[]
+    expect((await list()).map((p) => [p.id, p.threads.map((t) => t.id)])).toEqual([['g1', ['t1', 't4', 't3']]])
+    state.workspaces.find((w) => w.id === 'orch-g1')!.archived = true
+    expect((await list())[0].threads).toEqual([])
+  })
+  it('lists projects only with projects:read', async () => {
+    const { host } = withProjects()
+    await expect(call(host, caller(all.filter((p) => p !== 'projects:read')), 'projects.list', {})).rejects.toThrow(/projects:read/)
+  })
+  it('starts a workspace in a thread as its own orchestrator would', async () => {
+    const { host, state } = withProjects()
+    const w = (await call(host, caller(), 'workspaces.start', { repoId: 'r3', task: 'Build the webhook', threadId: 't1' })) as any
+    expect(w).toMatchObject({ repoId: 'r3', orchestrated: true, startedBy: 'board@acme', thread: { id: 't1', title: 'Onboarding', project: 'Launch v2' } })
+    const made = state.workspaces.find((x) => x.id === w.id)!
+    expect(made).toMatchObject({ orchestrated: true, orchestratorId: 'g1', threadId: 't1', addonId: 'board@acme' })
+    // Shown under the thread, and its updates go there.
+    const tree = projectTree(state.groups[1], host.repos(), state.workspaces, state.chats, 'orch-g1')
+    expect(tree.find((n) => n.thread?.id === 't1')!.repos.flatMap((r) => r.workspaces.map((x) => x.id))).toEqual([w.id])
+    expect(updateTarget(made, state.chats, 'orch-g1')?.id).toBe('t1')
+    expect(state.chats.find((c) => c.workspaceId === w.id)).toMatchObject({ model: 'haiku', effort: 'low' })
+    expect(state.sent).toEqual([[`c-${w.id}`, 'Build the webhook']])
+    expect(state.reopened).toEqual([])
+  })
+  it("asks for a handoff report when the thread's own starts would, and lets the add-on pick the model", async () => {
+    const { host, state } = withProjects()
+    state.handoff = true
+    const w = (await call(host, caller(), 'workspaces.start', { repoId: 'r1', task: 'go', threadId: 't1', model: 'sonnet' })) as any
+    expect(state.chats.find((c) => c.workspaceId === w.id)!.model).toBe('sonnet')
+    expect(state.sent[0][1]).toBe(withHandoffReport('go'))
+    await call(host, caller(), 'workspaces.start', { repoId: 'r1', task: 'go' })
+    expect(state.sent[1][1]).toBe('go')
+  })
+  it('reopens a resolved thread it starts work in, so the work shows', async () => {
+    const { host, state } = withProjects()
+    await call(host, caller(), 'workspaces.start', { repoId: 'r1', task: 'go', threadId: 't3' })
+    expect(state.reopened).toEqual(['t3'])
+  })
+  it("refuses a thread that doesn't exist or a repository outside its project, before making anything", async () => {
+    const { host, state } = withProjects()
+    const before = state.workspaces.length
+    const start = (args: object) => call(host, caller(), 'workspaces.start', { repoId: 'r1', task: 'go', ...args })
+    // Deleted, the orchestrator chat, and an ordinary workspace's chat.
+    for (const threadId of ['deleted', 'router', 'ca', '']) await expect(start({ threadId })).rejects.toThrow(/No thread/)
+    state.groups[1].repoIds = ['r3', 'r2']
+    await expect(start({ threadId: 't1' })).rejects.toThrow(/Repository r1 isn't in the project/)
+    // In the project but hidden, so projects.list doesn't offer it either.
+    await expect(start({ threadId: 't1', repoId: 'r2' })).rejects.toThrow(/Repository r2 isn't in the project/)
+    expect(state.workspaces).toHaveLength(before)
+    expect(state.sent).toEqual([])
   })
   it('reads a transcript as entries', async () => {
     const { host } = fakeHost()

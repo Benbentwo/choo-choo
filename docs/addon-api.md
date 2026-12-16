@@ -196,10 +196,11 @@ The client sets CSS variables on `<html>` and keeps them current: `--choo-bg`, `
 | Method | Permission | What it does |
 |---|---|---|
 | `choo.app.info()` | none | `{ apiVersion, appVersion, addon: { id, name, permissions } }` |
-| `choo.repos.list()` | `repos:read` | Projects: `{ id, name, defaultBranch }` |
-| `choo.workspaces.list({ repoId? })` | `workspaces:read` | Live workspaces: `{ id, repoId, title, branch, status, unread, orchestrated, startedBy?, thread?, createdAt, lastMessage }`. `status` is `running`, `needs-approval`, `in-cloud`, `error` or `idle`. `startedBy` is the add-on id that started it. `thread` is the project thread that owns it: `{ id, title, project }`, with the thread's name as the sidebar shows it and its project's name. See [Threads](#threads). |
+| `choo.repos.list()` | `repos:read` | Repositories: `{ id, name, defaultBranch }`. Where this page says `repoId`, it means one of these ids. |
+| `choo.projects.list()` | `projects:read` | The sidebar's projects, in its order: `{ id, name, repos: [{ id, name, defaultBranch }], threads: [{ id, title, resolved }] }`. See [Projects and threads](#projects-and-threads). |
+| `choo.workspaces.list({ repoId? })` | `workspaces:read` | Live workspaces: `{ id, repoId, title, branch, status, unread, orchestrated, startedBy?, thread?, createdAt, lastMessage }`. `status` is `running`, `needs-approval`, `in-cloud`, `error` or `idle`. `startedBy` is the add-on id that started it. `thread` is the project thread that owns it: `{ id, title, project }`, with the thread's name as the sidebar shows it and its project's name. See [Projects and threads](#projects-and-threads). |
 | `choo.workspaces.read(workspaceId, { last? })` | `chat:read` | `{ workspace, entries }`: the last `last` (default 40, max 200) transcript entries, each `{ kind, text, ts, ok? }` with kind `user`, `assistant`, `tool`, `note`, `error` or `turn-end`. |
-| `choo.workspaces.start({ repoId, task, title?, model?, planFirst? })` | `workspaces:start` | Creates a worktree, branch and agent, and sends it `task`. Returns the workspace right away; the agent works in the background. At most 8 of your workspaces can be running at once. |
+| `choo.workspaces.start({ repoId, task, title?, model?, planFirst?, threadId? })` | `workspaces:start` | Creates a worktree, branch and agent, and sends it `task`. Returns the workspace right away; the agent works in the background. At most 8 of your workspaces can be running at once. With `threadId`, the workspace belongs to that project thread. See [Starting work in a thread](#starting-work-in-a-thread). |
 | `choo.workspaces.message(workspaceId, message)` | `workspaces:message` | Sends a follow-up. Fails while the agent is running. |
 | `choo.workspaces.stop(workspaceId)` | `workspaces:stop` | Stops the workspace's running agents. |
 | `choo.workspaces.forPr(repoId, number)` | `workspaces:start` | The workspace on that pull request's branch. If there is none, one is made with the branch checked out. Starts no agent. Show it with `choo.ui.openWorkspace`. |
@@ -222,14 +223,48 @@ Events, each returning a function that stops listening:
 
 | Event | Fires when | Data |
 |---|---|---|
-| `choo.on('workspaces', cb)` | A workspace or a chat's status changes, a workspace moves to another thread or project, or a thread or project is renamed or deleted. Call `list` again. | none |
+| `choo.on('workspaces', cb)` | A workspace or a chat's status changes, a workspace moves to another thread or project, a project or thread is added, renamed or deleted, a thread is resolved or reopened, or a project's repositories or the order of projects change. Call `workspaces.list` or `projects.list` again, whichever you use. It says nothing about what changed and needs no permission. | none |
 | `choo.on('prs', cb)` | A workspace's pull request or its checks changed. Needs `prs:read`. | `{ workspaceId }` |
 | `choo.on('store', cb)` | Your add-on's storage changed, from any of its pages or tools. | `{ key }` |
 | `choo.on('theme', cb)` | Colors or fonts changed. | `{ theme, dark }` |
 
-Archived workspaces are never visible to add-ons. Neither are orchestrator chats and threads themselves: an add-on can't list them, read their messages or status, or send to them. All it can see is the id, title and project name of a thread that owns a live workspace, on that workspace.
+Archived workspaces are never visible to add-ons. Neither are orchestrator chats. Of a project's threads an add-on can see names only: with `projects:read`, the id, title and resolved state of each; with `workspaces:read`, the id, title and project name of the thread that owns a live workspace. It can't read a thread's messages or status, or send to it.
 
-### Threads
+### Projects and threads
+
+A project is a group in the sidebar that has threads and one or more repositories. A repository can be in several projects, or in none. `choo.projects.list()` returns them all:
+
+```js
+const projects = await choo.projects.list()
+// [{
+//   id: '…', name: 'Launch v2',
+//   repos: [{ id: '…', name: 'web', defaultBranch: 'main' }],
+//   threads: [{ id: '…', title: 'Onboarding', resolved: false }, { id: '…', title: 'Research', resolved: true }]
+// }]
+```
+
+- `repos[].id` is the same id `choo.repos.list()` returns and `repoId` takes. Repositories the person has hidden are left out, as in `repos.list`, so `repos` can be empty.
+- `threads` has the open ones as the sidebar orders them (newest first), then the resolved ones (last resolved first). Deleted threads are gone, and the project's orchestrator chat is not a thread. A project nobody has opened yet has none.
+- `choo.on('workspaces')` fires when any of this changes. There is no separate event for projects.
+
+#### Starting work in a thread
+
+Pass a thread's id to start a workspace there:
+
+```js
+await choo.workspaces.start({ repoId: project.repos[0].id, threadId: project.threads[0].id, task: 'Add the signup form' })
+```
+
+The thread owns the workspace as if it had started it: it shows under the thread in the sidebar, and the thread gets an update when the agent finishes and may act on it. So, unlike a start without `threadId`:
+
+- `orchestrated` is `true` on the workspace.
+- It runs on the project's model for workspaces, unless you pass `model`.
+- With usage savings on (the default), the app adds a request for a short handoff report to the end of your `task`.
+- A resolved thread is reopened, since resolved threads hide their work.
+
+It rejects, and makes nothing, when there is no such thread (`No thread …`) or when the repository isn't one `projects.list()` shows for that thread's project (`Repository … isn't in the project …`). `threadId` needs no permission besides `workspaces:start`.
+
+#### The thread of a workspace
 
 Every method that returns a workspace (`list`, `start`, `forPr`, and `workspace` in `read`) gives it the same optional `thread`, when the add-on holds `workspaces:read`:
 
@@ -239,7 +274,7 @@ const { thread } = workspace // { id: '…', title: 'Onboarding', project: 'Laun
 
 - It is missing when no thread owns the workspace, when its thread or project was deleted, without `workspaces:read`, and in versions of Choo Choo from before the field existed. Treat all of these as "no thread".
 - Keep the `id` if you need to remember a thread. Titles and project names change; `choo.on('workspaces')` fires when they do.
-- A thread with no live workspace is not reported anywhere. A resolved thread still is, as long as it owns one.
+- A resolved thread is still named here, as long as it owns a live workspace. For threads without one, use `projects.list`.
 
 ## Showing a Claude artifact
 
@@ -288,3 +323,5 @@ Without Develop add-on, Add source also takes a folder path, and add-ons from a 
 ## Compatibility
 
 Within `apiVersion: 1`, methods and permissions are only added, never changed or removed. Check `choo.apiVersion` or `choo.app.info()` if you use something newer than 1.0.
+
+A version of Choo Choo from before a permission existed doesn't load a manifest that lists it ("Unknown permission"). An add-on that asks for `projects:read` therefore needs a version that has it.
