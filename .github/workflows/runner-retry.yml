@@ -1,0 +1,67 @@
+name: Retry runner shortages
+# GitHub sometimes has no free macOS runner. A job that waits about 15 minutes without one is cancelled with
+# "The job was not acquired by Runner of type hosted even after multiple attempts", which used to leave betas
+# unbuilt and PRs without their required check until someone re-ran them by hand. This re-runs those jobs, and
+# the Mac jobs alternate between Apple silicon and Intel runners on re-runs (see runs-on in ci.yml and beta.yml).
+#
+# It only re-runs: it never checks out or runs the repository's code, and it skips a run when anything other
+# than a runner shortage failed, when newer commits replaced it, or after MAX_ATTEMPTS tries.
+on:
+  workflow_run:
+    workflows: [Beta, CI]
+    types: [completed]
+  # A safety net, in case a re-run's own completion doesn't start this workflow.
+  schedule:
+    - cron: '7,27,47 * * * *'
+  workflow_dispatch:
+permissions:
+  actions: write
+  checks: read
+  contents: read
+concurrency:
+  group: runner-retry
+  cancel-in-progress: false
+env:
+  MAX_ATTEMPTS: 6
+jobs:
+  retry:
+    # Never for runs from forks.
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Re-run jobs that never got a runner
+        run: |
+          set -uo pipefail
+          since=$(date -u -d '6 hours ago' +%Y-%m-%dT%H:%M:%SZ)
+          for wf in beta.yml ci.yml; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$wf/runs?status=completed&per_page=30&created=%3E%3D$since" \
+              --jq '.workflow_runs[] | select(.conclusion == "cancelled" or .conclusion == "failure")
+                    | select(.head_repository.full_name == "'"$GITHUB_REPOSITORY"'")
+                    | [.id, .run_attempt, .head_sha, .head_branch, .event] | @tsv'
+          done | while IFS=$'\t' read -r id attempt sha branch event; do
+            if [ "$attempt" -ge "$MAX_ATTEMPTS" ]; then echo "Run $id: gave up after $attempt attempts."; continue; fi
+            # Only the newest commit on its branch: an older run would build something already replaced
+            # (and a Beta re-run would cancel the newer build through its concurrency group).
+            head=$(gh api "repos/$GITHUB_REPOSITORY/branches/$branch" --jq .commit.sha 2>/dev/null || true)
+            if [ "$head" != "$sha" ]; then echo "Run $id: $branch has moved on."; continue; fi
+            # Only if no newer run of the same workflow covers the same commit and event.
+            wf_id=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id" --jq .workflow_id)
+            newer=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$wf_id/runs?head_sha=$sha&event=$event&per_page=50" \
+              --jq "[.workflow_runs[] | select(.id > $id)] | length")
+            if [ "$newer" != 0 ]; then echo "Run $id: a newer run covers $sha."; continue; fi
+            # Every job that failed or was cancelled must have been a runner shortage.
+            jobs=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/attempts/$attempt/jobs?per_page=100" \
+              --jq '.jobs[] | select(.conclusion == "cancelled" or .conclusion == "failure") | .id')
+            [ -z "$jobs" ] && continue
+            short=true
+            for job in $jobs; do
+              if ! gh api "repos/$GITHUB_REPOSITORY/check-runs/$job/annotations" --jq '.[].message' \
+                | grep -q 'was not acquired by Runner'; then short=false; break; fi
+            done
+            if [ "$short" != true ]; then echo "Run $id: failed for another reason; leaving it."; continue; fi
+            echo "Run $id (attempt $attempt, $branch): no runner was free; re-running."
+            gh api -X POST "repos/$GITHUB_REPOSITORY/actions/runs/$id/rerun-failed-jobs" \
+              || echo "::warning::Couldn't re-run $id."
+          done
