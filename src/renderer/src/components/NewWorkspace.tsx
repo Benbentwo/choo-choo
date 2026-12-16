@@ -6,7 +6,8 @@ import { useStore, createWorkspace, reportError, modelLabel, type DraftContext }
 import { IconBranch, IconDown, IconFolder, IconGithub, IconImage, IconPlus, IconSidebar, IconX } from '../icons'
 import { Menu, type MenuItem } from './Menu'
 import { RepoIcon } from './Sidebar'
-import { EFFORT_LABEL, EFFORTS, MODELS } from './Composer'
+import { MODEL_GROUPS } from '@shared/models'
+import { EFFORT_LABEL, EFFORTS } from './Composer'
 import { useIntegrations } from './Integrations'
 import { MarkdownInput, type MarkdownInputHandle } from './MarkdownInput'
 import { inOpenFence } from '../markdown'
@@ -114,8 +115,11 @@ export function NewWorkspace({ repoId }: { repoId: string }) {
     ...extra.files.map((f) => ({ key: `f:${f}`, icon: null, label: f.split('/').pop() || f, remove: () => setExtra((x) => ({ ...x, files: x.files.filter((y) => y !== f) })) }))
   ]
   const modelItems: MenuItem[] = [
-    { kind: 'label', label: 'Model' },
-    ...MODELS.map((m) => ({ label: modelLabel(m.id, s.modelDetails), hint: s.modelDetails[m.id]?.description, checked: m.id === model, keepOpen: true, onClick: () => setModel(m.id) })),
+    ...MODEL_GROUPS.flatMap((g, i) => [
+      ...(i > 0 ? [{ kind: 'sep' as const }] : []),
+      { kind: 'label' as const, label: g.label },
+      ...g.models.map((m) => ({ label: modelLabel(m.id, s.modelDetails), hint: s.modelDetails[m.id]?.description ?? m.description, checked: m.id === model, keepOpen: true, onClick: () => setModel(m.id) }))
+    ]),
     { kind: 'sep' },
     { kind: 'label', label: 'Effort' },
     ...EFFORTS.map((e) => ({ label: EFFORT_LABEL[e], checked: e === effort, keepOpen: true, onClick: () => setEffort(e) }))

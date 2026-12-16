@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { isClaudeModel } from '@shared/models'
 import type { Chat, ChatContext } from '@shared/types'
 import { contextGauge, contextGaugeTitle } from '@shared/contextGauge'
 import { useStore } from '../store'
@@ -26,7 +27,7 @@ export function ContextRing({ chat }: { chat: Chat }) {
     }
   }, [chat.id, chat.status, itemCount])
 
-  if (chat.model === 'codex') return null
+  if (!isClaudeModel(chat.model)) return null
   const g = contextGauge(usage?.chatId === chat.id ? usage.u : null)
   if (!g) return null
   return (

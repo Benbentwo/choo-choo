@@ -6,7 +6,8 @@ import type { BackgroundTask, Chat, ChatItem, PermissionDecision, PermissionRequ
 import * as store from './store'
 import * as git from './git'
 import { claudeSdkExecutable } from './claudeBinary'
-import { runCodex } from './codex'
+import { providerAuthHint, runCliProvider } from './provider'
+import { isClaudeModel, providerOfModel } from '@shared/models'
 import { BUILTIN_ADVISOR_TOOL, builtinAdvisorResult, enabledSubagents, expandShortcuts, renderTurn, runAdvisor, steerMessage, systemAppend } from './extras'
 import * as orchestrator from './orchestrator'
 import { revisePlanMessage, reviewPlan as runPlanReview } from './planReview'
@@ -31,7 +32,7 @@ interface Running {
   /** Sends another message into the running turn; false once the turn is ending. */
   push?: (text: string, images: string[], mode: 'steer' | 'queue') => boolean
   emit: Emit
-  /** The Claude Code (or Codex) process running this turn. */
+  /** The Claude Code (or CLI provider) process running this turn. */
   pid?: number
   /** Set once someone pressed Stop. */
   stopping?: { at: number; by?: string; forced?: boolean; tree?: Proc[] }
@@ -250,12 +251,9 @@ export const reportedCommands = new Map<string, string[]>()
 let sdk: Promise<typeof import('@anthropic-ai/claude-agent-sdk')> | null = null
 const loadSdk = () => (sdk ??= import('@anthropic-ai/claude-agent-sdk'))
 
-const AUTH_ERROR = /not logged in|please run \/login|invalid api key|authentication[_ ]error|oauth token (?:has )?expired|\b401\b/i
-
 /** A clearer message when Claude Code isn't signed in. Sign-in always goes through Claude Code's own /login. */
 export function authHint(text: string | undefined): string | null {
-  if (!text || !AUTH_ERROR.test(text)) return null
-  return 'Claude Code isn\'t signed in. Open Terminal, run `claude`, and type /login to sign in with your Claude account. Or add an Anthropic API key in Settings.'
+  return providerAuthHint('claude', text)
 }
 
 function stringifyResult(content: unknown): string {
@@ -481,7 +479,7 @@ export async function send(
   const prevPause = chat.paused
   chat.paused = undefined
   let limitHit: ChatPause | null = null
-  if (chat.model !== 'codex') {
+  if (isClaudeModel(chat.model)) {
     const g = goalCommand(text)
     if (g === null) chat.goal = undefined
     else if (g) chat.goal = { condition: g, setAt: now, iterations: 0 }
@@ -527,25 +525,40 @@ export async function send(
   }
 
   try {
-    if (chat.model === 'codex') {
+    if (!isClaudeModel(chat.model)) {
+      const provider = providerOfModel(chat.model)
+      const sessionId = forkAt === null ? undefined : provider === 'google' ? chat.geminiSessionId : chat.codexThreadId
       const started = Date.now()
-      const res = await Promise.race([forced, runCodex({
-        cwd: ws.path,
-        prompt,
-        effort: chat.effort,
-        readOnly: !!chat.planMode,
-        threadId: forkAt === null ? undefined : chat.codexThreadId,
-        images,
-        env,
-        signal: abort.signal,
-        onThread: (id) => {
-          chat.codexThreadId = id
-          store.save()
-        },
-        onSpawn: (pid) => (r.pid = pid),
-        put
-      })])
-      put({ id: randomUUID(), kind: 'result', ok: res.ok, durationMs: Date.now() - started, ts: Date.now() })
+      const res = await Promise.race([
+        forced,
+        runCliProvider({
+          model: chat.model,
+          cwd: ws.path,
+          prompt,
+          effort: chat.effort,
+          readOnly: !!chat.planMode,
+          permission: chat.permission,
+          additionalDirectories: chat.additionalDirectories,
+          sessionId,
+          images,
+          env,
+          signal: abort.signal,
+          onSession: (id) => {
+            if (provider === 'google') chat.geminiSessionId = id
+            else chat.codexThreadId = id
+            store.save()
+          },
+          onModel: (reported) => {
+            const change = onModelReported(store.chatItems(chat.id), chat.model, reported, chat.reportedModel, randomUUID(), Date.now())
+            if (change && 'put' in change) put(change.put)
+            chat.reportedModel = reported
+            store.save()
+          },
+          onSpawn: (pid) => (r.pid = pid),
+          put
+        })
+      ])
+      put({ id: randomUUID(), kind: 'result', ok: res.ok, durationMs: res.durationMs ?? Date.now() - started, ts: Date.now() })
       turnOk = res.ok
       chat.status = 'idle'
       return
@@ -894,7 +907,7 @@ export async function send(
       put({
         id: randomUUID(),
         kind: 'error',
-        text: aborted ? (quitting ? 'Cut off by the restart. This picks up when Choo Choo opens again.' : 'Stopped') : authHint(detail) ?? detail,
+        text: aborted ? (quitting ? 'Cut off by the restart. This picks up when Choo Choo opens again.' : 'Stopped') : providerAuthHint(providerOfModel(chat.model), detail) ?? detail,
         ts: Date.now()
       })
     }

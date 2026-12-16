@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import QRCode from 'qrcode'
+import { isClaudeModel, modelName } from '@shared/models'
 import type { Chat, ChatItem, Workspace } from '@shared/types'
 import * as store from './store'
 import * as pty from './pty'
@@ -34,7 +35,7 @@ export function claudeLine(argv: string[]): string | string[] {
 export function phoneArgs(chat: Pick<Chat, 'sdkSessionId' | 'title' | 'model' | 'effort' | 'permission' | 'planMode'>): string[] {
   if (!chat.sdkSessionId) throw new Error('Send a message first, so there is a session to continue')
   const args = ['--resume', chat.sdkSessionId, '--remote-control', chat.title || 'Choo Choo']
-  if (chat.model && chat.model !== 'codex') args.push('--model', chat.model)
+  if (chat.model && isClaudeModel(chat.model)) args.push('--model', chat.model)
   if (chat.effort) args.push('--effort', chat.effort)
   if (chat.planMode) args.push('--permission-mode', 'plan')
   else if (!chat.permission || chat.permission === 'full') args.push('--dangerously-skip-permissions')
@@ -188,7 +189,7 @@ async function finish(chat: Chat, ws: Workspace, emit: Emit, failure?: string) {
 export function continueOnPhone(chat: Chat, ws: Workspace, env: Record<string, string>, emit: Emit, onExit: (id: string, code: number) => void, onData: (id: string, d: string) => void) {
   if (chat.remote?.kind === 'phone') return chat
   if (chat.remote) throw new Error('This chat runs in the cloud. Bring it back first.')
-  if (chat.model === 'codex') throw new Error('Continue on phone works with Claude chats, not Codex')
+  if (!isClaudeModel(chat.model)) throw new Error(`Continue on phone works with Claude chats, not ${modelName(chat.model)}`)
   if (ws.orchestrator) throw new Error("The orchestrator's tools only run inside Choo Choo, so it can't continue on your phone")
   if (agent.isRunning(chat.id)) throw new Error('Wait for the agent to finish, or stop it, first')
   if (chat.forkAt !== undefined) throw new Error('You reverted this chat. Send a message here first, then continue on your phone.')

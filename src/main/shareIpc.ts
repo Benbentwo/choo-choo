@@ -175,7 +175,7 @@ async function refresh(ws: Workspace, deps: ShareDeps): Promise<boolean> {
   const chats = store.get().chats.filter((c) => c.workspaceId === ws.id)
   for (const sc of bundle.chats) {
     const mine = chats.find((c) => c.sharedChatId === sc.id)
-    if (mine && (mine.sdkSessionId || mine.codexThreadId || mine.status === 'running')) continue
+    if (mine && (mine.sdkSessionId || mine.codexThreadId || mine.geminiSessionId || mine.status === 'running')) continue
     if (mine) {
       mine.title = sc.title
       setSharedItems(mine, sc.items, bundle)

@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { TitleBarSpacer } from './TitleBarSpacer'
 import { keyLabel } from '../keys'
 import { createPortal } from 'react-dom'
+import { isClaudeModel, providerOfModel, PROVIDERS } from '@shared/models'
 import type { Workspace } from '@shared/types'
 import { ProjectIcon } from './ProjectIcon'
 import * as L from '@shared/layout'
@@ -359,20 +360,33 @@ function WorkspaceMenu(p: { ws: Workspace; leaf: L.Leaf; framed: boolean; multiG
       <MenuItem label="Reveal in Finder" onClick={run(() => void window.api.revealInFinder(ws.path))} />
       <MenuItem label="Copy path" onClick={run(() => void navigator.clipboard.writeText(ws.path))} />
       <MenuItem label="Copy branch name" onClick={run(() => void navigator.clipboard.writeText(ws.branch))} />
-      {active?.sdkSessionId && (
-        <MenuItem
-          label="Copy resume command"
-          title="Reopen this chat in Claude Code from a terminal, e.g. if Choo Choo crashes"
-          onClick={run(() => void navigator.clipboard.writeText(`cd '${ws.path.replace(/'/g, `'\\''`)}' && claude --resume ${active.sdkSessionId}`))}
-        />
-      )}
-      {active && active.model !== 'codex' && <MenuItem label="Usage and context" onClick={run(() => s.set({ modal: 'usage', usageChat: active.id }))} />}
+      {(() => {
+        if (!active) return null
+        const p = providerOfModel(active.model)
+        const resume =
+          p === 'claude' && active.sdkSessionId
+            ? `claude --resume ${active.sdkSessionId}`
+            : p === 'google' && active.geminiSessionId
+              ? `gemini --resume ${active.geminiSessionId}`
+              : p === 'openai' && active.codexThreadId
+                ? `codex resume ${active.codexThreadId}`
+                : null
+        if (!resume) return null
+        return (
+          <MenuItem
+            label="Copy resume command"
+            title={`Reopen this chat in ${PROVIDERS[p].label} from a terminal`}
+            onClick={run(() => void navigator.clipboard.writeText(`cd '${ws.path.replace(/'/g, `'\\''`)}' && ${resume}`))}
+          />
+        )
+      })()}
+      {active && isClaudeModel(active.model) && <MenuItem label="Usage and context" onClick={run(() => s.set({ modal: 'usage', usageChat: active.id }))} />}
       <MenuItem label="Reflect on this session…" onClick={run(p.onReflect)} />
       <MenuItem label={ws.share ? 'Sharing with coworkers…' : 'Share with coworkers…'} onClick={run(() => s.set({ modal: 'share' }))} />
-      {active && active.model !== 'codex' && !ws.orchestrator && !active.remote && active.sdkSessionId && active.status !== 'running' && (
+      {active && isClaudeModel(active.model) && !ws.orchestrator && !active.remote && active.sdkSessionId && active.status !== 'running' && (
         <MenuItem label="Continue on phone" onClick={run(() => void continueOnPhone(active.id))} />
       )}
-      {!ws.orchestrator && active && !active.remote && active.status !== 'running' && active.model !== 'codex' && active.sdkSessionId && (
+      {!ws.orchestrator && active && !active.remote && active.status !== 'running' && isClaudeModel(active.model) && active.sdkSessionId && (
         <MenuItem label="Open in Claude desktop" hint="/desktop" onClick={run(() => void openInDesktop(active.id))} />
       )}
       {!ws.orchestrator && active && !active.remote && active.status !== 'running' && <MenuItem label="Run in the cloud…" onClick={run(p.onCloud)} />}

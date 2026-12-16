@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useWorkspaceMode } from '../prReview'
 import { inOpenFence } from '../markdown'
+import { isClaudeModel, MODEL_GROUPS, MODEL_LIST } from '@shared/models'
 import type { Chat, Effort, PrComment, ExtraAgentId, ModelId, OutputStyleInfo, Permission, SlashCommandInfo, Workspace } from '@shared/types'
 import { useStore, reportError, modelLabel, setCodeComments, codeCommentsMessage, destOf, reviewTarget, openDoc, setPrQueue } from '../store'
 import { feedbackWhere, prCommentsPrompt, prOfComment } from '@shared/prComments'
@@ -14,13 +15,7 @@ import { MarkdownInput, type MarkdownInputHandle } from './MarkdownInput'
 import { shownSuggestion } from '@shared/promptSuggestion'
 import { ContextRing } from './ContextRing'
 
-export const MODELS: { id: ModelId; label: string }[] = [
-  { id: 'opus', label: 'Opus' },
-  { id: 'fable', label: 'Fable' },
-  { id: 'sonnet', label: 'Sonnet' },
-  { id: 'haiku', label: 'Haiku' },
-  { id: 'codex', label: 'Codex' }
-]
+export const MODELS: { id: ModelId; label: string; description?: string }[] = MODEL_LIST.map(({ id, label, description }) => ({ id, label, description }))
 export const EFFORTS: Effort[] = ['low', 'medium', 'high', 'xhigh', 'max']
 export const EFFORT_LABEL: Record<Effort, string> = { low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Extra high', max: 'Max' }
 /** Agents you can @mention, with the Settings key that enables each. */
@@ -146,7 +141,7 @@ export function Composer({ chat, ws }: { chat: Chat; ws: Workspace }) {
   const extras = useStore((s) => s.settings.extras)
   const defaultStyle = useStore((s) => s.settings.outputStyle)
   const customStyle = useStore((s) => !!s.settings.outputStyleCustom?.trim())
-  const claude = chat.model !== 'codex'
+  const claude = isClaudeModel(chat.model)
   const suggestionsOn = useStore((s) => s.settings.promptSuggestions !== false)
   const suggestion = shownSuggestion(chat.suggestion, text, running, suggestionsOn)
   const advisorOn = extras.advisor && chat.advisor !== false
@@ -504,7 +499,7 @@ export function Composer({ chat, ws }: { chat: Chat; ws: Workspace }) {
             if (e.key === 'Escape' && running) void stopChat(chat)
             return false
           }}
-          placeholder={limited && chat.model !== 'codex' ? "You're out of usage for this window. A message goes to Up next and is sent when it resets." : mode === 'review' ? "Ask about this PR, or click a line in a diff to comment" : running ? 'Steer Claude, or /btw to ask what it’s doing without interrupting' : 'Ask to make changes, @mention files, run /commands'}
+          placeholder={limited && claude ? "You're out of usage for this window. A message goes to Up next and is sent when it resets." : mode === 'review' ? "Ask about this PR, or click a line in a diff to comment" : running ? (claude ? 'Steer Claude, or /btw to ask what it’s doing without interrupting' : 'Type a follow-up to send when this turn finishes') : 'Ask to make changes, @mention files, run /commands'}
         />
         {inCode && <div className="px-4 pt-1 text-[11px] text-faint">{keyLabel('Code block · Enter adds a line · close it with ``` or press ⌘Enter to send')}</div>}
         <div className="flex items-center gap-2 px-3 pb-2.5">
@@ -519,13 +514,20 @@ export function Composer({ chat, ws }: { chat: Chat; ws: Workspace }) {
             </button>
             {picker && (
               <div className="absolute bottom-8 left-0 z-20 max-h-[70vh] w-60 overflow-y-auto rounded-lg border border-line bg-raised p-1 shadow-xl" onMouseLeave={() => setPicker(false)}>
-                <div className="px-2 py-1 text-[11px] text-faint">Model</div>
-                {MODELS.map((m) => (
-                  <button key={m.id} onClick={() => void update({ model: m.id })} className={`block w-full rounded px-2 py-1 text-left hover:bg-hover ${chat.model === m.id ? 'text-fg' : 'text-muted'}`}>
-                    {chat.model === m.id ? '✓ ' : '  '}
-                    {modelLabel(m.id, details)}
-                    {details[m.id]?.description && <div className="pl-3.5 text-[11px] text-faint">{details[m.id]!.description}</div>}
-                  </button>
+                {MODEL_GROUPS.map((g, gi) => (
+                  <div key={g.provider}>
+                    <div className={`${gi > 0 ? 'mt-1 border-t border-line pt-2 ' : ''}px-2 py-1 text-[11px] text-faint`}>{g.label}</div>
+                    {g.models.map((m) => {
+                      const desc = details[m.id]?.description ?? m.description
+                      return (
+                        <button key={m.id} onClick={() => void update({ model: m.id })} className={`block w-full rounded px-2 py-1 text-left hover:bg-hover ${chat.model === m.id ? 'text-fg' : 'text-muted'}`}>
+                          {chat.model === m.id ? '✓ ' : '  '}
+                          {modelLabel(m.id, details)}
+                          {desc && <div className="pl-3.5 text-[11px] text-faint">{desc}</div>}
+                        </button>
+                      )
+                    })}
+                  </div>
                 ))}
                 <div className="mt-1 border-t border-line px-2 pt-2 pb-1 text-[11px] text-faint">Effort</div>
                 {EFFORTS.map((e) => (
@@ -534,7 +536,7 @@ export function Composer({ chat, ws }: { chat: Chat; ws: Workspace }) {
                     {EFFORT_LABEL[e]}
                   </button>
                 ))}
-                {chat.model !== 'codex' && (
+                {claude && (
                   <>
                     <div className="mt-1 border-t border-line px-2 pt-2 pb-1 text-[11px] text-faint">Permissions</div>
                     {PERMISSIONS.map((p) => (

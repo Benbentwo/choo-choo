@@ -49,6 +49,7 @@ Start here when you join the project, human or agent. These docs hold what the c
 | [Update checks](prd/update-checks.md) | Shipped |
 | [What's new after an update](prd/whats-new.md) | Shipped (PR #194) |
 | [Claude Code session controls](prd/claude-code-controls.md) | Shipped (PR #49) |
+| [Model providers (Gemini, Neon, Codex, Astra)](prd/model-providers.md) | In progress |
 | [MCP servers](prd/mcp-servers.md) | Shipped (PR #50) |
 | [Plugins and skills](prd/plugins.md) | Shipped (PR #51) |
 | [Managing projects, and PR status](prd/projects-and-pr-status.md) | Shipped (PR #53) |

@@ -95,7 +95,10 @@ export function readMessages(db: Db, sessionId: string): CMessage[] {
 
 export function mapModel(model: string | null, agent: string | null): ModelId {
   const m = (model ?? '').toLowerCase()
+  if (m.includes('astra')) return 'astra'
   if (agent === 'codex' || m.includes('codex') || m.startsWith('gpt')) return 'codex'
+  if (m.includes('neon')) return 'neon'
+  if (agent === 'gemini' || m.includes('gemini')) return 'gemini'
   if (m.includes('fable')) return 'fable'
   if (m.includes('sonnet')) return 'sonnet'
   if (m.includes('haiku')) return 'haiku'
