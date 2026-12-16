@@ -24,7 +24,7 @@ import {
   newWorkspace,
   type DragItem
 } from '../store'
-import { RightPaneToggle } from './PaneToggle'
+import { RightPaneToggle, TerminalPaneToggle } from './PaneToggle'
 import { IconAddon, IconFolder, IconGrip, IconMaximize, IconSearch, IconSidebar, IconSingle, IconSplitDown, IconSplitRight, IconX, IconDown, IconPlus } from '../icons'
 import { Center, DotsMenu, MenuItem, StatusDot } from './Center'
 import { AddonFrame, addonViews } from './Addons'
@@ -102,6 +102,7 @@ function PanesTitleBar({ layout }: { layout: L.Layout }) {
   const wsIds = all.flatMap((l) => (l.view.kind === 'workspace' ? [l.view.wsId] : []))
   const repos = new Set(wsIds.map((id) => s.workspaces.find((w) => w.id === id)?.repoId).filter(Boolean))
   const pages = all.filter((l) => l.view.kind === 'addon' || l.view.kind === 'artifact').length
+  const rightWs = s.workspaces.find((w) => w.id === s.rightWs)
   const parts = [
     wsIds.length ? `${wsIds.length} workspace${wsIds.length === 1 ? '' : 's'}` : '',
     repos.size > 1 ? `${repos.size} repos` : '',
@@ -138,7 +139,8 @@ function PanesTitleBar({ layout }: { layout: L.Layout }) {
       <button className="no-drag rounded p-1 text-muted hover:bg-hover hover:text-fg" onClick={() => splitPane('bottom')} title={keyLabel('Split down (⌘⇧\\)')}>
         <IconSplitDown width={16} height={16} />
       </button>
-      <RightPaneToggle ws={s.workspaces.find((w) => w.id === s.rightWs)} />
+      {rightWs && !rightWs.orchestrator && <TerminalPaneToggle />}
+      <RightPaneToggle ws={rightWs} />
     </header>
   )
 }

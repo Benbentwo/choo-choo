@@ -6,6 +6,7 @@ import { keyLabel } from '../keys'
 import { useStore, runAddonAction, ago, archiveWorkspace, goToNextUnread, newChatTab, newWorkspace, openDoc, openOrchestrator, openGroupOrchestrator, editGroup, openPalette, restoreWorkspace, reportError, type PaletteMode } from '../store'
 import { rank } from '../autocomplete'
 import { openWhatsNew, openWhatsNewHistory } from './WhatsNewCard'
+import { toggleTerminal } from './PaneToggle'
 import { IconArchive, IconCheck, IconFile, IconFileDiff, IconFileSearch, IconFolder, IconGear, IconHome, IconOrchestrator, IconPlus, IconRefresh, IconRepo, IconSearch, IconTerminal } from '../icons'
 
 type Tab = 'all' | 'workspaces' | 'projects' | 'actions' | 'settings'
@@ -95,7 +96,7 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
         run: () => useStore.getState().set({ rightOpen: true, rightTab: 'changes' })
       })
       out.push({ id: 'chat', tab: 'actions', section, label: 'New chat tab', icon: <IconPlus />, hint: '⌘T', run: () => void newChatTab(ws.id) })
-      out.push({ id: 'terminal', tab: 'actions', section, label: 'Toggle terminal', icon: <IconTerminal />, hint: '⌘J', run: () => useStore.getState().set({ bottomOpen: !useStore.getState().bottomOpen, rightOpen: true }) })
+      out.push({ id: 'terminal', tab: 'actions', section, label: 'Toggle terminal', icon: <IconTerminal />, hint: '⌘J', run: toggleTerminal })
       out.push({ id: 'reveal', tab: 'actions', section, label: 'Reveal in Finder', icon: <IconFolder />, run: () => void window.api.revealInFinder(ws.path) })
       out.push({ id: 'share', tab: 'actions', section, label: 'Share with coworkers', icon: <IconRepo />, run: () => useStore.getState().set({ modal: 'share' }) })
       if (!ws.orchestrator) out.push({ id: 'archive', tab: 'actions', section, label: 'Archive workspace', icon: <IconArchive />, run: () => void archiveWorkspace(ws.id) })
