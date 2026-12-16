@@ -112,6 +112,7 @@ Worktrees live at `~/choo-choo/workspaces/<repo>/<city-name>`, like Conductor's 
 
 ### Platform
 - ✅ macOS menus and shortcuts, desktop notifications
+- ✅ Alert sounds: a sound for when an agent finishes and one for when it needs you, train sounds or the system sound (choo-choo addition, [PRD](prd/train-sounds.md))
 - ✅ dmg/zip builds for Apple silicon and Intel, release workflow (signs and notarizes when secrets are set)
 - ✅ Auto-update from GitHub releases (signed builds install in place; unsigned ones offer brew upgrade or the download page). An Auto-download toggle in Settings > Updates controls background downloads. The Update available and Update ready cards can be dismissed, and a footer Update button next to the version then downloads or restarts into the update ([PRD](prd/update-checks.md))
 - ✅ Update channels: Stable (published releases) or Beta (a signed prerelease from every merge to main), in Settings > Updates. See [decision 0015](decisions/0015-beta-channel-uses-prereleases.md).

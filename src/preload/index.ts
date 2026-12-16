@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer, webFrame, webUtils } from 'electron'
 import type { Api, ChatEvent, TerminalRun } from '@shared/types'
+import type { AlertSound } from '@shared/sounds'
 import type { UpdateStatus } from '@shared/updates'
 import type { AddonAppEvent, AddonReloaded, AddonToolCall } from '@shared/addons'
 import type { InboxPr, PrInbox } from '@shared/prInbox'
@@ -200,6 +201,7 @@ const api: Api = {
   connectIntegration: inv('integrations:connect') as Api['connectIntegration'],
   disconnectIntegration: inv('integrations:disconnect') as Api['disconnectIntegration'],
   onNavigate: (cb) => on<[string, string, { key: string; viewId: string; repoId?: string } | undefined]>('navigate', cb),
+  onAlertSound: (cb) => on<[AlertSound, string]>('alert:sound', cb),
   onChatEvent: (cb) => on<[ChatEvent]>('chat:event', cb),
   getChanges: inv('git:changes') as Api['getChanges'],
   getDiffStats: inv('git:stats') as Api['getDiffStats'],

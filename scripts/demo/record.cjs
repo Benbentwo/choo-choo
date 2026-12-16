@@ -612,7 +612,6 @@ const scenes = {
       await d.shot?.('3-opened')
     }),
 
-<<<<<<< HEAD
   // A PR's description, read formatted from the PR menu, then edited and saved back to GitHub.
   'pr-description': () =>
     record('pr-description', { script: 'pr-comments.json', gh: 'pr-description-gh.json' }, async (d) => {
@@ -641,7 +640,8 @@ const scenes = {
       await dialog.getByRole('heading', { name: 'Testing' }).waitFor({ timeout: 10_000 })
       await d.wait(2200)
       await d.shot?.('3-saved')
-=======
+    }),
+
   // Run on a command Claude suggests types it into the workspace terminal, labelled as Claude's,
   // and sends that command's output back to the chat.
   'run-in-terminal': () =>
@@ -660,7 +660,6 @@ const scenes = {
       await d.page.getByText('Node and npm are both new enough', { exact: false }).first().waitFor({ timeout: 40_000 })
       await d.wait(3000)
       await d.shot?.('2-sent-back')
->>>>>>> origin/main
     }),
 
   // An update's card is dismissed before it downloads; the footer's Update button downloads it, then
@@ -1090,6 +1089,34 @@ const scenes = {
       await d.wait(400)
       await d.shot?.('settings-search-theme')
       await d.wait(2000)
+    }),
+
+  // Settings › General: pick a train sound for when an agent finishes or needs you, and play it.
+  'train-sounds': () =>
+    record('train-sounds', {}, async (d) => {
+      await d.wait(600)
+      await d.menu('settings')
+      await d.wait(900)
+      const row = (label) => d.page.locator('div.flex.items-start.gap-4').filter({ has: d.page.getByText(label, { exact: true }) })
+      await row('Sound when done').scrollIntoViewIfNeeded()
+      await d.page.mouse.wheel(0, 120)
+      await d.wait(1200)
+      const done = row('Sound when done').locator('select')
+      await d.moveTo(done)
+      await d.wait(500)
+      await done.selectOption('whistle')
+      await d.wait(1200)
+      await d.shot?.('1-whistle')
+      await d.click(row('Sound when done').getByRole('button', { name: 'Play' }))
+      await d.wait(1200)
+      const ask = row('Sound when it needs you').locator('select')
+      await d.moveTo(ask)
+      await d.wait(500)
+      await ask.selectOption('bell')
+      await d.wait(1200)
+      await d.shot?.('2-bell')
+      await d.click(row('Sound when it needs you').getByRole('button', { name: 'Play' }))
+      await d.wait(1800)
     }),
 
   // The PRs page: PRs waiting on your review and your own, grouped by repo, with filters.
