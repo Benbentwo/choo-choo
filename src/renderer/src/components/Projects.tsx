@@ -5,7 +5,7 @@ import { PaneClose } from './PaneToggle'
 import { prMenuItems } from '../prState'
 import { keyLabel, mod } from '../keys'
 import type { Chat, PrInfo, Repo, RepoGroup, Workspace } from '@shared/types'
-import { foldKey, parseAutoUpdate, projectArchived, projectPrs, projectThreads, projectTree, resolvedThreads, routerChat, stripRouted, threadKey, treeWorkspaces, type ThreadNode } from '@shared/projects'
+import { foldKey, parseAutoUpdate, projectArchived, projectPrs, projectThreads, projectTree, resolvedThreads, routerChat, stripAddon, stripRouted, threadKey, treeWorkspaces, type ThreadNode } from '@shared/projects'
 import { useStore, setProjectWorkSort, openGroupOrchestrator, editGroup, setRepoCollapsed, newChatTab, archiveWorkspace, restoreWorkspace, moveWorkspace, resolveThread, renameThread, regenerateThreadName, savePanelWidth, showView, viewFor, ago, reportError } from '../store'
 import { IconArchive, IconBranch, IconCheck, IconCollapse, IconDown, IconExpand, IconPlus, IconPR, IconSearch, IconSort } from '../icons'
 import { Menu, type MenuItem } from './Menu'
@@ -784,7 +784,10 @@ function lastLine(items: ReturnType<typeof useStore.getState>['items'][string] |
     if (it.kind === 'assistant' && it.text.trim()) return plain(it.text)
     const auto = it.kind === 'user' ? parseAutoUpdate(it.text) : null
     if (auto) return `Update: ${auto.map((d) => d.title).join(', ') || 'workspaces finished'}`
-    if (it.kind === 'user' && it.text.trim()) return `You: ${plain(stripRouted(it.text).text)}`
+    if (it.kind === 'user' && it.text.trim()) {
+      const { addon, text } = stripAddon(it.text)
+      return `${addon ?? 'You'}: ${plain(stripRouted(text).text)}`
+    }
   }
   return ''
 }

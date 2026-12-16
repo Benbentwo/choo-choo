@@ -164,7 +164,9 @@ export function App() {
     })
     const offStack = window.api.onStackChanged((wsId) => void loadStack(wsId))
     const offLink = window.api.onOpenShareLink((link) => useStore.getState().set({ modal: 'open-share', shareLinkDraft: link }))
-    const offNav = window.api.onNavigate((wsId, chatId, beside) => {
+    const offNav = window.api.onNavigate(async (wsId, chatId, beside) => {
+      // Made a moment ago, as a thread an add-on just started is: load it first, or the pane can't show it.
+      if (!useStore.getState().chats.some((c) => c.id === chatId)) await refreshState()
       if (beside) return openWorkspaceBeside(wsId, chatId, beside)
       useStore.getState().setActiveChat(wsId, chatId)
       useStore.getState().selectWorkspace(wsId)

@@ -8,7 +8,7 @@ import { ADDON_API_VERSION, actionTarget, addonActions, addonKey, addonState, ch
 import { availableFrom, contentType, describeAddons, pinStatus, readManifest, readPins, resolveFile, toolShape } from '../src/main/addons'
 import { backgroundPress, call, MAX_RUNNING_PER_ADDON, transcriptEntries, type AddonHost, type Caller } from '../src/main/addonApi'
 import { HOST_SCRIPT } from '../src/main/addonClient'
-import { projectTree, updateTarget } from '../src/shared/projects'
+import { addonMessage, projectTree, updateTarget } from '../src/shared/projects'
 import { withHandoffReport } from '../src/shared/usageSavings'
 import type { Chat, ChatItem, Repo, RepoGroup, Workspace } from '../src/shared/types'
 
@@ -290,6 +290,13 @@ describe('add-on permissions', () => {
     expect(label).not.toBe(describePermission('repos:read').label)
     expect(describePermission('workspaces:start').detail).toMatch(/threads, which then gets its updates/)
   })
+  it('says that starting a thread sets its orchestrator to work', () => {
+    const { label, detail } = describePermission('threads:start')
+    expect(label).toBe('Start threads in your projects')
+    expect(detail).toMatch(/orchestrator acts on it right away/)
+    expect(detail).toMatch(/marked as coming from this add-on/)
+    expect(METHOD_PERMISSION['threads.start']).toBe('threads:start')
+  })
   it('every method names a permission the app knows', () => {
     for (const p of Object.values(METHOD_PERMISSION)) if (p) expect(describePermission(p).detail).not.toMatch(/Not a permission/)
   })
@@ -436,6 +443,10 @@ describe('serving view files', () => {
     expect(posted).toEqual([{ choo: 1, type: 'hello' }])
     const p = win.choo.workspaces.list({ repoId: 'r1' })
     expect(posted[1]).toEqual({ choo: 1, type: 'call', id: 1, method: 'workspaces.list', args: { repoId: 'r1' } })
+    win.choo.threads.start({ projectId: 'g1', title: 'Signup form', message: 'Build it' })
+    expect(posted[2]).toEqual({ choo: 1, type: 'call', id: 2, method: 'threads.start', args: { projectId: 'g1', title: 'Signup form', message: 'Build it' } })
+    win.choo.ui.openThread('t1', { beside: true })
+    expect(posted[3]).toEqual({ choo: 1, type: 'call', id: 3, method: 'ui.openThread', args: { threadId: 't1', beside: true } })
     // Messages from anything but the app window are ignored.
     listeners[0]({ source: {}, data: { choo: 1, type: 'result', id: 1, ok: true, result: 'spoofed' } })
     listeners[0]({ source: parent, data: { choo: 1, type: 'init', context: { viewId: 'board' }, theme: { bg: '#000' }, dark: true, apiVersion: 1 } })
@@ -528,6 +539,10 @@ function fakeHost() {
     stopped: [] as string[],
     reopened: [] as string[],
     handoff: false,
+    projectsOn: true,
+    /** Out of usage: messages wait in Up next. */
+    limited: false,
+    openedThreads: [] as { id: string; beside?: { key: string; viewId: string; repoId?: string } }[],
     notified: [] as string[],
     opened: [] as string[],
     artifacts: [] as { url: string; beside?: { key: string; viewId: string; repoId?: string } }[],
@@ -558,6 +573,27 @@ function fakeHost() {
       state.reopened.push(t.id)
       t.resolved = undefined
     },
+    projectsOn: () => state.projectsOn,
+    // As the app does: opening the project makes its orchestrator if there is none, and unhides it.
+    createThread: async (projectId, title) => {
+      let orch = state.workspaces.find((w) => w.orchestrator && w.groupId === projectId)
+      if (!orch) {
+        orch = ws(`orch-${projectId}`, { orchestrator: true, groupId: projectId })
+        state.workspaces.push(orch)
+        state.chats.push(chat(`router-${projectId}`, orch.id, { title: 'Orchestrator' }))
+      }
+      orch.archived = false
+      const t = chat(`thread${state.chats.length}`, orch.id, { thread: true, title, createdAt: 100 + state.chats.length })
+      state.chats.push(t)
+      return t
+    },
+    sendFromPerson: (c, text) => {
+      state.sent.push([c.id, text])
+      if (state.limited) return
+      state.items[c.id] = [{ id: 'u', kind: 'user', text, ts: 1 }]
+      c.status = 'running'
+    },
+    openThread: (t, beside) => void state.openedThreads.push({ id: t.id, ...(beside ? { beside } : {}) }),
     prStatus: async () => ({
       pr: { number: 7, url: 'https://github.com/x/y/pull/7', state: 'OPEN', isDraft: true, title: 'Fix' },
       checks: [
@@ -744,6 +780,80 @@ describe('host API', () => {
     await expect(start({ threadId: 't1', repoId: 'r2' })).rejects.toThrow(/Repository r2 isn't in the project/)
     expect(state.workspaces).toHaveLength(before)
     expect(state.sent).toEqual([])
+  })
+  const START = { projectId: 'g1', title: 'Signup form', message: 'Build the signup form.\nDone means a PR.' }
+  const made = (state: { chats: Chat[]; workspaces: Workspace[] }) => [state.chats.length, state.workspaces.length]
+
+  it("starts a thread in a project, and says in its first message that it came from the add-on", async () => {
+    const { host, state } = withProjects()
+    const r = (await call(host, caller(['threads:start']), 'threads.start', START)) as any
+    expect(r).toEqual({ threadId: expect.any(String), projectId: 'g1', title: 'Signup form' })
+    expect(state.chats.find((c) => c.id === r.threadId)).toMatchObject({ workspaceId: 'orch-g1', thread: true, title: 'Signup form', addonId: 'board@acme' })
+    expect(state.sent).toEqual([[r.threadId, `[Sent by the add-on "Board" on the person's behalf]\nBuild the signup form.\nDone means a PR.`]])
+    const [, launch] = (await call(host, caller(), 'projects.list', {})) as any[]
+    expect(launch.threads[0]).toEqual({ id: r.threadId, title: 'Signup form', resolved: false })
+    // The id works in the other calls that take a thread.
+    expect(await call(host, caller(), 'workspaces.start', { repoId: 'r1', task: 'go', threadId: r.threadId })).toMatchObject({ thread: { id: r.threadId } })
+  })
+  it('starts a thread in a project nobody has opened yet', async () => {
+    const { host, state } = withProjects()
+    const r = (await call(host, caller(), 'threads.start', { ...START, projectId: 'g2' })) as any
+    expect(state.chats.find((c) => c.id === r.threadId)!.workspaceId).toBe('orch-g2')
+  })
+  it('starts threads only with threads:start, which no other permission includes', async () => {
+    const { host, state } = withProjects()
+    const before = made(state)
+    await expect(call(host, caller(all.filter((p) => p !== 'threads:start')), 'threads.start', START)).rejects.toThrow('This add-on doesn\'t have the "threads:start" permission, which threads.start needs.')
+    expect(made(state)).toEqual(before)
+  })
+  it('refuses a thread it can\'t start, before making anything', async () => {
+    const { host, state } = withProjects()
+    const before = made(state)
+    const refused = (args: object, message: string) => expect(call(host, caller(), 'threads.start', { ...START, ...args })).rejects.toThrow(new Error(message))
+    await refused({ projectId: 'nope' }, 'No project nope. It may have been deleted.')
+    await refused({ title: '  ' }, 'threads.start: title is empty')
+    await refused({ title: undefined }, 'threads.start: title must be text')
+    await refused({ title: 'x'.repeat(81) }, 'threads.start: title is longer than 80 characters')
+    await refused({ message: '\n ' }, 'threads.start: message is empty')
+    await refused({ message: 'x'.repeat(100_001) }, 'threads.start: message is longer than 100,000 characters')
+    state.groups.push({ id: 'g3', name: 'Empty', repoIds: ['gone'], createdAt: 3 })
+    await refused({ projectId: 'g3' }, 'This project has no repositories. Add one to it first.')
+    const orch = state.workspaces.find((w) => w.id === 'orch-g1')!
+    orch.archived = true
+    await refused({}, "This project's orchestrator is hidden, so it has no threads. Click the project in the sidebar to bring it back.")
+    expect(orch.archived).toBe(true)
+    orch.archived = false
+    state.projectsOn = false
+    await refused({}, 'Projects are turned off, so there are no threads. They can be turned on in Settings › Projects.')
+    expect(made(state)).toEqual(before)
+    expect(state.sent).toEqual([])
+  })
+  it('takes a title and message at their limits, on one line for the title', async () => {
+    const { host } = withProjects()
+    expect(await call(host, caller(), 'threads.start', { ...START, title: 'x'.repeat(80), message: 'y'.repeat(100_000) })).toMatchObject({ title: 'x'.repeat(80) })
+    expect(await call(host, caller(), 'threads.start', { ...START, title: ' Signup\n form ' })).toMatchObject({ title: 'Signup form' })
+  })
+  it('counts threads and workspaces together toward the agents an add-on may have running', async () => {
+    const { host, state } = withProjects()
+    await call(host, caller(), 'workspaces.start', { repoId: 'r1', task: 'go' })
+    // Waiting in Up next counts too, or a burst while out of usage would all start at the reset.
+    state.limited = true
+    for (let i = 1; i < MAX_RUNNING_PER_ADDON; i++) await call(host, caller(), 'threads.start', START)
+    const full = 'Board already has 8 agents running. Wait for one to finish.'
+    await expect(call(host, caller(), 'threads.start', START)).rejects.toThrow(full)
+    await expect(call(host, caller(), 'workspaces.start', { repoId: 'r1', task: 'go' })).rejects.toThrow(full)
+    // Another add-on has its own count.
+    await call(host, { ...caller(), id: 'other@acme' }, 'threads.start', START)
+    const t = state.chats.find((c) => c.addonId === 'board@acme' && c.thread)!
+    state.items[t.id] = [{ id: 'u', kind: 'user', text: 'hi', ts: 1 }]
+    await call(host, caller(), 'threads.start', START)
+  })
+  it('shows a thread without a permission, but not any other orchestrator chat', async () => {
+    const { host, state } = withProjects()
+    await call(host, caller([]), 'ui.openThread', { threadId: 't3' })
+    await call(host, caller([]), 'ui.openThread', { threadId: 't1', beside: true }, { viewId: 'board', repoId: 'r1' })
+    expect(state.openedThreads).toEqual([{ id: 't3' }, { id: 't1', beside: { key: 'board.acme', viewId: 'board', repoId: 'r1' } }])
+    for (const threadId of ['deleted', 'router', 'co', 'ca']) await expect(call(host, caller([]), 'ui.openThread', { threadId })).rejects.toThrow(`No thread ${threadId}. It may have been deleted.`)
   })
   it('reads a transcript as entries', async () => {
     const { host } = fakeHost()

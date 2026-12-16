@@ -1,5 +1,5 @@
 import type { ChatItem } from '@shared/types'
-import { parseAutoUpdate, stripRouted } from '@shared/projects'
+import { parseAutoUpdate, stripAddon, stripRouted } from '@shared/projects'
 import { stripRunMarker } from '@shared/automations'
 
 /**
@@ -44,7 +44,7 @@ export function chatOutline(items: ChatItem[]): OutlineEntry[] {
 function outlineLabel(text: string, hasImages: boolean): string {
   const button = buttonAction(text)
   if (button) return button
-  const body = stripRunMarker(stripRouted(text).text).text
+  const body = stripAddon(stripRunMarker(stripRouted(text).text).text).text
   const line = body
     .split('\n')
     .map((l) => l.trim())

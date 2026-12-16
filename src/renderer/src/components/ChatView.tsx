@@ -16,7 +16,7 @@ import { primeLinkContext } from '../richCopy'
 import { API_PRICE_NOTE } from './UsageGraphs'
 import { IconDown, IconRight, IconStop, IconTool } from '../icons'
 import { RouteItem } from './Projects'
-import { parseAutoUpdate, stripRouted, type AutoUpdateEntry } from '@shared/projects'
+import { parseAutoUpdate, stripAddon, stripRouted, type AutoUpdateEntry } from '@shared/projects'
 import { stripRunMarker } from '@shared/automations'
 import { approveMessage, planTextOf, planVersions } from '@shared/plans'
 import { groupWork, type ChatEntry } from '../chatGroups'
@@ -347,6 +347,7 @@ function Item({ item, chat, children }: { item: ChatItem; chat: Chat; children?:
               className={`max-w-[85%] rounded-xl px-4 py-2.5 whitespace-pre-wrap ${item.fromAdvisor ? 'border border-advisor/40 bg-advisor/10' : 'bg-raised'} ${item.unsent ? 'opacity-50' : ''}`}
             >
               {item.fromAdvisor && <div className="mb-1 text-[11px] font-medium text-advisor">From the advisor</div>}
+              {stripAddon(item.text).addon !== undefined && <div className="mb-1 text-[11px] text-faint">Sent by the add-on {stripAddon(item.text).addon} on your behalf</div>}
               {stripRouted(item.text).routed && <div className="mb-1 text-[11px] text-faint">Sent here from the orchestrator chat</div>}
               {stripRunMarker(item.text).reason && <div className="mb-1 text-[11px] text-faint">Automation run · {stripRunMarker(item.text).reason}</div>}
               {item.afterRestart && <div className="mb-1 text-[11px] font-medium text-faint">Sent automatically after Choo Choo restarted</div>}
@@ -364,7 +365,7 @@ function Item({ item, chat, children }: { item: ChatItem; chat: Chat; children?:
                   ))}
                 </div>
               )}
-              {splitFences(stripRunMarker(stripRouted(item.text).text).text).map((part, i) =>
+              {splitFences(stripAddon(stripRunMarker(stripRouted(item.text).text).text).text).map((part, i) =>
                 part.code ? (
                   <pre key={i} className="my-1.5 overflow-x-auto rounded-md border border-line bg-bg px-3 py-2 font-mono text-[12px] leading-relaxed whitespace-pre" title={part.lang}>
                     {part.text}

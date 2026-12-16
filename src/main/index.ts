@@ -857,6 +857,9 @@ const addonDeps: addonHost.Deps = {
     handoffReports: () => store.get().settings.usageSavings !== false,
     // Not 'person': that would make the app wait for work newer than this before resolving the thread again.
     reopenThread: (thread) => void setThreadResolved(thread, false, 'auto'),
+    projectsOn: () => !!store.get().settings.experimentalProjects,
+    createThread: async (projectId, title) => newThread((await openGroupOrchestrator(projectId)).workspace, title),
+    sendFromPerson: (chat, text) => void sendFromPerson(chat, text, []),
     prStatus: orchestratorHost.prStatus,
     prByNumber: async (repo, number) => {
       const pr = await gh.prForBranch(repo.path, String(number))
@@ -880,6 +883,7 @@ const addonDeps: addonHost.Deps = {
       const chat = store.get().chats.find((c) => c.workspaceId === workspaceId && !c.review) ?? store.get().chats.find((c) => c.workspaceId === workspaceId)
       if (chat) send('navigate', workspaceId, chat.id, beside)
     },
+    openThread: (thread, beside) => send('navigate', thread.workspaceId, thread.id, beside),
     saved: () => {
       store.save()
       send('state:changed')

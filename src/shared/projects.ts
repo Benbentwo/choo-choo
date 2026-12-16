@@ -17,6 +17,20 @@ export function stripRouted(text: string): { routed: boolean; text: string } {
 }
 
 /**
+ * The first message of a thread an add-on started, under a line saying so. The line is part of the
+ * message, so the orchestrator reads it as well as the person, and it survives a wait in Up next.
+ */
+export function addonMessage(addonName: string, text: string): string {
+  return `[Sent by the add-on "${addonName.replace(/["\[\]]/g, '').replace(/\s+/g, ' ').trim()}" on the person's behalf]\n${text}`
+}
+
+/** The add-on that sent a message, when one did, and the text without the marker line. */
+export function stripAddon(text: string): { addon?: string; text: string } {
+  const m = /^\[Sent by the add-on "([^"\n]*)" on the person's behalf\]\n/.exec(text)
+  return m ? { addon: m[1], text: text.slice(m[0].length) } : { text }
+}
+
+/**
  * What the person wrote in the orchestrator chat's current turn (everything after the last finished
  * turn), word for word, with any images. Automatic updates and messages the app sent are left out.
  */
@@ -26,7 +40,7 @@ export function personTurn(items: ChatItem[]): { text: string; images: string[] 
   for (let i = items.length - 1; i >= 0; i--) {
     const it = items[i]
     if (it.kind === 'result') break
-    if (it.kind !== 'user' || it.fromAdvisor || it.afterRestart || it.unsent || it.text.startsWith(AUTO_UPDATE_PREFIX)) continue
+    if (it.kind !== 'user' || it.fromAdvisor || it.afterRestart || it.unsent || it.text.startsWith(AUTO_UPDATE_PREFIX) || stripAddon(it.text).addon !== undefined) continue
     texts.unshift(it.text)
     images.unshift(...(it.images ?? []))
   }
@@ -132,7 +146,7 @@ export function updateTarget(ws: Workspace, chats: Chat[], orchWsId: string): Ch
 
 /** A short thread title from the first message: its first line, cut at a word. */
 export function threadTitle(text: string): string {
-  const line = stripRouted(text).text.trim().split('\n')[0].replace(/\s+/g, ' ')
+  const line = stripAddon(stripRouted(text).text).text.trim().split('\n')[0].replace(/\s+/g, ' ')
   if (line.length <= 40) return line || 'New thread'
   const cut = line.slice(0, 40)
   return `${cut.slice(0, cut.lastIndexOf(' ') > 20 ? cut.lastIndexOf(' ') : 40)}…`
