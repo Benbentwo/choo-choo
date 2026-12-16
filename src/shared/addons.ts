@@ -169,10 +169,11 @@ interface PermissionText {
 }
 
 const PERMISSIONS: Record<string, PermissionText> = {
-  'repos:read': { label: 'See your projects', detail: 'Names and default branches of the projects in Choo Choo.' },
+  'repos:read': { label: 'See your repositories', detail: 'Names and default branches of the repositories in Choo Choo.' },
+  'projects:read': { label: 'See the names of your projects and threads', detail: "Your projects, the repositories in each, and the names of their threads, including resolved ones. Not the threads' messages or what they are doing." },
   'workspaces:read': { label: 'See workspaces and their status', detail: 'Titles, branches, whether an agent is running or waiting for you, the last thing it said, and the names of the thread and project each workspace belongs to.' },
   'chat:read': { label: 'Read chat transcripts', detail: 'What you and the agents wrote in a workspace, and which tools ran.' },
-  'workspaces:start': { label: 'Start workspaces', detail: 'Create a worktree and branch and give its agent a task, or open a pull request in a workspace of its own. Agents run with your default permissions.' },
+  'workspaces:start': { label: 'Start workspaces', detail: 'Create a worktree and branch and give its agent a task, or open a pull request in a workspace of its own. It can put the work in one of your project threads, which then gets its updates and may act on them. Agents run with your default permissions.' },
   'workspaces:message': { label: 'Message agents', detail: 'Send a follow-up to the agent in an existing workspace.' },
   'workspaces:stop': { label: 'Stop agents', detail: "Stop a workspace's running agent." },
   'prs:read': { label: 'See pull requests and checks', detail: "Each workspace's pull request, and any pull request of your projects it asks for by number: its state and its CI checks." },
@@ -215,6 +216,7 @@ export const METHOD_PERMISSION: Record<string, string | null> = {
   'ui.openArtifact': 'artifacts:open',
   'ui.notify': 'notify',
   'repos.list': 'repos:read',
+  'projects.list': 'projects:read',
   'workspaces.list': 'workspaces:read',
   'workspaces.read': 'chat:read',
   'workspaces.start': 'workspaces:start',
@@ -554,6 +556,16 @@ export interface AddonWorkspace {
   thread?: { id: string; title: string; project: string }
   createdAt: number
   lastMessage: string
+}
+
+/** What `projects.list` returns for each project: names and ids only, nothing a thread says or does. */
+export interface AddonProject {
+  id: string
+  name: string
+  /** The project's repositories the person hasn't hidden, with the ids `repos.list` gives them. */
+  repos: { id: string; name: string; defaultBranch: string }[]
+  /** Open threads as the sidebar orders them, then resolved ones. */
+  threads: { id: string; title: string; resolved: boolean }[]
 }
 
 /** Something the app tells add-on frames about. `addon` limits it to one add-on's frames. */

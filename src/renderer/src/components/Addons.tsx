@@ -161,7 +161,7 @@ export function AddonFrame({ addon, view, repoId, workspaceId, background }: { a
     const unsubscribe = background
       ? () => {}
       : useStore.subscribe((s, prev) => {
-          if (s.workspaces !== prev.workspaces || s.chats !== prev.chats || s.permissions !== prev.permissions) pingWorkspaces()
+          if (s.workspaces !== prev.workspaces || s.chats !== prev.chats || s.groups !== prev.groups || s.repos !== prev.repos || s.permissions !== prev.permissions) pingWorkspaces()
         })
     const offEvents = window.api.onAddonEvent((e) => {
       if (!live) return

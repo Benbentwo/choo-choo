@@ -45,7 +45,7 @@ const events = () => toBackground.filter(([channel]) => channel === 'addons:even
 const settle = () => new Promise((r) => setTimeout(r, 400))
 
 Object.assign(s, {
-  repos: [{ id: 'r1', name: 'web', path: '/web', defaultBranch: 'main' }],
+  repos: [{ id: 'r1', name: 'web', path: '/web', defaultBranch: 'main' }, { id: 'r2', name: 'api', path: '/api', defaultBranch: 'main' }],
   groups: [{ id: 'g1', name: 'Launch', repoIds: ['r1'], createdAt: 1 }],
   workspaces: [
     { id: 'orch', repoId: 'r1', name: 'orchestrator', branch: 'main', baseRef: 'main', path: '/web', title: 'Launch', createdAt: 1, orchestrator: true, groupId: 'g1' },
@@ -87,6 +87,15 @@ describe('add-ons hear about moves and renames', () => {
     expect(chat('plain').title).toBe('Second look')
     await settle()
     expect(events()).toHaveLength(1)
+  })
+  it('when a project is added or its repositories change', async () => {
+    const g = saveGroup(deps, { name: 'Docs refresh', repoIds: ['r1'] })
+    await settle()
+    expect(events()).toEqual([{ name: 'workspaces' }])
+    saveGroup(deps, { id: g.id, name: 'Docs refresh', repoIds: ['r1', 'r2'] })
+    expect(g.repoIds).toEqual(['r1', 'r2'])
+    await settle()
+    expect(events()).toHaveLength(2)
   })
   it('when a project is renamed', async () => {
     saveGroup(deps, { id: 'g1', name: 'Launch v2', repoIds: ['r1'] })

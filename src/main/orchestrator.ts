@@ -7,7 +7,7 @@ import * as store from './store'
 import * as git from './git'
 import { toolShape } from './addons'
 import { planFilesOnlyHook } from './plans'
-import { AUTO_UPDATE_PREFIX, ROUTED_NOTE, ROUTED_PREFIX, autoUpdateLine, personTurn, routedMessage, type AutoUpdateEntry } from '@shared/projects'
+import { AUTO_UPDATE_PREFIX, ROUTED_NOTE, ROUTED_PREFIX, autoUpdateLine, ownByThread, personTurn, routedMessage, type AutoUpdateEntry } from '@shared/projects'
 import { diffBase } from '@shared/stack'
 import { memoryHash, memoryTurnPrefix, withHandoffReport } from '@shared/usageSavings'
 
@@ -345,9 +345,7 @@ export function queryOptions(
     }
     const source: WorkspaceSource | undefined = a.pr ? { kind: 'pr', number: a.pr } : a.branch ? { kind: 'branch', name: a.branch } : undefined
     const { workspace, chat } = await host.createWorkspace(repo.id, source)
-    workspace.orchestrated = true
-    workspace.orchestratorId = scope.id
-    if (role?.kind === 'thread') workspace.threadId = role.chatId
+    ownByThread(workspace, scope.id, role?.kind === 'thread' ? role.chatId : undefined)
     if (run && finding) {
       workspace.threadId = run.chatId
       run.record(finding.id, finding.title || a.task.split('\n')[0].slice(0, 60), workspace)
