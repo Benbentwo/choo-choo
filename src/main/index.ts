@@ -852,6 +852,10 @@ const addonDeps: addonHost.Deps = {
     createWorkspace: (repoId, source) => createWorkspace(repoId, source),
     sendToChat: (chat, text) => sendToChat(chat, text),
     stopChat: (id) => agent.stop(id),
+    workspaceModel: (groupId) => pickFor('workspace', store.get().settings, store.get().groups?.find((g) => g.id === groupId)),
+    handoffReports: () => store.get().settings.usageSavings !== false,
+    // Not 'person': that would make the app wait for work newer than this before resolving the thread again.
+    reopenThread: (thread) => void setThreadResolved(thread, false, 'auto'),
     prStatus: orchestratorHost.prStatus,
     prByNumber: async (repo, number) => {
       const pr = await gh.prForBranch(repo.path, String(number))
@@ -1346,6 +1350,8 @@ function registerIpc() {
     const r = store.get().repos.find((x) => x.id === id)
     if (r) r.hidden = hidden
     store.save()
+    // Add-ons don't see hidden repos.
+    send('state:changed')
   })
   h('repo:prompt', (id: string, prompt: PromptCustom | undefined) => {
     const r = store.get().repos.find((x) => x.id === id)
@@ -1363,6 +1369,7 @@ function registerIpc() {
     const r = store.get().repos.find((x) => x.id === id)
     if (r && branch.trim()) r.defaultBranch = branch.trim()
     store.save()
+    send('state:changed')
   })
   h('ws:create', (repoId: string, source?: WorkspaceSource, folders?: string[], o?: { reuse?: boolean }) => createWorkspace(repoId, source, folders, { reuse: !!o?.reuse }))
   h('files:pick', async () => {
@@ -1751,6 +1758,20 @@ function registerIpc() {
     const pr = await gh.prForBranch(ws.path, prRef(ws))
     if (!pr) throw new Error('No pull request for this branch')
     await gh.markPrReady(ws.path, pr.number)
+  })
+  h('pr:description', async (id: string) => {
+    const ws = await wsForPr(id)
+    const pr = await gh.prForBranch(ws.path, prRef(ws))
+    if (!pr) throw new Error('No pull request for this branch')
+    return gh.prDescription(ws.path, pr.number)
+  })
+  h('pr:editDescription', async (id: string, title: string, body: string) => {
+    if (!title.trim()) throw new Error('The PR needs a title')
+    const ws = await wsForPr(id)
+    const pr = await gh.prForBranch(ws.path, prRef(ws))
+    if (!pr) throw new Error('No pull request for this branch')
+    await gh.editPrDescription(ws.path, pr.number, title.trim(), body)
+    send('pr:changed', ws.id)
   })
   h('pr:update', async (id: string) => {
     const ws = await wsForPr(id)

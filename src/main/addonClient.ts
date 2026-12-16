@@ -102,7 +102,7 @@ export const HOST_SCRIPT = String.raw`(() => {
     dark: true,
     apiVersion: 0,
     call,
-    /** on('workspaces', cb): something about a workspace changed, or the thread or project it belongs to, list again. on('prs', cb): a pull request or its checks changed. on('store', cb): this add-on's data changed, from any of its pages. on('theme', cb): colors changed. Returns a function that stops listening. */
+    /** on('workspaces', cb): something about a workspace, thread or project changed, list again. on('prs', cb): a pull request or its checks changed. on('store', cb): this add-on's data changed, from any of its pages. on('theme', cb): colors changed. Returns a function that stops listening. */
     on(name, cb) {
       if (!listeners[name]) throw new Error('Unknown event ' + name)
       listeners[name].add(cb)
@@ -110,6 +110,10 @@ export const HOST_SCRIPT = String.raw`(() => {
     },
     app: { info: () => call('app.info') },
     repos: { list: () => call('repos.list') },
+    projects: {
+      /** The sidebar's projects, each with its repositories and threads. Pass a thread's id to workspaces.start. */
+      list: () => call('projects.list')
+    },
     workspaces: {
       list: (opts) => call('workspaces.list', opts),
       read: (workspaceId, opts) => call('workspaces.read', { workspaceId, ...(opts || {}) }),
