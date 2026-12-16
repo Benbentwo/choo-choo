@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import { TitleBarSpacer } from './TitleBarSpacer'
 import { createPortal } from 'react-dom'
 import type { CheckRun, FileChange, PrComment, PrInfo, Workspace } from '@shared/types'
@@ -51,18 +52,25 @@ const MORE: TabDef[] = [
 ]
 
 export function RightPanel({ ws }: { ws: Workspace }) {
-  const s = useStore()
+  const { stats, addons, rightTab, split, reviewCount, bottomOpen, repoName } = useStore(
+    useShallow((s) => ({
+      stats: s.stats[ws.id],
+      addons: s.addons,
+      rightTab: s.rightTab,
+      split: !!s.layout && L.leaves(s.layout).length > 1,
+      reviewCount: (s.codeComments[ws.id] ?? []).length,
+      bottomOpen: s.bottomOpen,
+      repoName: s.repos.find((r) => r.id === ws.repoId)?.name
+    }))
+  )
   const [changes, setChanges] = useState<FileChange[]>([])
   const [filter, setFilter] = useState('')
   const [searching, setSearching] = useState(false)
-  const stats = s.stats[ws.id]
-  const addonTabs = addonViews(s.addons, 'workspace')
-  const addonTab = addonTabs.find((t) => addonTabId(t.addon, t.view) === s.rightTab)
-  const split = !!s.layout && L.leaves(s.layout).length > 1
+  const addonTabs = addonViews(addons, 'workspace')
+  const addonTab = addonTabs.find((t) => addonTabId(t.addon, t.view) === rightTab)
   const { mode } = useWorkspaceMode(ws)
-  const reviewCount = (s.codeComments[ws.id] ?? []).length
   const [more, setMore] = useState<{ top: number; left: number } | null>(null)
-  const extra = MORE.find((t) => t.id === s.rightTab)
+  const extra = MORE.find((t) => t.id === rightTab)
   const tabs = [...TABS[mode].filter((t) => !t.stack || ws.stack), ...(extra ? [extra] : [])]
   // The More menu closes on a click elsewhere or Escape.
   useEffect(() => {
@@ -82,15 +90,15 @@ export function RightPanel({ ws }: { ws: Workspace }) {
 
   // The add-on behind the open tab was turned off: fall back to Changes.
   useEffect(() => {
-    if (s.rightTab.startsWith('addon:') && !addonTab) s.set({ rightTab: 'changes' })
-    if (s.rightTab === 'stack' && !ws.stack) s.set({ rightTab: 'changes' })
-  }, [s.rightTab, !!addonTab, !!ws.stack])
+    if (rightTab.startsWith('addon:') && !addonTab) useStore.getState().set({ rightTab: 'changes' })
+    if (rightTab === 'stack' && !ws.stack) useStore.getState().set({ rightTab: 'changes' })
+  }, [rightTab, !!addonTab, !!ws.stack])
 
   // Reviewing opens on the Review tab. Building keeps the tab you were on unless this mode doesn't show it.
   useEffect(() => {
     const cur = useStore.getState().rightTab
-    if (mode === 'review') s.set({ rightTab: 'review' })
-    else if (!TABS.build.some((t) => t.id === cur) && !cur.startsWith('addon:') && !MORE.some((t) => t.id === cur)) s.set({ rightTab: 'changes' })
+    if (mode === 'review') useStore.getState().set({ rightTab: 'review' })
+    else if (!TABS.build.some((t) => t.id === cur) && !cur.startsWith('addon:') && !MORE.some((t) => t.id === cur)) useStore.getState().set({ rightTab: 'changes' })
   }, [ws.id, mode])
 
   useEffect(() => {
@@ -104,7 +112,7 @@ export function RightPanel({ ws }: { ws: Workspace }) {
         <TitleBarSpacer />
         {split && (
           <span className="mr-auto flex min-w-0 items-center gap-1.5 text-[12.5px]" title="The right panel follows the focused pane">
-            <span className="shrink-0 text-muted">{s.repos.find((r) => r.id === ws.repoId)?.name} /</span>
+            <span className="shrink-0 text-muted">{repoName} /</span>
             <span className="truncate font-semibold">{ws.orchestrator ? 'Orchestrator' : ws.title}</span>
           </span>
         )}
@@ -115,13 +123,13 @@ export function RightPanel({ ws }: { ws: Workspace }) {
         <PaneClose testId="close-right" onClose={() => closeRightPane(ws)} title={keyLabel('Hide details (⌘⌥B)')} />
       </div>
 
-      <div className={`flex min-h-0 flex-col ${s.bottomOpen ? 'flex-[1_1_50%]' : 'flex-1'}`}>
+      <div className={`flex min-h-0 flex-col ${bottomOpen ? 'flex-[1_1_50%]' : 'flex-1'}`}>
         <div className="flex h-10 shrink-0 items-center gap-1 overflow-x-auto px-2 whitespace-nowrap [scrollbar-width:none]">
           {tabs.map((t) => (
             <button
               key={t.id}
-              onClick={() => s.set({ rightTab: t.id })}
-              className={`rounded-md px-2.5 py-1 ${s.rightTab === t.id ? 'bg-raised text-fg' : 'text-muted hover:text-fg'}`}
+              onClick={() => useStore.getState().set({ rightTab: t.id })}
+              className={`rounded-md px-2.5 py-1 ${rightTab === t.id ? 'bg-raised text-fg' : 'text-muted hover:text-fg'}`}
             >
               {t.label}
               {t.id === 'review' && reviewCount > 0 && <span className="ml-1.5 text-faint">{reviewCount}</span>}
@@ -131,7 +139,7 @@ export function RightPanel({ ws }: { ws: Workspace }) {
           {addonTabs.map(({ addon, view }) => {
             const id = addonTabId(addon, view)
             return (
-              <button key={id} title={`From the ${addon.name} add-on`} onClick={() => s.set({ rightTab: id })} className={`rounded-md px-2.5 py-1 ${s.rightTab === id ? 'bg-raised text-fg' : 'text-muted hover:text-fg'}`}>
+              <button key={id} title={`From the ${addon.name} add-on`} onClick={() => useStore.getState().set({ rightTab: id })} className={`rounded-md px-2.5 py-1 ${rightTab === id ? 'bg-raised text-fg' : 'text-muted hover:text-fg'}`}>
                 {view.title}
               </button>
             )
@@ -156,7 +164,7 @@ export function RightPanel({ ws }: { ws: Workspace }) {
                 data-more
               >
                 {MORE.map((t) => (
-                  <MenuBtn key={t.id} label={t.label} onClick={() => { setMore(null); s.set({ rightTab: t.id }) }} />
+                  <MenuBtn key={t.id} label={t.label} onClick={() => { setMore(null); useStore.getState().set({ rightTab: t.id }) }} />
                 ))}
               </div>,
               document.body
@@ -183,13 +191,13 @@ export function RightPanel({ ws }: { ws: Workspace }) {
           </div>
         )}
         <div className={`min-h-0 flex-1 overflow-y-auto ${addonTab ? 'hidden' : ''}`}>
-          {s.rightTab === 'stack' && <StackTab ws={ws} />}
-          {s.rightTab === 'changes' && <ChangesList ws={ws} changes={filter ? changes.filter((c) => c.path.toLowerCase().includes(filter.toLowerCase())) : changes} />}
-          {s.rightTab === 'files' && <FilesTab ws={ws} filter={filter} />}
-          {s.rightTab === 'artifacts' && <ArtifactsTab ws={ws} />}
-          {s.rightTab === 'checks' && <ChecksTab ws={ws} />}
-          {s.rightTab === 'graphs' && <GraphsTab ws={ws} />}
-          {s.rightTab === 'review' && <ReviewTab ws={ws} />}
+          {rightTab === 'stack' && <StackTab ws={ws} />}
+          {rightTab === 'changes' && <ChangesList ws={ws} changes={filter ? changes.filter((c) => c.path.toLowerCase().includes(filter.toLowerCase())) : changes} />}
+          {rightTab === 'files' && <FilesTab ws={ws} filter={filter} />}
+          {rightTab === 'artifacts' && <ArtifactsTab ws={ws} />}
+          {rightTab === 'checks' && <ChecksTab ws={ws} />}
+          {rightTab === 'graphs' && <GraphsTab ws={ws} />}
+          {rightTab === 'review' && <ReviewTab ws={ws} />}
         </div>
       </div>
 
@@ -209,7 +217,7 @@ const STATUS_COLOR: Record<FileChange['status'], string> = {
 type ChangesView = 'tree' | 'flat'
 
 function ChangesList({ ws, changes: all }: { ws: Workspace; changes: FileChange[] }) {
-  const s = useStore()
+  const { codeComments, openDocItem } = useStore(useShallow((s) => ({ codeComments: s.codeComments[ws.id], openDocItem: s.openDoc[ws.id] })))
   const since = useSinceReview(ws)
   const viewed = useViewed(ws)
   const changes: FileChange[] = since.on && since.data ? since.data.files : all
@@ -219,12 +227,12 @@ function ChangesList({ ws, changes: all }: { ws: Workspace; changes: FileChange[
   const [view, setView] = useChangesView()
   // Comments on each file, as a GitHub PR's file list shows them: your drafts and the PR's open threads.
   const review = usePrReview(ws)
-  const counts = commentCounts(s.codeComments[ws.id] ?? [], review?.pr.state === 'OPEN' ? [...review.info.feedback, ...(review.info.pending ?? [])] : [])
+  const counts = commentCounts(codeComments ?? [], review?.pr.state === 'OPEN' ? [...review.info.feedback, ...(review.info.pending ?? [])] : [])
   // Folders the person closed; every folder starts open.
   const [closed, setClosed] = useState<Set<string>>(new Set())
   const row = (c: FileChange, label: string, indent: number) => {
     const slash = label.lastIndexOf('/')
-    const open = s.openDoc[ws.id]?.kind === 'diff' && s.openDoc[ws.id]?.path === c.path
+    const open = openDocItem?.kind === 'diff' && openDocItem?.path === c.path
     return (
       <button
         key={c.path}
@@ -339,15 +347,29 @@ export function prPrompt(ws: Workspace, baseBranch: string, draft: boolean, revi
 }
 
 function PrButton({ ws, hasChanges }: { ws: Workspace; hasChanges: boolean }) {
-  const s = useStore()
-  const stats = s.stats[ws.id]
-  const repo = s.repos.find((r) => r.id === ws.repoId)
+  const { stats, repo, queued, chatId, agentBusy, prVersion, theirs, drafts } = useStore(
+    useShallow((s) => {
+      const chats = s.chats.filter((c) => c.workspaceId === ws.id)
+      const active = s.activeChat[ws.id]
+      return {
+        stats: s.stats[ws.id],
+        repo: s.repos.find((r) => r.id === ws.repoId),
+        queued: s.prQueue[ws.id],
+        chatId: active && chats.some((c) => c.id === active) ? active : chats[0]?.id,
+        agentBusy: chats.some((c) => c.status === 'running'),
+        prVersion: s.prVersion[ws.id] ?? 0,
+        theirs: isTheirs(s.prReview[ws.id]?.info),
+        drafts: (s.codeComments[ws.id] ?? []).filter((c) => destOf(c) === 'github').length
+      }
+    })
+  )
   // Which workspace `pr` was loaded for. Until it matches, the PR state is unknown and nothing renders,
   // so switching workspaces never flashes "Create PR" (or the last workspace's PR) before GitHub answers.
   const [loaded, setLoaded] = useState<{ wsId: string; pr: PrInfo | null } | null>(null)
   const pr = loaded?.wsId === ws.id ? loaded.pr : null
   const setPr = (p: PrInfo | null) => setLoaded({ wsId: ws.id, pr: p })
-  const [menu, setMenu] = useState(false)
+  const [menuAt, setMenuAt] = useState<{ top: number; right: number } | null>(null)
+  const menuRef = useRef<HTMLDivElement>(null)
   const [busy, setBusy] = useState(false)
   const [allComments, setComments] = useState<PrComment[]>([])
   const [viewer, setViewer] = useState<{ top: number; right: number } | null>(null)
@@ -357,13 +379,18 @@ function PrButton({ ws, hasChanges }: { ws: Workspace; hasChanges: boolean }) {
   const [checks, setChecks] = useState<CheckRun[]>([])
   const [addedAt, setAddedAt] = useState(() => localStorage.getItem(addedKey(ws.id)) ?? undefined)
   const [handed, setHanded] = useState(() => loadHanded(ws.id))
-  const queued = s.prQueue[ws.id]
-  const chats = s.chats.filter((c) => c.workspaceId === ws.id)
-  const chatId = s.activeChat[ws.id] && chats.some((c) => c.id === s.activeChat[ws.id]) ? s.activeChat[ws.id] : chats[0]?.id
-  const agentBusy = chats.some((c) => c.status === 'running')
-  const prVersion = s.prVersion[ws.id] ?? 0
-  // Building on someone else's PR: waiting for review is theirs to chase, so the button doesn't say so.
-  const theirs = isTheirs(s.prReview[ws.id]?.info)
+
+  useEffect(() => {
+    if (!menuAt) return
+    const off = (e: MouseEvent) => !menuRef.current?.contains(e.target as Node) && setMenuAt(null)
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setMenuAt(null)
+    window.addEventListener('mousedown', off)
+    window.addEventListener('keydown', esc)
+    return () => {
+      window.removeEventListener('mousedown', off)
+      window.removeEventListener('keydown', esc)
+    }
+  }, [!!menuAt])
 
   useEffect(() => {
     let live = true
@@ -401,12 +428,13 @@ function PrButton({ ws, hasChanges }: { ws: Workspace; hasChanges: boolean }) {
   }, [ws.id, ws.branch, ws.prNumber, stats, agentBusy, prVersion])
 
   const create = async (draft: boolean) => {
-    setMenu(false)
+    setMenuAt(null)
     if (!chatId) return
-    s.setActiveChat(ws.id, chatId)
+    const st = useStore.getState()
+    st.setActiveChat(ws.id, chatId)
     try {
-      const chat = s.chats.find((c) => c.id === chatId)
-      const { extras } = s.settings
+      const chat = st.chats.find((c) => c.id === chatId)
+      const { extras } = st.settings
       const reviewFirst = extras.agents.reviewer && extras.reviewBeforePr && chat?.model !== 'codex'
       const base = ws.stack ? prBaseFor(ws.stack, ws.branch, repo?.defaultBranch ?? 'main') : targetBranch(ws)
       await window.api.sendMessage(chatId, prPrompt(ws, base, draft, reviewFirst))
@@ -422,7 +450,7 @@ function PrButton({ ws, hasChanges }: { ws: Workspace; hasChanges: boolean }) {
    * they type, when they choose. Queuing counts as handing them off, so the button moves on to what's next.
    */
   const addComments = (items = comments) => {
-    setMenu(false)
+    setMenuAt(null)
     if (!chatId || !items.length) return
     queuePrComments(ws.id, chatId, items)
     // Picked one by one: remember which, since older ones may still be waiting. All of them: move the marker.
@@ -446,24 +474,24 @@ function PrButton({ ws, hasChanges }: { ws: Workspace; hasChanges: boolean }) {
     )
   }
   const openViewer = (e: React.MouseEvent) => {
-    setMenu(false)
+    setMenuAt(null)
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect()
     setViewer({ top: r.bottom + 6, right: Math.max(8, window.innerWidth - r.right) })
   }
 
   /** Starts a new branch built on this PR's branch, turning the workspace into a stack. */
   const stackOnTop = async () => {
-    setMenu(false)
+    setMenuAt(null)
     try {
       await window.api.stackAddLayer(ws.id)
-      s.set({ rightTab: 'stack' })
+      useStore.getState().set({ rightTab: 'stack' })
     } catch (e) {
       reportError(e)
     }
   }
 
   const markReady = async () => {
-    setMenu(false)
+    setMenuAt(null)
     setBusy(true)
     try {
       await window.api.markPrReady(ws.id)
@@ -477,7 +505,7 @@ function PrButton({ ws, hasChanges }: { ws: Workspace; hasChanges: boolean }) {
 
   /** GitHub's "Update branch": merges the base branch in, so the PR is tested against what it will land on. */
   const updateBranch = async () => {
-    setMenu(false)
+    setMenuAt(null)
     setBusy(true)
     try {
       await window.api.updatePrBranch(ws.id)
@@ -491,7 +519,7 @@ function PrButton({ ws, hasChanges }: { ws: Workspace; hasChanges: boolean }) {
   }
 
   const merge = async () => {
-    setMenu(false)
+    setMenuAt(null)
     setBusy(true)
     try {
       await window.api.mergePr(ws.id)
@@ -507,7 +535,7 @@ function PrButton({ ws, hasChanges }: { ws: Workspace; hasChanges: boolean }) {
   const action = pr ? nextPrAction(pr, sum) : null
   const ask = async (text: string) => {
     if (!chatId) return
-    s.setActiveChat(ws.id, chatId)
+    useStore.getState().setActiveChat(ws.id, chatId)
     try {
       await window.api.sendMessage(chatId, text)
     } catch (e) {
@@ -517,7 +545,6 @@ function PrButton({ ws, hasChanges }: { ws: Workspace; hasChanges: boolean }) {
   const { mode } = useWorkspaceMode(ws)
   // The Address button already says how many comments are new; the count would only crowd the header.
   const addressing = !!pr && mode !== 'review' && action !== 'resolve' && action !== 'fix' && action !== 'merge' && pr.state === 'OPEN' && fresh.length > 0
-  const drafts = (s.codeComments[ws.id] ?? []).filter((c) => destOf(c) === 'github').length
   const color = pr?.state === 'MERGED' ? 'text-violet-400' : pr?.state === 'CLOSED' ? 'text-del' : pr?.isDraft ? 'text-muted' : 'text-add'
   // No default while the PR lookup is in flight: the chip and button appear once we know.
   if (loaded?.wsId !== ws.id) return null
@@ -586,7 +613,7 @@ function PrButton({ ws, hasChanges }: { ws: Workspace; hasChanges: boolean }) {
         {pr && mode === 'review' ? (
           <button
             className="flex items-center gap-1.5 bg-sky-400/15 px-2.5 py-1 text-sky-400 hover:bg-sky-400/25"
-            onClick={() => s.set({ rightTab: 'review' })}
+            onClick={() => useStore.getState().set({ rightTab: 'review' })}
             title="Approve, request changes or comment, with your line comments, in one GitHub review"
           >
             <IconEye /> Submit review{drafts > 0 ? ` (${drafts})` : ''}
@@ -621,35 +648,49 @@ function PrButton({ ws, hasChanges }: { ws: Workspace; hasChanges: boolean }) {
             <IconPR /> Create PR
           </button>
         )}
-        <button title="More PR actions" className="border-l border-line px-1.5 py-1 hover:bg-hover" onClick={() => setMenu(!menu)}>
+        <button
+          title="More PR actions"
+          className="border-l border-line px-1.5 py-1 hover:bg-hover"
+          onClick={(e) => {
+            if (menuAt) return setMenuAt(null)
+            const r = e.currentTarget.getBoundingClientRect()
+            setMenuAt({ top: r.bottom + 4, right: Math.max(8, window.innerWidth - r.right) })
+          }}
+        >
           <IconDown />
         </button>
-        {menu && (
-          // Sized to its longest label ("Add all comments to chat (12)"), wrapping past 20rem. The button row's
-          // whitespace-nowrap would otherwise run labels past a fixed width.
-          <div className="absolute top-8 right-0 z-30 w-max max-w-80 min-w-52 rounded-lg whitespace-normal border border-line bg-raised p-1 text-fg shadow-xl" onMouseLeave={() => setMenu(false)}>
-            {pr ? (
-              <>
-                <MenuBtn label={`Open #${pr.number} on GitHub`} onClick={() => { setMenu(false); void window.api.openExternal(pr.url) }} />
-                <MenuBtn label={pr.state === 'OPEN' ? 'View or edit description' : 'View description'} onClick={() => { setMenu(false); setDescribing(true) }} />
-                {pr.state === 'OPEN' && sum.total > 0 && <MenuBtn label={sum.failed.length ? `Fix ${sum.failed.length} failing check${sum.failed.length === 1 ? '' : 's'}` : 'Show checks'} onClick={() => { setMenu(false); if (sum.failed.length && mode === 'build') void ask(fixChecksPrompt(pr, sum.failed)); else s.set({ rightTab: 'checks' }) }} />}
-                {pr.state === 'OPEN' && mode === 'build' && <MenuBtn label={busy ? 'Merging…' : 'Squash and merge'} onClick={() => void merge()} />}
-                {pr.state === 'OPEN' && (comments.length > 0 || allComments.length > 0) && <MenuBtn label={`Show comments (${comments.length})`} onClick={openViewer} />}
-                {pr.state === 'OPEN' && mode === 'build' && comments.length > 0 && <MenuBtn label={`Add all comments to chat (${comments.length})`} onClick={() => addComments()} />}
-                {pr.state === 'OPEN' && pr.isDraft && <MenuBtn label={busy ? 'Marking ready…' : 'Mark ready for review'} onClick={() => void markReady()} />}
-                {canUpdateBranch(pr) && !agentBusy && (
-                  <MenuBtn label={busy ? 'Updating…' : `Update branch${pr.behindBy ? ` (${pr.behindBy} behind ${pr.baseRefName ?? 'base'})` : ''}`} onClick={() => void updateBranch()} />
-                )}
-                {pr.state === 'OPEN' && mode === 'build' && <MenuBtn label={ws.stack ? 'Add a PR on top of the stack' : 'Stack a new PR on top'} onClick={() => void stackOnTop()} />}
-              </>
-            ) : (
-              <>
-                <MenuBtn label="Create draft PR" onClick={() => void create(true)} />
-                <MenuBtn label="Create PR ready for review" onClick={() => void create(false)} />
-              </>
-            )}
-          </div>
-        )}
+        {menuAt &&
+          createPortal(
+            // Portaled out of the header's .drag / overflow-x-clip container so clicks are never swallowed or clipped.
+            <div
+              ref={menuRef}
+              className="no-drag fixed z-50 w-max max-w-80 min-w-52 rounded-lg whitespace-normal border border-line bg-raised p-1 text-fg shadow-xl"
+              style={menuAt}
+              onMouseLeave={() => setMenuAt(null)}
+            >
+              {pr ? (
+                <>
+                  <MenuBtn label={`Open #${pr.number} on GitHub`} onClick={() => { setMenuAt(null); void window.api.openExternal(pr.url) }} />
+                  <MenuBtn label={pr.state === 'OPEN' ? 'View or edit description' : 'View description'} onClick={() => { setMenuAt(null); setDescribing(true) }} />
+                  {pr.state === 'OPEN' && sum.total > 0 && <MenuBtn label={sum.failed.length ? `Fix ${sum.failed.length} failing check${sum.failed.length === 1 ? '' : 's'}` : 'Show checks'} onClick={() => { setMenuAt(null); if (sum.failed.length && mode === 'build') void ask(fixChecksPrompt(pr, sum.failed)); else useStore.getState().set({ rightTab: 'checks' }) }} />}
+                  {pr.state === 'OPEN' && mode === 'build' && <MenuBtn label={busy ? 'Merging…' : 'Squash and merge'} onClick={() => void merge()} />}
+                  {pr.state === 'OPEN' && (comments.length > 0 || allComments.length > 0) && <MenuBtn label={`Show comments (${comments.length})`} onClick={openViewer} />}
+                  {pr.state === 'OPEN' && mode === 'build' && comments.length > 0 && <MenuBtn label={`Add all comments to chat (${comments.length})`} onClick={() => addComments()} />}
+                  {pr.state === 'OPEN' && pr.isDraft && <MenuBtn label={busy ? 'Marking ready…' : 'Mark ready for review'} onClick={() => void markReady()} />}
+                  {canUpdateBranch(pr) && !agentBusy && (
+                    <MenuBtn label={busy ? 'Updating…' : `Update branch${pr.behindBy ? ` (${pr.behindBy} behind ${pr.baseRefName ?? 'base'})` : ''}`} onClick={() => void updateBranch()} />
+                  )}
+                  {pr.state === 'OPEN' && mode === 'build' && <MenuBtn label={ws.stack ? 'Add a PR on top of the stack' : 'Stack a new PR on top'} onClick={() => void stackOnTop()} />}
+                </>
+              ) : (
+                <>
+                  <MenuBtn label="Create draft PR" onClick={() => void create(true)} />
+                  <MenuBtn label="Create PR ready for review" onClick={() => void create(false)} />
+                </>
+              )}
+            </div>,
+            document.body
+          )}
       </div>
     </>
   )
@@ -813,8 +854,14 @@ function MenuBtn(p: { label: string; onClick: (e: React.MouseEvent) => void }) {
  * area when expanded (⌘⇧E). The chat keeps at least CHAT_MIN pixels, also as the window narrows.
  */
 function RightAside({ children, testId }: { children: React.ReactNode; testId?: string }) {
-  const s = useStore()
-  const expanded = s.rightExpanded
+  const { expanded, sidebarOpen, sidebarWidthSetting, rightWidthSetting } = useStore(
+    useShallow((s) => ({
+      expanded: s.rightExpanded,
+      sidebarOpen: s.sidebarOpen,
+      sidebarWidthSetting: s.settings.sidebarWidth,
+      rightWidthSetting: s.settings.rightWidth
+    }))
+  )
   // The width keeps room for the chat, so it's worked out again when the window is resized.
   const [, setTick] = useState(0)
   useEffect(() => {
@@ -822,8 +869,8 @@ function RightAside({ children, testId }: { children: React.ReactNode; testId?: 
     window.addEventListener('resize', onResize)
     return () => window.removeEventListener('resize', onResize)
   }, [])
-  const side = s.sidebarOpen ? sidebarWidth(s.settings.sidebarWidth) : 0
-  const width = rightWidth(s.settings.rightWidth, window.innerWidth, side)
+  const side = sidebarOpen ? sidebarWidth(sidebarWidthSetting) : 0
+  const width = rightWidth(rightWidthSetting, window.innerWidth, side)
   return (
     <aside
       data-testid={testId ?? 'right-panel'}
@@ -868,14 +915,13 @@ function ExpandButton() {
  * the graphs for the chat or thread open in the center.
  */
 export function OrchestratorPanel({ ws }: { ws: Workspace }) {
-  const s = useStore()
-  const group = ws.groupId ? s.groups.find((g) => g.id === ws.groupId) : undefined
+  const label = useStore((s) => (ws.groupId ? s.groups.find((g) => g.id === ws.groupId)?.name : undefined) ?? s.repos.find((r) => r.id === ws.repoId)?.name)
   return (
     <RightAside testId="orchestrator-panel">
       <div className="drag flex h-11 shrink-0 items-center gap-2 border-b border-line px-3 text-[12.5px]">
         <TitleBarSpacer />
         <span className="shrink-0 font-medium">Analytics</span>
-        <span className="mr-auto truncate text-faint">{group ? group.name : s.repos.find((r) => r.id === ws.repoId)?.name} / Orchestrator</span>
+        <span className="mr-auto truncate text-faint">{label} / Orchestrator</span>
         <ExpandButton />
         <PaneClose testId="close-right" onClose={() => closeRightPane(ws)} title={keyLabel('Hide analytics (⌘⌥B)')} />
       </div>
@@ -891,15 +937,16 @@ export function OrchestratorPanel({ ws }: { ws: Workspace }) {
 
 /** The usage graphs for the chat open in the center, sized for the side panel. */
 function GraphsTab({ ws }: { ws: Workspace }) {
-  const s = useStore()
-  const chats = s.chats.filter((c) => c.workspaceId === ws.id)
-  const chat = chats.find((c) => c.id === s.activeChat[ws.id]) ?? chats[0]
+  const chat = useStore((s) => {
+    const chats = s.chats.filter((c) => c.workspaceId === ws.id)
+    return chats.find((c) => c.id === s.activeChat[ws.id]) ?? chats[0]
+  })
   if (!chat) return <div className="px-4 py-6 text-center text-faint">No chats yet.</div>
   return (
     <div>
       <div className="flex items-center gap-2 px-3 pt-2 text-[12px]">
         <span className="truncate text-muted">{chat.title}</span>
-        <button className="ml-auto shrink-0 text-faint hover:text-fg" onClick={() => s.set({ modal: 'usage', usageChat: chat.id })}>
+        <button className="ml-auto shrink-0 text-faint hover:text-fg" onClick={() => useStore.getState().set({ modal: 'usage', usageChat: chat.id })}>
           Open larger
         </button>
       </div>

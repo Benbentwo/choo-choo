@@ -1,59 +1,8 @@
-import { useEffect, useMemo, useState, type ComponentProps, type ReactNode } from 'react'
+import { useMemo, type ComponentProps, type ReactNode } from 'react'
 import ReactMarkdown, { type Components } from 'react-markdown'
-import remarkGfm from 'remark-gfm'
-import type { Parser } from '@lezer/common'
-import { MARKDOWN_COMPONENTS } from './CodeBlock'
-import { highlightLines, parserForLang } from '../syntax'
+import { MARKDOWN_COMPONENTS, REMARK_PLUGINS } from './CodeBlock'
 import { blockWordMarks, mermaidSource, rehypeMarkRanges, type MdView, type PreviewBlock } from '../mdPreview'
 import { MermaidDiagram } from './MermaidDiagram'
-
-/** A fenced code block in the preview, colored like the code diff. */
-function PreviewCode(props: ComponentProps<'code'> & { node?: unknown }) {
-  const { node: _node, className, children, ...rest } = props
-  const lang = /language-([\w+#.-]+)/.exec(className ?? '')?.[1]
-  const [parser, setParser] = useState<Parser | null>(null)
-  useEffect(() => {
-    let live = true
-    setParser(null)
-    if (lang) void parserForLang(lang).then((p) => live && setParser(p))
-    return () => {
-      live = false
-    }
-  }, [lang])
-  const text = typeof children === 'string' ? children.replace(/\n$/, '') : null
-  if (!parser || text === null)
-    return (
-      <code className={className} {...rest}>
-        {children}
-      </code>
-    )
-  const lines = text.split('\n')
-  const toks = highlightLines(text, parser)
-  return (
-    <code className={className} {...rest}>
-      {lines.map((l, i) => {
-        const parts: ReactNode[] = []
-        let at = 0
-        for (const t of toks[i]) {
-          if (t.from > at) parts.push(l.slice(at, t.from))
-          parts.push(
-            <span key={t.from} className={t.cls}>
-              {l.slice(t.from, t.to)}
-            </span>
-          )
-          at = t.to
-        }
-        if (at < l.length) parts.push(l.slice(at))
-        return (
-          <span key={i}>
-            {parts}
-            {i < lines.length - 1 ? '\n' : ''}
-          </span>
-        )
-      })}
-    </code>
-  )
-}
 
 const CodeBlockPre = MARKDOWN_COMPONENTS.pre as (props: ComponentProps<'pre'>) => ReactNode
 
@@ -64,7 +13,7 @@ function PreviewPre(props: ComponentProps<'pre'> & { node?: unknown }) {
   return <CodeBlockPre {...props} />
 }
 
-export const COMPONENTS: Components = { ...MARKDOWN_COMPONENTS, pre: PreviewPre, code: PreviewCode }
+export const COMPONENTS: Components = { ...MARKDOWN_COMPONENTS, pre: PreviewPre }
 
 const BLOCK_STYLE: Record<string, string> = {
   'new:add': 'border-add bg-add/10',
@@ -130,7 +79,7 @@ export function MarkdownDiff({
                 className={`prose-chat md-preview min-w-0 max-w-3xl flex-1 rounded-r-md border-l-[3px] px-3 py-0.5 mr-4 ${picked ? 'border-accent bg-accent/15' : BLOCK_STYLE[`${b.side}:${b.status}`]} ${b.side === 'old' ? 'opacity-80' : ''}`}
                 title={b.side === 'old' ? (b.status === 'del' ? 'Removed' : 'Before this change') : b.status === 'add' ? 'Added' : b.status === 'changed' ? 'Changed' : undefined}
               >
-                <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={words ? [rehypeMarkRanges(b.source, words, `rounded-[3px] ${b.side === 'old' ? 'bg-del/35' : 'bg-add/35'}`)] : undefined} components={COMPONENTS}>
+                <ReactMarkdown remarkPlugins={REMARK_PLUGINS} rehypePlugins={words ? [rehypeMarkRanges(b.source, words, `rounded-[3px] ${b.side === 'old' ? 'bg-del/35' : 'bg-add/35'}`)] : undefined} components={COMPONENTS}>
                   {b.source}
                 </ReactMarkdown>
               </div>

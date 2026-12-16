@@ -121,7 +121,7 @@ function QueueList({ limit, compact }: { limit?: number; compact?: boolean }) {
                     <IconPause width={10} height={10} /> {compact ? 'Paused' : 'Paused at limit'}
                   </span>
                 ) : (
-                  <span className={`${chip} bg-[#60a5fa]/15 text-[#60a5fa]`}>New work</span>
+                  <span className={`${chip} bg-sky-400/15 text-sky-400`}>New work</span>
                 )}
                 {running.has(r.item.chatId) && <span className={`${chip} bg-raised text-muted`}>working now</span>}
                 {!compact && r.project && <span className={`${chip} bg-raised text-muted`}>{r.project}</span>}

@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import { memo, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import { PausedBanner } from './ContinueWork'
 import { ResolvedBanner } from './Projects'
 import ReactMarkdown from 'react-markdown'
-import remarkGfm from 'remark-gfm'
 import type { Chat, ChatItem, ReviewFinding } from '@shared/types'
 import { findingWhere } from '@shared/prReview'
 import { useStore, reportError, removePermission, openDoc, modelLabel } from '../store'
@@ -10,7 +10,8 @@ import { splitFindingsBlock } from '../review'
 import { SEVERITY_STYLE, sendFix } from './RightTabs'
 import { setDraft } from './Composer'
 import { splitFences, tidyMarkdown } from '../markdown'
-import { MARKDOWN_COMPONENTS, RunContext } from './CodeBlock'
+import { MARKDOWN_COMPONENTS, REMARK_PLUGINS, RunContext } from './CodeBlock'
+import { FindBar } from './FindBar'
 import { ChatWorkspace, FormattedUserText } from './GithubLink'
 import { primeLinkContext } from '../richCopy'
 import { API_PRICE_NOTE } from './UsageGraphs'
@@ -64,10 +65,16 @@ export function ChatView({ chat }: { chat: Chat }) {
   const endsInLiveWork = running && currentEntries?.at(-1)?.kind === 'work'
   const renderItems = (list: ChatItem[]) => {
     const entries: ChatEntry[] | null = list === current ? currentEntries : compact ? groupWork(list) : null
-    if (!entries) return list.map((it) => <Item key={it.id} item={it} chat={chat} children={children.get(it.id)} />)
+    if (!entries) {
+      const settleBefore = list.length > 30 ? list.length - 12 : 0
+      return list.map((it, i) => (
+        <Item key={it.id} item={it} chat={chat} children={children.get(it.id)} settled={i < settleBefore} />
+      ))
+    }
+    const settleBefore = entries.length > 30 ? entries.length - 12 : 0
     return entries.map((e, i) =>
       e.kind === 'item' ? (
-        <Item key={e.item.id} item={e.item} chat={chat} children={children.get(e.item.id)} />
+        <Item key={e.item.id} item={e.item} chat={chat} children={children.get(e.item.id)} settled={i < settleBefore} />
       ) : (
         <WorkGroup key={e.id} entry={e} chat={chat} children={children} live={running && list === current && i === entries.length - 1} />
       )
@@ -90,7 +97,7 @@ export function ChatView({ chat }: { chat: Chat }) {
             stick.current = isAtBottom(el)
           }}
         >
-          <div className="mx-auto max-w-3xl px-8 py-6">
+          <div data-find className="mx-auto max-w-3xl px-8 py-6">
             {items.length === 0 && (
               <div className="pt-24 text-center text-faint">
                 <div className="mb-1 text-[15px] text-muted">What should we build?</div>
@@ -125,6 +132,7 @@ export function ChatView({ chat }: { chat: Chat }) {
             )}
           </div>
         </div>
+        <FindBar key={`find:${chat.id}`} box={ref} watch={all} floating />
         {outline.length > 1 && <ChatOutline key={chat.id} entries={outline} scroller={ref} onPick={() => (stick.current = false)} />}
         <JumpToLatest key={chat.id} scroller={ref} onJump={() => (stick.current = true)} />
       </div>
@@ -266,14 +274,14 @@ async function revert(chat: Chat, itemId: string) {
 }
 
 /** Claude's text. A review's closing findings block shows as tiles that open the code, not as raw JSON. */
-function AssistantText({ text, chat, itemId, streaming }: { text: string; chat: Chat; itemId: string; streaming?: boolean }) {
+const AssistantText = memo(function AssistantText({ text, chat, itemId, streaming }: { text: string; chat: Chat; itemId: string; streaming?: boolean }) {
   const split = useMemo(() => splitFindingsBlock(text), [text])
   // Commands in Claude's own messages get Run (Run in terminal), in workspaces that have a worktree and terminal,
   // once the message is complete so a half-written command can't run.
   const hasTerminal = useStore((s) => !!s.workspaces.find((w) => w.id === chat.workspaceId && !w.orchestrator))
   const runnable = hasTerminal && !streaming
   const run = useMemo(() => (runnable ? { chatId: chat.id, workspaceId: chat.workspaceId, itemId } : null), [runnable, chat.id, chat.workspaceId, itemId])
-  const md = (t: string) => t && <ReactMarkdown remarkPlugins={[remarkGfm]} components={MARKDOWN_COMPONENTS}>{tidyMarkdown(t)}</ReactMarkdown>
+  const md = (t: string) => t && <ReactMarkdown remarkPlugins={REMARK_PLUGINS} components={MARKDOWN_COMPONENTS}>{tidyMarkdown(t)}</ReactMarkdown>
   if (!split)
     return (
       <RunContext.Provider value={run}>
@@ -289,7 +297,7 @@ function AssistantText({ text, chat, itemId, streaming }: { text: string; chat: 
       </div>
     </RunContext.Provider>
   )
-}
+})
 
 function FindingTiles({ findings, chat }: { findings: ReviewFinding[]; chat: Chat }) {
   const ws = useStore((s) => s.workspaces.find((w) => w.id === chat.workspaceId))
@@ -324,8 +332,16 @@ function FindingTiles({ findings, chat }: { findings: ReviewFinding[]; chat: Cha
   )
 }
 
-function Item({ item, chat, children }: { item: ChatItem; chat: Chat; children?: Extract<ChatItem, { kind: 'tool' }>[] }) {
-  switch (item.kind) {
+function sameToolList(a?: Extract<ChatItem, { kind: 'tool' }>[], b?: Extract<ChatItem, { kind: 'tool' }>[]): boolean {
+  if (a === b) return true
+  if (!a || !b || a.length !== b.length) return false
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false
+  return true
+}
+
+const Item = memo(function Item({ item, chat, children, settled }: { item: ChatItem; chat: Chat; children?: Extract<ChatItem, { kind: 'tool' }>[]; settled?: boolean }) {
+  const body = (() => {
+    switch (item.kind) {
     case 'user':
       return (
         <div className="group my-4 flex scroll-mt-4 items-start justify-end gap-2" data-item-id={item.id}>
@@ -426,7 +442,18 @@ function Item({ item, chat, children }: { item: ChatItem; chat: Chat; children?:
     case 'checkin':
       return <CheckInItem item={item} chat={chat} />
   }
-}
+  })()
+  return settled ? <div className="chat-item-settled">{body}</div> : body
+}, (prev, next) =>
+  prev.item === next.item &&
+  prev.settled === next.settled &&
+  prev.chat.id === next.chat.id &&
+  prev.chat.workspaceId === next.chat.workspaceId &&
+  prev.chat.status === next.chat.status &&
+  prev.chat.model === next.chat.model &&
+  prev.chat.planMode === next.chat.planMode &&
+  sameToolList(prev.children, next.children)
+)
 
 /** A rule across the chat where the model changed; shows the model Claude Code confirmed once the next turn starts. */
 function ModelSwitch({ item }: { item: Extract<ChatItem, { kind: 'model' }> }) {
@@ -524,7 +551,7 @@ function SubagentItem({ item, calls }: { item: Extract<ChatItem, { kind: 'tool' 
           ))}
           {item.result !== undefined && (
             <div className={`prose-chat mt-2 text-[13px] ${item.isError ? 'text-del' : ''}`}>
-              <ReactMarkdown remarkPlugins={[remarkGfm]} components={MARKDOWN_COMPONENTS}>{tidyMarkdown(item.result)}</ReactMarkdown>
+              <ReactMarkdown remarkPlugins={REMARK_PLUGINS} components={MARKDOWN_COMPONENTS}>{tidyMarkdown(item.result)}</ReactMarkdown>
             </div>
           )}
         </div>
@@ -595,7 +622,16 @@ const AUTO_UPDATE_STATE: Record<AutoUpdateEntry['state'], { label: string; class
  */
 function AutoUpdateItem({ entries, text }: { entries: AutoUpdateEntry[]; text: string }) {
   const [open, setOpen] = useState(false)
-  const s = useStore()
+  const wsMap = useStore(
+    useShallow((s) => {
+      const m: Record<string, string | undefined> = {}
+      for (const e of entries) {
+        const w = s.workspaces.find((x) => x.id === e.id)
+        if (w) m[e.id] = w.title
+      }
+      return m
+    })
+  )
   return (
     <div className="w-[min(85%,420px)] rounded-lg border border-line bg-panel">
       <button className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-[12px]" onClick={() => setOpen(!open)} title="Show the message the orchestrator got">
@@ -606,13 +642,13 @@ function AutoUpdateItem({ entries, text }: { entries: AutoUpdateEntry[]; text: s
       {entries.length > 0 && (
         <ul className="px-3 pb-2 text-[12.5px]">
           {entries.map((e) => {
-            const ws = s.workspaces.find((w) => w.id === e.id)
+            const title = wsMap[e.id]
             const st = AUTO_UPDATE_STATE[e.state]
             return (
               <li key={e.id} className="flex items-baseline gap-2 pl-[18px]">
-                {ws ? (
-                  <button className="truncate text-left hover:underline" title="Open this workspace" onClick={() => s.selectWorkspace(ws.id)}>
-                    {ws.title || e.title}
+                {title !== undefined ? (
+                  <button className="truncate text-left hover:underline" title="Open this workspace" onClick={() => useStore.getState().selectWorkspace(e.id)}>
+                    {title || e.title}
                   </button>
                 ) : (
                   <span className="truncate">{e.title}</span>
@@ -629,7 +665,7 @@ function AutoUpdateItem({ entries, text }: { entries: AutoUpdateEntry[]; text: s
 }
 
 /** The compact format's single row for a stretch of Claude's work: its tool calls and in-between notes, collapsed until opened. */
-function WorkGroup({
+const WorkGroup = memo(function WorkGroup({
   entry,
   chat,
   children,
@@ -671,7 +707,13 @@ function WorkGroup({
       )}
     </div>
   )
-}
+}, (prev, next) => {
+  if (prev.live !== next.live || prev.chat.status !== next.chat.status || prev.entry.id !== next.entry.id) return false
+  if (prev.entry.items.length !== next.entry.items.length || prev.entry.tools.length !== next.entry.tools.length) return false
+  for (let i = 0; i < prev.entry.items.length; i++) if (prev.entry.items[i] !== next.entry.items[i]) return false
+  for (const it of prev.entry.items) if (!sameToolList(prev.children.get(it.id), next.children.get(it.id))) return false
+  return true
+})
 
 function ToolItem({ item }: { item: Extract<ChatItem, { kind: 'tool' }> }) {
   const [open, setOpen] = useState(false)
@@ -746,7 +788,7 @@ function PlanItem({ item, chat }: { item: Extract<ChatItem, { kind: 'tool' }>; c
         )}
       </div>
       <div className="prose-chat px-4 py-1">
-        <ReactMarkdown remarkPlugins={[remarkGfm]} components={MARKDOWN_COMPONENTS}>{tidyMarkdown(plan)}</ReactMarkdown>
+        <ReactMarkdown remarkPlugins={REMARK_PLUGINS} components={MARKDOWN_COMPONENTS}>{tidyMarkdown(plan)}</ReactMarkdown>
       </div>
       {chat.planMode && chat.status !== 'running' && (
         <div className="flex gap-2 px-4 pb-3">
@@ -985,7 +1027,7 @@ function CheckInItem({ item, chat }: { item: Extract<ChatItem, { kind: 'checkin'
         </div>
       ) : (
         <div className={`prose-chat text-[13px] leading-relaxed ${item.failed ? 'text-del' : ''}`}>
-          <ReactMarkdown remarkPlugins={[remarkGfm]} components={MARKDOWN_COMPONENTS}>
+          <ReactMarkdown remarkPlugins={REMARK_PLUGINS} components={MARKDOWN_COMPONENTS}>
             {tidyMarkdown(item.text)}
           </ReactMarkdown>
         </div>

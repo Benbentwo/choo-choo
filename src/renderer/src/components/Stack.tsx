@@ -290,7 +290,7 @@ export function StackTab({ ws }: { ws: Workspace }) {
             {(job.error || job.paused) && <div className={`px-3 py-1.5 text-[12px] ${job.error ? 'text-del' : 'text-muted'}`}>{job.error ?? 'Paused. Check the fix, then continue with the next PR.'}</div>}
             <div className="flex gap-2 border-t border-line px-3 py-2">
               {(job.error || job.paused) && (
-                <button className="rounded-md bg-accent px-2.5 py-1 font-semibold text-[#1a1b20] hover:opacity-90" onClick={() => void run(() => window.api.stackContinue(ws.id))}>
+                <button className="rounded-md bg-accent px-2.5 py-1 font-semibold text-accent-fg hover:opacity-90" onClick={() => void run(() => window.api.stackContinue(ws.id))}>
                   Continue
                 </button>
               )}
@@ -384,7 +384,7 @@ export function StackTab({ ws }: { ws: Workspace }) {
                       Merge {merge.prs.map((n) => `#${n}`).join(', ')} into {base} together? If one can't merge, none do.
                     </div>
                     <div className="flex gap-1.5 text-[11.5px]">
-                      <button className="rounded bg-accent px-2 py-0.5 font-semibold text-[#1a1b20] hover:opacity-90" onClick={mergeThrough(l.branch, merge.prs)}>
+                      <button className="rounded bg-accent px-2 py-0.5 font-semibold text-accent-fg hover:opacity-90" onClick={mergeThrough(l.branch, merge.prs)}>
                         {mergeThroughLabel(merge.prs)}
                       </button>
                       <button className="rounded border border-line px-2 py-0.5 text-muted hover:bg-hover" onClick={() => setConfirmMerge(null)}>
@@ -435,7 +435,7 @@ export function StackTab({ ws }: { ws: Workspace }) {
         {totalComments > 0 && (
           <button
             disabled={!!job || agentBusy}
-            className="flex items-center gap-1.5 rounded-md bg-accent px-2.5 py-1 font-semibold text-[#1a1b20] hover:opacity-90 disabled:opacity-40"
+            className="flex items-center gap-1.5 rounded-md bg-accent px-2.5 py-1 font-semibold text-accent-fg hover:opacity-90 disabled:opacity-40"
             onClick={() => setFeedback(withFeedback.map((l) => l.branch))}
           >
             <IconComment /> Address all feedback ({totalComments})
@@ -517,7 +517,7 @@ function FeedbackPanel(p: {
         </button>
         <button
           disabled={p.disabled || !n || starting}
-          className="rounded-md bg-accent px-2.5 py-1 font-semibold text-[#1a1b20] hover:opacity-90 disabled:opacity-40"
+          className="rounded-md bg-accent px-2.5 py-1 font-semibold text-accent-fg hover:opacity-90 disabled:opacity-40"
           onClick={async () => {
             setStarting(true)
             await p.onStart({ branches: p.selected, askEach, reply })

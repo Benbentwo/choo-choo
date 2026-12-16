@@ -37,7 +37,7 @@ export function PrSyncBanner({ ws }: { ws: Workspace }) {
           <div>{sync.commits ? `The PR has ${plural(sync.commits, 'new commit')} that this worktree doesn't.` : 'The PR has moved on GitHub.'}</div>
           <div className="text-[12px] text-muted">{sync.reason ?? 'Your drafts move with the code; any whose lines changed are marked for you to check.'}</div>
         </div>
-        <button className={`${btn} bg-sky-400 text-[#0f1420]`} disabled={busy} onClick={() => void run('ff')}>
+        <button className={`${btn} bg-sky-400 text-sky-fg`} disabled={busy} onClick={() => void run('ff')}>
           {busy ? 'Updating…' : 'Update'}
         </button>
       </div>
