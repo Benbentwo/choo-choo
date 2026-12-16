@@ -12,6 +12,8 @@ To ship, open **Actions > Release > Run workflow** (optionally type a version). 
 
 Every merge to `main` ships a beta: the [Beta workflow](../.github/workflows/beta.yml) builds, signs and notarizes the app and publishes it as a prerelease named after the draft's next version, like `v0.2.0-beta.57`. People on Settings > Updates > Update channel > **Beta** update to these; everyone else stays on **Stable**. Prereleases are never marked Latest, so the Homebrew cask and the download link skip them. Docs-only merges don't build, a newer merge cancels an older build, and only the 10 newest betas are kept. See [decision 0015](decisions/0015-beta-channel-uses-prereleases.md).
 
+When GitHub has no free Mac runner, the job is cancelled after about 15 minutes. [Retry runner shortages](../.github/workflows/runner-retry.yml) re-runs such Beta and CI runs on its own (up to 6 attempts, only for the newest commit), and re-runs alternate between Apple silicon and Intel runners. A re-run beta gets a version like `v0.5.1-beta.154.2`. To push one along by hand, use **Re-run failed jobs** on the run. See [decision 0030](decisions/0030-retry-mac-runner-shortages.md).
+
 Unsigned test copies of every push to `main` are also on the [Preview build](../.github/workflows/preview.yml) runs, as the `choo-choo-apple-silicon` and `choo-choo-intel` artifacts.
 
 ## Linux

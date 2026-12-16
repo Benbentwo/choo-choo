@@ -110,6 +110,7 @@ New feature? Copy [prd/TEMPLATE.md](prd/TEMPLATE.md) to `prd/<feature>.md` and a
 | [0026](decisions/0026-windows-nsis-unsigned.md) | Windows ships an NSIS installer, unsigned until Azure Artifact Signing |
 | [0028](decisions/0028-duet-through-remote-control.md) | Claude Duet reaches Choo Choo through a Remote Control session, never an open port |
 | [0029](decisions/0029-artifacts-in-a-claude-ai-web-pane.md) | Claude artifacts show in claude.ai's own page, in a locked-down pane the app never reads |
+| [0030](decisions/0030-retry-mac-runner-shortages.md) | Mac jobs that never get a runner re-run on their own, alternating Apple silicon and Intel |
 
 New decision? Copy [decisions/TEMPLATE.md](decisions/TEMPLATE.md) to the next number.
 

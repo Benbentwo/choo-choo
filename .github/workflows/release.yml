@@ -25,7 +25,8 @@ jobs:
   mac:
     # Beta prereleases are built by the Beta workflow; never rebuild them or put them in the Homebrew cask.
     if: github.event_name != 'release' || !github.event.release.prerelease
-    runs-on: macos-latest
+    # GitHub runs short of Apple silicon runners at times, so re-runs alternate with Intel (decision 0030).
+    runs-on: ${{ contains(fromJSON('["1","3","5","7","9"]'), github.run_attempt) && 'macos-latest' || 'macos-15-intel' }}
     outputs:
       tag: ${{ steps.rel.outputs.tag }}
       version: ${{ steps.rel.outputs.version }}
@@ -129,7 +130,9 @@ jobs:
             spctl -a -vv -t exec "$app"
           done
           # The bundled Claude binary must still start under the hardened runtime.
-          claude="dist/mac-arm64/Choo Choo.app/Contents/Resources/app.asar.unpacked/node_modules/@anthropic-ai/claude-agent-sdk-darwin-arm64/claude"
+          # The one built for this runner's CPU (re-runs can land on an Intel runner).
+          if [ "$(uname -m)" = arm64 ]; then out="dist/mac-arm64"; cpu=arm64; else out="dist/mac"; cpu=x64; fi
+          claude="$out/Choo Choo.app/Contents/Resources/app.asar.unpacked/node_modules/@anthropic-ai/claude-agent-sdk-darwin-$cpu/claude"
           codesign -d --entitlements - "$claude"
           "$claude" --version
           for dmg in dist/*.dmg; do
