@@ -612,7 +612,6 @@ const scenes = {
       await d.shot?.('3-opened')
     }),
 
-<<<<<<< HEAD
   // A PR's description, read formatted from the PR menu, then edited and saved back to GitHub.
   'pr-description': () =>
     record('pr-description', { script: 'pr-comments.json', gh: 'pr-description-gh.json' }, async (d) => {
@@ -641,7 +640,8 @@ const scenes = {
       await dialog.getByRole('heading', { name: 'Testing' }).waitFor({ timeout: 10_000 })
       await d.wait(2200)
       await d.shot?.('3-saved')
-=======
+    }),
+
   // Run on a command Claude suggests types it into the workspace terminal, labelled as Claude's,
   // and sends that command's output back to the chat.
   'run-in-terminal': () =>
@@ -660,7 +660,6 @@ const scenes = {
       await d.page.getByText('Node and npm are both new enough', { exact: false }).first().waitFor({ timeout: 40_000 })
       await d.wait(3000)
       await d.shot?.('2-sent-back')
->>>>>>> origin/main
     }),
 
   // An update's card is dismissed before it downloads; the footer's Update button downloads it, then
