@@ -63,11 +63,11 @@ jobs:
       contents: read
       pull-requests: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
 
@@ -167,7 +167,7 @@ jobs:
           git diff --cached --binary > "$out/changes.patch"
           git diff --cached --stat
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: claude-issue-${{ github.event.issue.number }}
           path: ${{ runner.temp }}/claude-out
@@ -197,11 +197,11 @@ jobs:
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
     steps:
       # Same commit the claude job edited: the default branch head, or the PR branch it continued.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           ref: ${{ needs.claude.outputs.base }}
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7
         with:
           name: claude-issue-${{ github.event.issue.number }}
           path: ${{ runner.temp }}/claude-out

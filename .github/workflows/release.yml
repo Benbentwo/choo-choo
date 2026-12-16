@@ -33,7 +33,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Pick the release
         id: rel
         env:
@@ -64,7 +64,7 @@ jobs:
           fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
@@ -137,7 +137,7 @@ jobs:
             codesign --verify --verbose=2 "$dmg"
             spctl -a -vv -t open --context context:primary-signature "$dmg" || echo "::warning::$dmg is not notarized itself (the app inside is)."
           done
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: choo-choo-mac
           path: |
@@ -153,8 +153,8 @@ jobs:
       TAG: ${{ needs.mac.outputs.tag }}
       VERSION: ${{ needs.mac.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
@@ -171,7 +171,7 @@ jobs:
       - name: Upload to the release
         if: ${{ !inputs.test_only }}
         run: gh release upload "$TAG" dist/*.AppImage dist/*.deb dist/latest-linux.yml --clobber
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: choo-choo-linux
           path: |
@@ -190,8 +190,8 @@ jobs:
       TAG: ${{ needs.mac.outputs.tag }}
       VERSION: ${{ needs.mac.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
@@ -208,7 +208,7 @@ jobs:
       - name: Upload to the release
         if: ${{ !inputs.test_only }}
         run: gh release upload "$TAG" dist/*.exe dist/*.exe.blockmap dist/latest.yml --clobber
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: choo-choo-windows
           path: dist/*.exe
