@@ -9,6 +9,7 @@ import { RepoIcon } from './Sidebar'
 import { EFFORT_LABEL, EFFORTS, MODELS } from './Composer'
 import { useIntegrations } from './Integrations'
 import { MarkdownInput, type MarkdownInputHandle } from './MarkdownInput'
+import { Popover } from './Popover'
 import { inOpenFence } from '../markdown'
 
 const KINDS: { id: WorkspaceSource['kind']; label: string }[] = [
@@ -262,7 +263,6 @@ function SourcePicker({ anchor, repoId, onPick, onClose }: { anchor: HTMLElement
   const [err, setErr] = useState<string | null>(null)
   const [sel, setSel] = useState(0)
   const [signingIn, setSigningIn] = useState(false)
-  const ref = useRef<HTMLDivElement>(null)
   const integrations = useIntegrations()
   const service = kind === 'notion' ? kind : null
   const account = service ? integrations.items?.find((i) => i.id === service) : undefined
@@ -297,16 +297,9 @@ function SourcePicker({ anchor, repoId, onPick, onClose }: { anchor: HTMLElement
     }
   }
 
-  useEffect(() => {
-    const down = (e: MouseEvent) => ref.current && !ref.current.contains(e.target as Node) && onClose()
-    window.addEventListener('mousedown', down)
-    return () => window.removeEventListener('mousedown', down)
-  }, [onClose])
-
-  const r = anchor?.getBoundingClientRect()
-  if (!r) return null
+  if (!anchor) return null
   return (
-    <div ref={ref} className="fixed z-50 w-[420px] rounded-lg border border-line bg-raised shadow-2xl" style={{ top: r.bottom + 4, left: Math.max(8, r.right - 420) }}>
+    <Popover anchor={anchor} align="right" onClose={onClose} className="w-[420px] shadow-2xl">
       <input
         autoFocus
         value={q}
@@ -359,6 +352,6 @@ function SourcePicker({ anchor, repoId, onPick, onClose }: { anchor: HTMLElement
           </button>
         ))}
       </div>
-    </div>
+    </Popover>
   )
 }

@@ -57,6 +57,26 @@ export const SYNTAX_LIGHT: typeof SYNTAX_DARK = {
   link: '#0a3069'
 }
 
+/**
+ * Semantic status colors for badges, dots, alerts, and merged/info states — one set for dark
+ * themes and one for light — so components use `text-info` / `text-warn` / `text-merged` instead
+ * of overriding Tailwind's raw palette utilities.
+ */
+export const STATUS_DARK = {
+  info: '#38bdf8',
+  warn: '#fbbf24',
+  caution: '#facc15',
+  merged: '#a78bfa',
+  advisor: '#c4b5fd'
+}
+export const STATUS_LIGHT: typeof STATUS_DARK = {
+  info: '#0284c7',
+  warn: '#b45309',
+  caution: '#a16207',
+  merged: '#7c3aed',
+  advisor: '#7c3aed'
+}
+
 export const THEMES: Theme[] = [
   {
     // Brand kit: charcoal #202226, midnight #111218, cream #F4EBD8, ash #A6A7AE, slate #676B73.

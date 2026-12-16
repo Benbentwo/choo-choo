@@ -65,7 +65,7 @@ function Asks({ manifest, granted = [] }: { manifest: AddonManifest; granted?: s
               <div key={p} className="flex gap-2 border-t border-line py-1.5 first:border-0">
                 <span className="w-56 shrink-0">
                   {d.label}
-                  {fresh.has(p) && <span className="ml-1.5 rounded bg-amber-500/15 px-1 text-[10px] text-amber-400">new</span>}
+                  {fresh.has(p) && <span className="ml-1.5 rounded bg-warn/15 px-1 text-[10px] text-warn">new</span>}
                 </span>
                 <span className="text-faint">{d.detail}</span>
               </div>
@@ -93,7 +93,7 @@ const PIN_STATE: Record<PinnedAddon['state'], string> = {
 function PinnedSection(props: { pin: PinStatus; repoName: string; todo: PinnedAddon[]; busy: string | null; onInstall(id: string): void; onTurnOn(id: string): void; onNotNow(id: string): void }) {
   const { pin, repoName, todo, busy } = props
   return (
-    <div className="border-b border-amber-500/40 bg-amber-500/5 px-5 py-3 text-[12px]">
+    <div className="border-b border-warn/40 bg-warn/5 px-5 py-3 text-[12px]">
       <div className="font-medium">{repoName} asks for {todo.length === 1 ? 'an add-on' : 'these add-ons'}</div>
       <div className="mb-1.5 text-faint">
         From the project's choo-choo.json. Add-ons run code on your Mac, so install only what you trust.
@@ -103,7 +103,7 @@ function PinnedSection(props: { pin: PinStatus; repoName: string; todo: PinnedAd
         <div key={a.id} className="flex items-center gap-2 py-1">
           <span className="font-medium">{a.name}</span>
           <span className="truncate text-[11px] text-faint">{a.id}</span>
-          <span className={`rounded px-1.5 py-px text-[11px] ${a.required ? 'bg-amber-500/15 text-amber-400' : 'bg-raised text-muted'}`}>{a.required ? 'Required' : 'Recommended'}</span>
+          <span className={`rounded px-1.5 py-px text-[11px] ${a.required ? 'bg-warn/15 text-warn' : 'bg-raised text-muted'}`}>{a.required ? 'Required' : 'Recommended'}</span>
           <span className="text-faint">{PIN_STATE[a.state]}</span>
           <div className="flex-1" />
           {busy === a.id && <span className="text-faint">Working…</span>}
@@ -240,8 +240,8 @@ export function AddonSettings() {
       </div>
 
       {replacing && (
-        <div className="border-b border-amber-500/40 bg-amber-500/5 px-5 py-3 text-[12px]">
-          <div className="mb-1 font-medium text-amber-400">The source {replacing.name} is already added from {replacing.from}</div>
+        <div className="border-b border-warn/40 bg-warn/5 px-5 py-3 text-[12px]">
+          <div className="mb-1 font-medium text-warn">The source {replacing.name} is already added from {replacing.from}</div>
           <div className="mb-2 text-faint">
             Replace it with {replacing.folder}? Its add-ons are reinstalled from the folder. Settings, permissions and add-on data stay, since the ids don't change. To go back later, remove the source and add {replacing.from} again.
           </div>
@@ -275,8 +275,8 @@ export function AddonSettings() {
       )}
 
       {confirm && (
-        <div className="border-b border-amber-500/40 bg-amber-500/5 px-5 py-3 text-[12px]">
-          <div className="mb-1 font-medium text-amber-400">{confirm.id} installs by running this command</div>
+        <div className="border-b border-warn/40 bg-warn/5 px-5 py-3 text-[12px]">
+          <div className="mb-1 font-medium text-warn">{confirm.id} installs by running this command</div>
           <pre className="mb-2 max-h-32 overflow-auto rounded bg-bg p-2 font-mono text-[11px] whitespace-pre-wrap">{confirm.command}</pre>
           <div className="flex gap-2">
             <button
@@ -316,7 +316,7 @@ export function AddonSettings() {
                   Dev
                 </span>
               )}
-              {STATE_NOTE[a.state] && <span className={`rounded px-1.5 py-px text-[11px] ${a.state === 'invalid' ? 'bg-del/15 text-del' : 'bg-amber-500/15 text-amber-400'}`}>{STATE_NOTE[a.state]}</span>}
+              {STATE_NOTE[a.state] && <span className={`rounded px-1.5 py-px text-[11px] ${a.state === 'invalid' ? 'bg-del/15 text-del' : 'bg-warn/15 text-warn'}`}>{STATE_NOTE[a.state]}</span>}
               <div className="flex-1" />
               {busy === a.id && <span className="text-[12px] text-faint">Working…</span>}
               {a.dev && (

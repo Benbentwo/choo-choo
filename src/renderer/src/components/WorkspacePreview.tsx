@@ -120,7 +120,7 @@ export function WorkspacePreviewCard({ ws, rect, cardProps, onClose }: { ws: Wor
       <div className="mt-3 flex items-center">
         {pr ? (
           <button
-            className={`flex items-center gap-1.5 rounded-md border border-line px-2.5 py-1 hover:bg-hover ${pr.state === 'MERGED' ? 'text-violet-400' : pr.state === 'CLOSED' ? 'text-del' : pr.isDraft ? 'text-muted' : 'text-add'}`}
+            className={`flex items-center gap-1.5 rounded-md border border-line px-2.5 py-1 hover:bg-hover ${pr.state === 'MERGED' ? 'text-merged' : pr.state === 'CLOSED' ? 'text-del' : pr.isDraft ? 'text-muted' : 'text-add'}`}
             onClick={() => void window.api.openExternal(pr.url)}
             title={pr.title}
           >
@@ -162,11 +162,11 @@ export function WorkspacePreviewCard({ ws, rect, cardProps, onClose }: { ws: Wor
 function StatusIcon({ running, asking, pr }: { running: boolean; asking: boolean; pr: PrInfo | null | undefined }) {
   if (asking) return <span title="Needs you" className="anim-glow h-3 w-3 shrink-0 rounded-full bg-accent" />
   if (running) return <span title="Working" className="h-3.5 w-3.5 shrink-0 animate-spin rounded-full border-2 border-faint border-t-accent" />
-  if (pr?.state === 'MERGED') return <IconPR className="shrink-0 text-violet-400" width={15} height={15} aria-label="Merged" />
+  if (pr?.state === 'MERGED') return <IconPR className="shrink-0 text-merged" width={15} height={15} aria-label="Merged" />
   if (pr?.state === 'OPEN') return <IconPR className={`shrink-0 ${pr.isDraft ? 'text-muted' : 'text-add'}`} width={15} height={15} aria-label="PR open" />
   // In progress: a half-filled circle, like Conductor's.
   return (
-    <svg width="15" height="15" viewBox="0 0 16 16" className="shrink-0 text-yellow-400" aria-label="In progress">
+    <svg width="15" height="15" viewBox="0 0 16 16" className="shrink-0 text-caution" aria-label="In progress">
       <title>In progress</title>
       <circle cx="8" cy="8" r="6.25" fill="none" stroke="currentColor" strokeWidth="1.5" />
       <path d="M8 3.5a4.5 4.5 0 0 1 0 9z" fill="currentColor" />

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ACCENTS, DEFAULT_APPEARANCE, THEMES, TOKEN_LABELS, isDarkColor, resolveAccent, resolveTheme } from '../src/shared/themes'
+import { ACCENTS, DEFAULT_APPEARANCE, STATUS_DARK, STATUS_LIGHT, THEMES, TOKEN_LABELS, isDarkColor, resolveAccent, resolveTheme } from '../src/shared/themes'
 
 describe('themes', () => {
   it('gives every theme the same set of color tokens', () => {
@@ -55,5 +55,23 @@ describe('themes', () => {
     expect(resolveAccent('sky', true)).toBe(sky.dark)
     expect(resolveAccent('sky', false)).toBe(sky.light)
     expect(resolveAccent('#123abc', true)).toBe('#123abc')
+  })
+
+  it('defines matching dark and light semantic status tokens with distinct readable shades', () => {
+    const lum = (hex: string) => {
+      const [r, g, b] = [hex.slice(1, 3), hex.slice(3, 5), hex.slice(5, 7)].map((h) => {
+        const c = parseInt(h, 16) / 255
+        return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+      })
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b
+    }
+    expect(Object.keys(STATUS_LIGHT).sort()).toEqual(Object.keys(STATUS_DARK).sort())
+    for (const [k, darkHex] of Object.entries(STATUS_DARK)) {
+      const lightHex = STATUS_LIGHT[k as keyof typeof STATUS_LIGHT]
+      expect(darkHex).toMatch(/^#[0-9a-f]{6}$/i)
+      expect(lightHex).toMatch(/^#[0-9a-f]{6}$/i)
+      // Light-mode tokens must be darker than dark-mode tokens so contrast holds on light surfaces.
+      expect(lum(lightHex)).toBeLessThan(lum(darkHex))
+    }
   })
 })
