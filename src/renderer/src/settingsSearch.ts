@@ -49,6 +49,8 @@ export const SETTINGS_INDEX: SettingEntry[] = [
   { section: 'general', label: 'Claude Code', hint: 'Bundled with the app or your installed claude.', keywords: 'binary cli installed bundled executable' },
   { section: 'general', label: 'Anthropic API key', keywords: 'token login sign in sk-ant' },
   { section: 'general', label: 'Notifications', hint: 'Notify when an agent finishes while the app is in the background.', keywords: 'alert notify done finished macos banner' },
+  { section: 'general', label: 'Sound when done', hint: 'A train sound or the system sound when an agent finishes.', keywords: 'sound audio alert chime train whistle horn bell finished' },
+  { section: 'general', label: 'Sound when it needs you', hint: 'A train sound or the system sound when an agent asks or wants permission.', keywords: 'sound audio alert chime train whistle horn bell attention question permission' },
   { section: 'general', label: 'Orchestrator updates', hint: 'Wake the orchestrator when a workspace it started finishes.', keywords: 'orchestrator wake report' },
   { section: 'general', label: 'Save usage in project threads', hint: 'Short handoff reports, one update per batch, memory sent only when it changes.', keywords: 'usage limit tokens cheaper savings threads orchestrator handoff' },
   { section: 'general', label: 'GitHub link previews', hint: 'Short pills and hover cards for GitHub links in chat.', keywords: 'hover card popover preview pill url pr pull request issue commit link unfurl' },
