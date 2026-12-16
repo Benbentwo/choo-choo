@@ -4,7 +4,7 @@ import { TitleBarSpacer } from './TitleBarSpacer'
 import type { Chat } from '@shared/types'
 import { KEEP_GOING_PROMPT, PROJECT_CONTINUE_PROMPT, QUEUE_DRAG_TYPE, continueSettings, limitLabel, parseQueueTarget, untilText, type ContinueSettings, type QueueItem, type QueueTarget } from '@shared/continueWork'
 import { routerChat } from '@shared/projects'
-import { createPortal } from 'react-dom'
+import { Dialog } from './Dialog'
 import { useStore, reportError } from '../store'
 import { IconGrip, IconPause, IconPlay, IconSidebar, IconUpNext, IconX } from '../icons'
 
@@ -650,45 +650,41 @@ export function QueueDialog() {
     }
   }
   const limited = !!s.usageLimit
-  return createPortal(
-    <div className="fixed inset-0 z-50 grid place-items-center bg-black/50" onMouseDown={(e) => e.target === e.currentTarget && close()}>
-      <div className="w-[480px] rounded-xl border border-line bg-panel p-4 shadow-2xl">
-        <div className="mb-0.5 flex items-center gap-2 font-semibold">
-          <IconUpNext width={15} height={15} /> Queue for next window
-        </div>
-        <div className="mb-3 text-[12px] text-muted">
-          {kind}: <span className="text-fg">{label}</span>
-          {chat && t.kind === 'ws' && chat.title !== label && chat.title !== 'New chat' ? ` › ${chat.title}` : ''}
-        </div>
-        <textarea
-          autoFocus
-          rows={3}
-          className="w-full resize-none rounded-md border border-line bg-bg px-2.5 py-2 text-[12.5px] outline-none focus:border-accent"
-          placeholder={t.kind === 'project' ? 'What should the orchestrator work on? e.g. Finish the open threads, then start the next milestone.' : 'What should it do? e.g. Address the review comments and push.'}
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Escape') close()
-            if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) void add(false)
-          }}
-        />
-        <div className="mt-1.5 text-[11.5px] text-faint">
-          {blankMeans} {limited ? 'It starts after your usage window resets, in its place in Up next.' : 'You have usage left, so it starts soon, in its place in Up next.'}
-        </div>
-        <div className="mt-3 flex items-center gap-2">
-          <button className={btn} onClick={close}>
-            Cancel
-          </button>
-          <div className="flex-1" />
-          <button className={btn} disabled={busy} onClick={() => void add(true)}>
-            Put at top
-          </button>
-          <button className="rounded-md bg-fg px-3 py-1 text-[12px] font-semibold text-bg disabled:opacity-40" disabled={busy} onClick={() => void add(false)}>
-            Add to Up next
-          </button>
-        </div>
+  return (
+    <Dialog onClose={close} label="Queue for next window" className="w-[480px] bg-panel p-4">
+      <div className="mb-0.5 flex items-center gap-2 font-semibold">
+        <IconUpNext width={15} height={15} /> Queue for next window
       </div>
-    </div>,
-    document.body
+      <div className="mb-3 text-[12px] text-muted">
+        {kind}: <span className="text-fg">{label}</span>
+        {chat && t.kind === 'ws' && chat.title !== label && chat.title !== 'New chat' ? ` › ${chat.title}` : ''}
+      </div>
+      <textarea
+        autoFocus
+        rows={3}
+        className="w-full resize-none rounded-md border border-line bg-bg px-2.5 py-2 text-[12.5px] outline-none focus:border-accent"
+        placeholder={t.kind === 'project' ? 'What should the orchestrator work on? e.g. Finish the open threads, then start the next milestone.' : 'What should it do? e.g. Address the review comments and push.'}
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) void add(false)
+        }}
+      />
+      <div className="mt-1.5 text-[11.5px] text-faint">
+        {blankMeans} {limited ? 'It starts after your usage window resets, in its place in Up next.' : 'You have usage left, so it starts soon, in its place in Up next.'}
+      </div>
+      <div className="mt-3 flex items-center gap-2">
+        <button className={btn} onClick={close}>
+          Cancel
+        </button>
+        <div className="flex-1" />
+        <button className={btn} disabled={busy} onClick={() => void add(true)}>
+          Put at top
+        </button>
+        <button className="rounded-md bg-fg px-3 py-1 text-[12px] font-semibold text-bg disabled:opacity-40" disabled={busy} onClick={() => void add(false)}>
+          Add to Up next
+        </button>
+      </div>
+    </Dialog>
   )
 }
