@@ -1,4 +1,5 @@
 import { DEFAULT_APPEARANCE, type AppearanceSettings } from './themes'
+import type { AlertSound } from './sounds'
 import type { ReflectProposal, ReflectResult } from './reflect'
 import type { UpdateStatus } from './updates'
 import type { InboxPr, PrInbox } from './prInbox'
@@ -628,6 +629,10 @@ export interface Settings extends AppearanceSettings {
   /** Optional. Without it the agent uses your Claude Code login. */
   anthropicApiKey: string
   notifications: boolean
+  /** Sound when an agent finishes (shared/sounds.ts). Missing means the system notification sound. */
+  soundDone?: AlertSound
+  /** Sound when an agent asks a question or wants permission. Missing means the system notification sound. */
+  soundAsk?: AlertSound
   /** Where new workspaces go; empty means ~/choo-choo/workspaces. */
   workspacesRoot?: string
   /** Days to keep archived worktrees before deleting them. 0 keeps them forever. */
@@ -1240,6 +1245,10 @@ export interface Api {
   markPrReady(workspaceId: string): Promise<void>
   /** Merges the base branch into the PR's branch on GitHub, then pulls the result into the worktree. */
   updatePrBranch(workspaceId: string): Promise<void>
+  /** The workspace's PR title and description. */
+  getPrDescription(workspaceId: string): Promise<{ title: string; body: string }>
+  /** Replaces the workspace's PR title and description on GitHub. */
+  editPrDescription(workspaceId: string, title: string, body: string): Promise<void>
   /** Unresolved review threads, reviews and comments on the workspace's PR. */
   getPrComments(workspaceId: string): Promise<PrComment[]>
   /** The workspace's PR with its feedback, author, the signed-in gh user and their last review. */
@@ -1339,6 +1348,8 @@ export interface Api {
   quickStart(name: string): Promise<Repo>
   /** `beside`: an add-on page asked to show the workspace next to itself (choo.ui.openWorkspace with beside). */
   onNavigate(cb: (workspaceId: string, chatId: string, beside?: { key: string; viewId: string; repoId?: string }) => void): () => void
+  /** An agent finished or needs you and its alert sound is a train sound; the window plays it (renderer/src/sounds.ts). */
+  onAlertSound(cb: (sound: AlertSound, workspaceId: string) => void): () => void
   sendMessage(chatId: string, text: string, images?: string[]): Promise<void>
   /** The path on disk of a dropped, pasted or picked file ('' when it has none, such as a pasted screenshot). */
   pathForFile(file: File): string

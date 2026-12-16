@@ -78,6 +78,7 @@ Start here when you join the project, human or agent. These docs hold what the c
 | [Attach files to a message](prd/file-attachments.md) | Shipped (PR #162) |
 | [Linux builds](prd/linux.md) | Shipped (PR #156) |
 | [Windows builds](prd/windows.md) | Unsigned preview (PR #171); signing, winget and Arm to do |
+| [Train sounds for agent alerts](prd/train-sounds.md) | In review |
 
 New feature? Copy [prd/TEMPLATE.md](prd/TEMPLATE.md) to `prd/<feature>.md` and add a row above.
 

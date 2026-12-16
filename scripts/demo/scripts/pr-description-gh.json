@@ -1,0 +1,10 @@
+{
+  "pr": {
+    "repo": "trailhead/web",
+    "number": 482,
+    "title": "Promo code in the cart",
+    "author": "sam-rivera",
+    "viewer": "sam-rivera",
+    "body": "Adds a `promo` prop to `CartSummary`.\n\n- `TRAIL10` takes 10% off the subtotal\n- The discount shows as its own line above the total"
+  }
+}

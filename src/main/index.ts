@@ -14,6 +14,7 @@ import { orderByIds } from '@shared/sidebarOrder'
 import { editMenuItems } from '@shared/editMenu'
 import type { PrDiffTarget, ReviewDraft, ReviewEvent } from '@shared/prReview'
 import { normalizeExtras, normalizeTelemetry, telemetryEnv } from '@shared/types'
+import { alertSound, isTrainSound, type AlertKind } from '@shared/sounds'
 import { RESUME_PROMPT, chatsToResume, interruptNote } from '@shared/restart'
 import { contextNow, sessionUsage } from './usage'
 import * as store from './store'
@@ -1121,10 +1122,23 @@ function onChatDone(chat: Chat) {
   if (chat.thread) void checkThreadResolve(chat.id)
 }
 
+/**
+ * Plays the train sound picked for this kind of alert (Settings › General), whether or not notifications are
+ * on; the window skips it when you're already looking at the workspace. Returns whether the notification
+ * should be silent: anything but the system sound replaces the notification's own.
+ */
+function alertSoundFor(chat: Chat, kind: AlertKind): boolean {
+  const sound = alertSound(store.get().settings, kind)
+  if (isTrainSound(sound)) send('alert:sound', sound, chat.workspaceId)
+  return sound !== 'system'
+}
+
 function notifyDone(chat: Chat) {
+  const silent = alertSoundFor(chat, 'done')
   if (!store.get().settings.notifications || win?.isFocused() || !Notification.isSupported()) return
   const ws = store.get().workspaces.find((w) => w.id === chat.workspaceId)
   const n = new Notification({
+    silent,
     title: ws?.title ?? 'Choo Choo',
     body: chat.paused ? continueWork.pauseText(chat) : chat.status === 'error' ? 'The agent hit an error' : 'The agent finished and is waiting for you'
   })
@@ -1137,9 +1151,10 @@ function notifyDone(chat: Chat) {
 }
 
 function notifyAsk(chat: Chat, req: { toolName: string }) {
+  const silent = alertSoundFor(chat, 'ask')
   if (!store.get().settings.notifications || win?.isFocused() || !Notification.isSupported()) return
   const ws = store.get().workspaces.find((w) => w.id === chat.workspaceId)
-  const n = new Notification({ title: ws?.title ?? 'Choo Choo', body: req.toolName === 'AskUserQuestion' ? 'The agent has a question for you' : `The agent wants to use ${req.toolName}` })
+  const n = new Notification({ silent, title: ws?.title ?? 'Choo Choo', body: req.toolName === 'AskUserQuestion' ? 'The agent has a question for you' : `The agent wants to use ${req.toolName}` })
   n.on('click', () => {
     win?.show()
     win?.focus()
@@ -1758,6 +1773,20 @@ function registerIpc() {
     const pr = await gh.prForBranch(ws.path, prRef(ws))
     if (!pr) throw new Error('No pull request for this branch')
     await gh.markPrReady(ws.path, pr.number)
+  })
+  h('pr:description', async (id: string) => {
+    const ws = await wsForPr(id)
+    const pr = await gh.prForBranch(ws.path, prRef(ws))
+    if (!pr) throw new Error('No pull request for this branch')
+    return gh.prDescription(ws.path, pr.number)
+  })
+  h('pr:editDescription', async (id: string, title: string, body: string) => {
+    if (!title.trim()) throw new Error('The PR needs a title')
+    const ws = await wsForPr(id)
+    const pr = await gh.prForBranch(ws.path, prRef(ws))
+    if (!pr) throw new Error('No pull request for this branch')
+    await gh.editPrDescription(ws.path, pr.number, title.trim(), body)
+    send('pr:changed', ws.id)
   })
   h('pr:update', async (id: string) => {
     const ws = await wsForPr(id)

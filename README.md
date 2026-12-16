@@ -140,7 +140,7 @@ Choo Choo is an open-source, community-driven option for people who want to keep
 - **Image diffs.** A changed PNG or SVG shows before and after side by side. Click one to open it full size and flip between the two.
 - **PRs page.** Every open PR waiting on your review, plus your own, grouped by repo. One click opens a workspace on the PR's branch. "Since your review" shows only what the author changed.
 - **Stacked PRs.** Keep a stack of PRs in one workspace, switch layers in one click, and let the app restack the PRs above after a change.
-- **PRs in one click.** Create a PR or draft, watch checks, re-run failures and squash-merge, all through your `gh` login.
+- **PRs in one click.** Create a PR or draft, watch checks, re-run failures and squash-merge, all through your `gh` login. Read a PR's description formatted, or edit its title and description, from the PR menu.
 - **Address PR comments your way.** Address N comments adds the PR's feedback to the message box as chips, so you can drop some and add a note before sending. Show comments lists them in the app, and Ignore @author leaves a bot out of that repo's feedback.
 - **GitHub link previews.** GitHub links in chat show as short pills like `web#488` with a state dot. Hover one for a small card with its title, state, checks, review and size, and open it in a workspace from there.
 
@@ -158,6 +158,10 @@ Choo Choo is an open-source, community-driven option for people who want to keep
 
 <p align="center">
   <img src="docs/media/gifs/pr-comments.gif" alt="On your own PR, Show comments in the PR menu lists four open comments: two from a reviewer on lines of CartSummary.tsx and two from a CI bot. Ignore @trail-ci[bot] leaves the bot out for this repo, and the button now reads Address 2 comments. Clicking it adds both comments to the message box as chips; a note is typed and sent, and the agent answers with what it changed for each comment." width="900">
+</p>
+
+<p align="center">
+  <img src="docs/media/gifs/pr-description.gif" alt="On your own PR, View or edit description in the PR menu shows the PR's title and description formatted as Markdown. Edit turns it into a text box, a Testing section is typed at the end, and Save sends it to GitHub; the description now shows the new Testing heading." width="900">
 </p>
 
 <p align="center">
@@ -210,6 +214,7 @@ Choo Choo is an open-source, community-driven option for people who want to keep
 - **Output style.** Pick how Claude writes in every chat: Claude Code's built-in styles, ones from your plugins, or your own prompt. A chat can still pick its own from its model menu.
 - **Suggested next prompts.** After a reply, the message box shows Claude Code's guess at what you'll ask next. Press Tab to use it.
 - **Searchable Settings.** Press ⌘F in Settings and type; Enter jumps to the setting and highlights it.
+- **Train sounds.** Pick a sound for when an agent finishes and one for when it needs you: a steam whistle, choo choo, a diesel horn, a crossing bell or a station chime, or the system sound.
 - **Ask how it works.** Click ❓ Ask at the bottom right and ask how to do something, or point at any part of the app and ask what it does. Claude answers from the app's own docs with your Claude Code sign-in.
 
 <p align="center">
@@ -222,6 +227,10 @@ Choo Choo is an open-source, community-driven option for people who want to keep
 
 <p align="center">
   <img src="docs/media/gifs/settings-search.gif" alt="Typing notif in Settings search lists matching settings from General, Reviews and Continue work. Enter opens one and highlights it, then dark mode finds Theme." width="900">
+</p>
+
+<p align="center">
+  <img src="docs/media/gifs/train-sounds.gif" alt="Settings, General. Sound when done is set to Steam whistle and played with its Play button, then Sound when it needs you is set to Crossing bell and played." width="900">
 </p>
 
 <p align="center">

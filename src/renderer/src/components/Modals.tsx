@@ -24,6 +24,8 @@ import { UsageGraphs } from './UsageGraphs'
 import { ProjectIcon, ProjectIconPicker } from './ProjectIcon'
 import { isMac } from '../platform'
 import { keyLabel, mod } from '../keys'
+import { ALERT_SOUNDS, isTrainSound, type AlertSound } from '@shared/sounds'
+import { playSound } from '../sounds'
 
 function Shell({ children, onClose, width = 'w-[560px]' }: { children: React.ReactNode; onClose: () => void; width?: string }) {
   useEffect(() => {
@@ -560,6 +562,8 @@ function SettingsModal({ onClose }: { onClose: () => void }) {
             <Row label="Notifications" hint="Notify when an agent finishes while the app is in the background.">
               <input type="checkbox" checked={settings.notifications} onChange={(e) => void save({ notifications: e.target.checked })} />
             </Row>
+            <SoundRow label="Sound when done" hint="Plays when an agent finishes, unless you're looking at its workspace. Train sounds play even with notifications off." value={settings.soundDone} onChange={(soundDone) => void save({ soundDone })} />
+            <SoundRow label="Sound when it needs you" hint="Plays when an agent asks a question or wants permission, unless you're looking at its workspace." value={settings.soundAsk} onChange={(soundAsk) => void save({ soundAsk })} />
             <Row label="Orchestrator updates" hint="When a workspace the orchestrator started finishes, wake the orchestrator so it checks the work and reports back.">
               <input type="checkbox" checked={settings.orchestratorAutoUpdates} onChange={(e) => void save({ orchestratorAutoUpdates: e.target.checked })} />
             </Row>
@@ -1163,5 +1167,36 @@ function ConductorImportModal({ onClose }: { onClose: () => void }) {
         )}
       </div>
     </Shell>
+  )
+}
+
+/** A Settings row picking an alert sound, with a button to hear it. */
+function SoundRow({ label, hint, value, onChange }: { label: string; hint: string; value: AlertSound | undefined; onChange: (s: AlertSound) => void }) {
+  const current = value ?? 'system'
+  return (
+    <Row label={label} hint={hint}>
+      <div className="flex items-center gap-1.5">
+        <select
+          className="rounded-md border border-line bg-bg px-2 py-1 outline-none"
+          value={current}
+          onChange={(e) => {
+            const next = e.target.value as AlertSound
+            onChange(next)
+            playSound(next)
+          }}
+        >
+          {ALERT_SOUNDS.map((o) => (
+            <option key={o.id} value={o.id}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+        {isTrainSound(current) && (
+          <button className="rounded-md border border-line px-2 py-1 text-[12px] text-muted hover:bg-hover hover:text-fg" title="Play it" onClick={() => playSound(current)}>
+            Play
+          </button>
+        )}
+      </div>
+    </Row>
   )
 }
