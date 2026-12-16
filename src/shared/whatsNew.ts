@@ -149,6 +149,13 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   },
   {
     version: '0.5.1',
+    id: 'pr-description',
+    title: 'Read and edit a PR’s description',
+    body: 'Choose View or edit description in the PR menu to read it formatted. Edit changes the title and description, and Save sends them to GitHub.',
+    gif: 'pr-description.gif'
+  },
+  {
+    version: '0.5.1',
     id: 'train-sounds',
     title: 'Train sounds when an agent needs you',
     body: 'Settings › General has a sound for when an agent finishes and one for when it needs you: a steam whistle, choo choo, a diesel horn, a crossing bell or a station chime. Play hears it first.',
