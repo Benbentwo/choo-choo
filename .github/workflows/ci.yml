@@ -11,8 +11,8 @@ jobs:
   check:
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
@@ -32,8 +32,8 @@ jobs:
   linux:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
@@ -64,7 +64,7 @@ jobs:
         run: |
           npm i --prefix "$RUNNER_TEMP/pw" playwright@1
           NODE_PATH="$RUNNER_TEMP/pw/node_modules" xvfb-run -a -s "-screen 0 1600x1000x24" node scripts/smoke/run.cjs dist/linux-unpacked/choo-choo
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: smoke-linux
@@ -78,8 +78,8 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
@@ -102,7 +102,7 @@ jobs:
         run: |
           npm i --prefix "$RUNNER_TEMP/pw" playwright@1
           NODE_PATH="$RUNNER_TEMP/pw/node_modules" node scripts/smoke/run.cjs "dist/win-unpacked/Choo Choo.exe"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: smoke-windows
