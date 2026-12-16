@@ -66,7 +66,9 @@ function PrChip({ ws, repo, compact }: { ws: Workspace; repo: Repo | undefined; 
 }
 
 function Row({ item, first }: { item: RecentItem; first: boolean }) {
-  const { ws, repo, threadWork, repos, asking, working, unread } = useStore(
+  // useShallow compares only top-level values: return store arrays as they are, never a list built here,
+  // or every call looks new and React re-renders forever (error 185).
+  const { ws, repo, workspaces, repos, asking, working, unread } = useStore(
     useShallow((s) => {
       const ws = s.workspaces.find((w) => w.id === item.workspaceId)
       const repo = ws && s.repos.find((r) => r.id === ws.repoId)
@@ -81,8 +83,12 @@ function Row({ item, first }: { item: RecentItem; first: boolean }) {
         if (c.status === 'running') working = true
         if (c.unread) unread = true
       }
-      return { ws, repo, threadWork, repos: s.repos, asking, working, unread }
+      return { ws, repo, workspaces: s.workspaces, repos: s.repos, asking, working, unread }
     })
+  )
+  const threadWork = useMemo(
+    () => (item.kind === 'thread' ? workspaces.filter((w) => w.threadId === item.chatId && !w.archived) : []),
+    [workspaces, item.kind, item.chatId]
   )
   return (
     <button data-testid="recent-row" onClick={() => open(item)} className={`group flex w-full items-start gap-3 px-3.5 py-2.5 text-left hover:bg-hover ${first ? '' : 'border-t border-line'}`}>
