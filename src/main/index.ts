@@ -2,7 +2,7 @@ import { app, BrowserWindow, clipboard, ClipboardItem, dialog, ipcMain, Menu, na
 import { randomUUID } from 'node:crypto'
 import { homedir } from 'node:os'
 import { basename, join } from 'node:path'
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync, rmSync } from 'node:fs'
+import { closeSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, writeFileSync, rmSync } from 'node:fs'
 import { isAbsolute, relative, resolve } from 'node:path'
 import { saveFile } from './fileSave'
 import type { LinkPreviewResult, SourceOption, WorkspaceSource } from '@shared/types'
@@ -1169,12 +1169,21 @@ function insideWorkspace(ws: Workspace, rel: string): string {
 
 function readPreview(ws: Workspace, rel: string): FilePreview {
   const abs = insideWorkspace(ws, rel)
-  if (!existsSync(abs)) return { path: rel, content: null, reason: 'File not found' }
-  const st = statSync(abs)
-  if (st.size > 1024 * 1024) return { path: rel, content: null, reason: 'File is larger than 1 MB' }
-  const buf = readFileSync(abs)
-  if (buf.subarray(0, 8000).includes(0)) return { path: rel, content: null, reason: 'Binary file' }
-  return { path: rel, content: buf.toString('utf8') }
+  // Open once and size-check and read the same file, so it can't be swapped between the check and the read.
+  let fd: number
+  try {
+    fd = openSync(abs, 'r')
+  } catch {
+    return { path: rel, content: null, reason: 'File not found' }
+  }
+  try {
+    if (fstatSync(fd).size > 1024 * 1024) return { path: rel, content: null, reason: 'File is larger than 1 MB' }
+    const buf = readFileSync(fd)
+    if (buf.subarray(0, 8000).includes(0)) return { path: rel, content: null, reason: 'Binary file' }
+    return { path: rel, content: buf.toString('utf8') }
+  } finally {
+    closeSync(fd)
+  }
 }
 
 function imageSide(file: string, buf: Buffer | null): ImageSide | null {
