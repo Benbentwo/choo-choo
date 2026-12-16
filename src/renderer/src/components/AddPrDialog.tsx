@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { useShallow } from 'zustand/react/shallow'
 import { parseGithubLink } from '@shared/githubLink'
 import { inboxPr, type InboxPr } from '@shared/prInbox'
 import { addPrToProject, refreshPrInbox, useStore } from '../store'
@@ -17,7 +18,17 @@ export function askToAddPr(groupId: string, threadId?: string) {
 }
 
 export function AddPrDialog() {
-  const s = useStore()
+  const s = useStore(
+    useShallow((st) => ({
+      addPrTarget: st.addPrTarget,
+      groups: st.groups,
+      chats: st.chats,
+      workspaces: st.workspaces,
+      repos: st.repos,
+      prInbox: st.prInbox,
+      prInboxLoading: st.prInboxLoading
+    }))
+  )
   const t = s.addPrTarget
   const [text, setText] = useState('')
   const [busy, setBusy] = useState<string | null>(null)
@@ -32,7 +43,7 @@ export function AddPrDialog() {
   if (!t) return null
   const group = s.groups.find((g) => g.id === t.groupId)
   const thread = t.threadId ? s.chats.find((c) => c.id === t.threadId) : undefined
-  const close = () => s.set({ addPrTarget: null })
+  const close = () => useStore.getState().set({ addPrTarget: null })
   const add = async (key: string, get: () => Promise<InboxPr>) => {
     if (busy) return
     setBusy(key)

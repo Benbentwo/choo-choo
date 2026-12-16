@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import type { StackLayerStatus, StackStatus, Workspace } from '@shared/types'
 import { githubLinked, mergeThroughLabel, mergeThroughPrs, restackConflictPrompt } from '@shared/stack'
 import { useStore, reportError, loadStack } from '../store'
@@ -165,16 +166,22 @@ function checksLine(l: StackLayerStatus) {
 
 /** The Stack tab in the right panel: every PR bottom to top, with what to do next. */
 export function StackTab({ ws }: { ws: Workspace }) {
-  const s = useStore()
+  const { chatId, agentBusy } = useStore(
+    useShallow((s) => {
+      const chats = s.chats.filter((c) => c.workspaceId === ws.id)
+      const active = s.activeChat[ws.id]
+      return {
+        chatId: active && chats.some((c) => c.id === active) ? active : chats[0]?.id,
+        agentBusy: chats.some((c) => c.status === 'running')
+      }
+    })
+  )
   const status = useStackStatus(ws)
   const [busy, setBusy] = useState<string | null>(null)
   const [feedback, setFeedback] = useState<string[] | null>(null)
   /** The branch whose "Merge through" is waiting for a second click, and the last merge's outcome. */
   const [confirmMerge, setConfirmMerge] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
-  const chats = s.chats.filter((c) => c.workspaceId === ws.id)
-  const chatId = s.activeChat[ws.id] && chats.some((c) => c.id === s.activeChat[ws.id]) ? s.activeChat[ws.id] : chats[0]?.id
-  const agentBusy = chats.some((c) => c.status === 'running')
   if (!ws.stack) return null
   if (!status) return <div className="p-6 text-center text-faint">{status === null ? 'Not a stack' : 'Loading the stack…'}</div>
 
@@ -187,7 +194,7 @@ export function StackTab({ ws }: { ws: Workspace }) {
   const send = (text: string) =>
     run(async () => {
       if (!chatId) return
-      s.setActiveChat(ws.id, chatId)
+      useStore.getState().setActiveChat(ws.id, chatId)
       await window.api.sendMessage(chatId, text)
     })
   const withFeedback = status.layers.filter((l) => l.comments > 0)
@@ -329,7 +336,7 @@ export function StackTab({ ws }: { ws: Workspace }) {
             disabled={agentBusy || !chatId}
             onStart={async (opts) => {
               if (!chatId) return
-              s.setActiveChat(ws.id, chatId)
+              useStore.getState().setActiveChat(ws.id, chatId)
               await run(() => window.api.stackAddressFeedback(ws.id, chatId, opts))
               setFeedback(null)
             }}
