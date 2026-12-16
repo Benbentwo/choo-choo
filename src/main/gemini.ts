@@ -209,6 +209,15 @@ export function createGeminiParser(nextId: () => string = randomUUID) {
   return { feed, finish }
 }
 
+/**
+ * The environment for a headless Gemini CLI run. Gemini CLI refuses to run headless in a folder it
+ * hasn't been told to trust, and every new workspace is a new folder, so each run trusts its own
+ * worktree, as Claude Code and Codex already work there unattended.
+ */
+export function geminiEnv(base: Record<string, string | undefined>): Record<string, string | undefined> {
+  return { ...base, GEMINI_CLI_TRUST_WORKSPACE: 'true' }
+}
+
 /** Runs one Gemini CLI turn (Gemini or Neon). Resolves with usage when the turn completes; rejects on failure or abort. */
 export function runGemini(o: GeminiRun): Promise<ProviderResult> {
   const imgs = writeTempImages('choo-gemini-', o.images)
@@ -227,7 +236,7 @@ export function runGemini(o: GeminiRun): Promise<ProviderResult> {
       sessionId: o.sessionId,
       prompt: win ? undefined : prompt
     })
-    const env = { ...process.env, ...o.env }
+    const env = geminiEnv({ ...process.env, ...o.env })
     const plan = cliSpawnPlan('gemini', args, { env })
     const proc = spawn(plan.file, plan.args, {
       cwd: o.cwd,

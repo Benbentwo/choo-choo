@@ -74,7 +74,8 @@ Worktrees live at `~/choo-choo/workspaces/<repo>/<city-name>`, like Conductor's 
 - ✅ Next unread (button and ⌘⇧U)
 - ✅ Chat outline and jump to latest: a tick per message you wrote on the chat's right edge that opens a list on hover, scrolls to each one and marks where you are, and a down arrow at the bottom whenever you've scrolled up (choo-choo addition, [PRD](prd/chat-outline.md))
 - ✅ Revert to here: restores files and forks the conversation
-- ✅ Codex agent (via the `codex` CLI)
+- ✅ Codex agent (via the `codex` CLI), including GPT-6.3 Astra
+- ✅ Gemini agent (beyond Conductor): Gemini and Gemini 4 Neon via the `gemini` CLI; model menus grouped by provider
 - ✅ Per-tool permission prompts (Full access, Auto, Ask for commands, Ask for edits and commands)
 - ✅ Clickable question cards when Claude asks the user something (`AskUserQuestion`), in every permission mode
 

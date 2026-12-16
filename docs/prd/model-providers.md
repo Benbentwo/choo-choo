@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | In progress |
+| Status | Shipped (0.5.1) |
 | Owner | Ben |
 | Requested by | Ben, 2026-12-16 |
 | Last updated | 2026-12-16 |
@@ -35,7 +35,7 @@ Choo Choo's chat framework was built around Claude models plus a single hardcode
 
 1. Single shared catalog in `src/shared/models.ts` defining `ModelProvider`, `ModelId`, `MODEL_IDS`, `PROVIDERS`, `MODEL_LIST`, `MODEL_GROUPS`, and helpers (`providerOfModel`, `isClaudeModel`, `modelName`, `cliModelId`).
 2. Unified CLI runner interface (`src/main/cliProvider.ts`, `src/main/provider.ts`) dispatching `'google'` to `src/main/gemini.ts` and `'openai'` to `src/main/codex.ts`, with shared temp-image writing, cross-platform CLI resolution (`cliSpawnPlan`), and provider-specific `providerAuthHint`.
-3. `src/main/gemini.ts` invokes `gemini --output-format stream-json --approval-mode <plan|auto_edit|yolo>` (passing `-m gemini-4-neon` for Neon, `--include-directories` for extra folders and temp image dirs, `--resume <sessionId>` for existing sessions, and stdin on Windows `.cmd` shims) and parses JSONL `init`, `message` (delta and full), `tool_use`, `tool_result`, `error`, and `result` events.
+3. `src/main/gemini.ts` invokes `gemini --output-format stream-json --approval-mode <plan|auto_edit|yolo>` (passing `-m gemini-4-neon` for Neon, `--include-directories` for extra folders and temp image dirs, `--resume <sessionId>` for existing sessions, and stdin on Windows `.cmd` shims) and parses JSONL `init`, `message` (delta and full), `tool_use`, `tool_result`, `error`, and `result` events. It sets `GEMINI_CLI_TRUST_WORKSPACE=true`: headless Gemini CLI refuses to run in a folder it hasn't been told to trust, and every workspace is a new folder.
 4. `src/main/codex.ts` invokes `codex exec --json` with `-m gpt-6.3-astra` for Astra and `--add-dir` for extra directories, keeping runtime flags ahead of `resume <threadId>`.
 5. `src/main/agent.ts` dispatches all non-Claude models through `runCliProvider`, persists `geminiSessionId` / `codexThreadId`, records `reportedModel` via `onModelReported`, and surfaces `providerAuthHint` on auth errors.
 6. `Settings` adds optional `geminiApiKey` and `openaiApiKey`, passed as `GEMINI_API_KEY` and `OPENAI_API_KEY` in `agentEnv` when set, with searchable entries in `SETTINGS_INDEX`.
@@ -57,6 +57,7 @@ Choo Choo's chat framework was built around Claude models plus a single hardcode
 
 - Unit tests in `test/models.test.ts`, `test/gemini.test.ts`, `test/codex.test.ts`, `test/roleModels.test.ts`, `test/conductorImport.test.ts`, and `test/settingsSearch.test.ts`.
 - Typecheck (`npm run typecheck`) and full Vitest suite (`npm test`).
+- README GIF and What's new highlight recorded with `scripts/demo/record.cjs model-providers`, which puts a stand-in `gemini` (`scripts/demo/bin/gemini`) on `PATH`.
 
 ## Rollout
 

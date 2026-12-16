@@ -1,7 +1,11 @@
 import { describe, it, expect } from 'vitest'
-import { createGeminiParser, geminiApprovalMode, geminiArgs, geminiPromptWithImages } from '../src/main/gemini'
+import { createGeminiParser, geminiApprovalMode, geminiArgs, geminiEnv, geminiPromptWithImages } from '../src/main/gemini'
 
 describe('gemini', () => {
+  it('trusts the workspace folder, since headless Gemini CLI refuses untrusted ones', () => {
+    expect(geminiEnv({ PATH: '/bin', GEMINI_API_KEY: 'k' })).toEqual({ PATH: '/bin', GEMINI_API_KEY: 'k', GEMINI_CLI_TRUST_WORKSPACE: 'true' })
+  })
+
   it('maps plan and permission modes to Gemini CLI approval modes', () => {
     expect(geminiApprovalMode({ readOnly: true })).toBe('plan')
     expect(geminiApprovalMode({ readOnly: true, permission: 'full' })).toBe('plan')

@@ -662,6 +662,39 @@ const scenes = {
       await d.shot?.('2-sent-back')
     }),
 
+  // Model providers: the model menu groups Claude, Google and OpenAI models; a chat switches to
+  // Gemini 4 Neon mid-conversation and Gemini CLI (a stand-in in scripts/demo/bin) answers in the same chat.
+  'model-providers': () =>
+    record('model-providers', { script: 'output-style.json' }, async (d) => {
+      await d.wait(500)
+      await d.menu('toggle-terminal')
+      await startWorkspace(d, 'Why does the booking page load slowly?')
+      await d.page.getByText('Three requests run one after another', { exact: false }).waitFor({ timeout: 30_000 })
+      await d.wait(800)
+      await d.startGif()
+      await d.wait(600)
+      await d.click(d.page.getByRole('button', { name: /Opus/ }).last())
+      await d.wait(900)
+      await d.moveTo(d.page.getByText('Google', { exact: true }).last())
+      await d.wait(700)
+      await d.shot?.('1-model-menu')
+      const neon = await d.page.getByRole('button', { name: /Neon/ }).last().elementHandle()
+      await d.moveTo(neon)
+      await d.wait(600)
+      await d.click(neon)
+      await d.wait(700)
+      // The menu closes once the pointer leaves it.
+      await d.moveTo(d.page.getByText('Three requests run one after another', { exact: false }).first())
+      await d.wait(500)
+      await d.click(d.page.getByTestId('composer-input').first())
+      await d.type('Can any of them start before the trip loads?', 28)
+      await d.wait(300)
+      await d.page.keyboard.press('Enter')
+      await d.page.getByText('two round trips instead of three', { exact: false }).waitFor({ timeout: 30_000 })
+      await d.wait(2200)
+      await d.shot?.('2-neon-answer')
+    }),
+
   // An update's card is dismissed before it downloads; the footer's Update button downloads it, then
   // restarts into it, with the card hidden until the restart.
   'update-dismiss': () =>
