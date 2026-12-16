@@ -1,6 +1,6 @@
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
-import { delimiter, join } from 'node:path'
+import { join, posix } from 'node:path'
 import type { ModelId, ModelProvider } from '@shared/models'
 import type { ChatItem, Effort, Permission } from '@shared/types'
 import { spawnPlan } from './shell'
@@ -86,9 +86,10 @@ export function cliSpawnPlan(
   const exists = opts.exists ?? existsSync
   const env = opts.env ?? process.env
   const home = opts.home ?? homedir()
-  const dirs = [...(env.PATH ?? '').split(delimiter).filter(Boolean), join(home, '.local', 'bin'), '/opt/homebrew/bin', '/usr/local/bin']
+  // POSIX paths even when the test runs on Windows, where path.join and path.delimiter differ.
+  const dirs = [...(env.PATH ?? '').split(posix.delimiter).filter(Boolean), posix.join(home, '.local', 'bin'), '/opt/homebrew/bin', '/usr/local/bin']
   for (const d of dirs) {
-    const full = join(d, name)
+    const full = posix.join(d, name)
     if (exists(full)) return { file: full, args, shell: false }
   }
   return { file: name, args, shell: false }
