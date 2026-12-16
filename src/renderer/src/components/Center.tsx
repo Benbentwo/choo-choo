@@ -1,7 +1,7 @@
 import { ArtifactView, useArtifactTitle } from './ArtifactView'
 import { IconArtifact } from '../icons'
 import { lightsGap } from '../platform'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { TitleBarSpacer } from './TitleBarSpacer'
 import { keyLabel } from '../keys'
@@ -404,23 +404,27 @@ function WorkspaceMenu(p: { ws: Workspace; leaf: L.Leaf; framed: boolean; multiG
 
 /** One group of tabs inside a workspace pane: chat and terminal tabs, plus a diff, file or Reflect shown in place of the chat. */
 function GroupView({ ws, leaf, group, focused, accent }: { ws: Workspace; leaf: L.Leaf; group: L.Group; focused: boolean; accent: boolean }) {
-  const { chats, totalWsChats, reflect, drag, hasNextUnread } = useStore(
+  // useShallow compares only the top-level values, so the selector returns the store's own chats array
+  // and the group's chats are worked out below. A list built inside the selector is new on every call,
+  // which never compares equal and re-renders forever (React error 185).
+  const { allChats, reflect, drag, hasNextUnread } = useStore(
     useShallow((s) => {
-      const wsChats = s.chats.filter((c) => c.workspaceId === ws.id)
-      const byId = new Map(wsChats.map((c) => [c.id, c]))
-      const groupChats = group.chats.map((id) => byId.get(id)).filter((c): c is NonNullable<typeof c> => !!c)
       const cur = s.selectedWs ? s.activeChat[s.selectedWs] : null
       const live = new Set(s.workspaces.filter((w) => !w.archived).map((w) => w.id))
       const unreadExists = focused && s.chats.some((c) => c.unread && c.id !== cur && live.has(c.workspaceId))
       return {
-        chats: groupChats,
-        totalWsChats: wsChats.length,
+        allChats: s.chats,
         reflect: s.reflects[ws.id],
         drag: s.drag,
         hasNextUnread: unreadExists
       }
     })
   )
+  const { chats, totalWsChats } = useMemo(() => {
+    const wsChats = allChats.filter((c) => c.workspaceId === ws.id)
+    const byId = new Map(wsChats.map((c) => [c.id, c]))
+    return { chats: group.chats.map((id) => byId.get(id)).filter((c): c is NonNullable<typeof c> => !!c), totalWsChats: wsChats.length }
+  }, [allChats, ws.id, group.chats])
   const activeTerm = group.active && group.terms.includes(group.active) ? group.active : null
   const active = activeTerm ? undefined : (chats.find((c) => c.id === group.active) ?? chats[0])
   const doc = group.doc
