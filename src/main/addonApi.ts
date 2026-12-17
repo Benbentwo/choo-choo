@@ -8,6 +8,7 @@ import { parseArtifactLink } from '@shared/artifacts'
 import { closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, realpathSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import { dirname, extname, join, relative } from 'node:path'
 import { z } from 'zod'
+import { MODEL_IDS } from '@shared/models'
 import type { Chat, ChatItem, CheckRun, PrInfo, Repo, RepoGroup, Workspace } from '@shared/types'
 import { ACTIONS_PERMISSION, ADDON_API_VERSION, actionTarget, checkCall, safeRelativePath, type AddonActionContext, type AddonActionPress, type AddonContext, type AddonManifest, type AddonProject, type AddonStartedThread, type AddonWorkspace } from '@shared/addons'
 import { addonMessage, listedThreads, ownByThread, owningThread } from '@shared/projects'
@@ -78,7 +79,7 @@ export const FILE_LIMIT = 1024 * 1024
 const FILE_TYPES = ['.md', '.json', '.txt', '.yaml', '.yml']
 const LIST_LIMIT = 500
 
-const MODELS = ['opus', 'fable', 'sonnet', 'haiku', 'codex'] as const
+const MODELS = MODEL_IDS
 
 const schemas = {
   'app.info': z.object({}).optional(),

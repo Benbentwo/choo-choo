@@ -568,7 +568,7 @@ export function ContinueSettingsSection() {
       {row('Keep Mac awake while work is waiting', 'Stops idle sleep until Up next has started. A closed lid still sleeps; the queue then starts when the Mac wakes.', <input type="checkbox" checked={cs.keepAwake} onChange={(e) => save({ keepAwake: e.target.checked })} />)}
       {row('Notify me when Up next starts after a reset', undefined, <input type="checkbox" checked={cs.notify} onChange={(e) => save({ notify: e.target.checked })} />)}
       <div className="px-5 py-3.5 text-[12px] text-faint">
-        Choo Choo only resumes after the reset time Claude gives and after Claude Code's /usage shows the window open again. It never retries a refused window or switches accounts. Codex chats are not paused or resumed yet.
+        Choo Choo only resumes after the reset time Claude gives and after Claude Code's /usage shows the window open again. It never retries a refused window or switches accounts. Non-Claude provider chats (Google, OpenAI) are not paused or resumed yet.
       </div>
     </>
   )

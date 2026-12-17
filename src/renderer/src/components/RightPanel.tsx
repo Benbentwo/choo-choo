@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { TitleBarSpacer } from './TitleBarSpacer'
 import { createPortal } from 'react-dom'
+import { isClaudeModel } from '@shared/models'
 import type { CheckRun, FileChange, PrComment, PrInfo, Workspace } from '@shared/types'
 import { canUpdateBranch, fixChecksPrompt, nextPrAction, resolveConflictsPrompt, summarizeChecks } from '@shared/prStatus'
 import { feedbackWhere, freshFeedback, loginKey, readableBody, withoutIgnored } from '@shared/prComments'
@@ -435,7 +436,7 @@ function PrButton({ ws, hasChanges }: { ws: Workspace; hasChanges: boolean }) {
     try {
       const chat = st.chats.find((c) => c.id === chatId)
       const { extras } = st.settings
-      const reviewFirst = extras.agents.reviewer && extras.reviewBeforePr && chat?.model !== 'codex'
+      const reviewFirst = extras.agents.reviewer && extras.reviewBeforePr && (!chat || isClaudeModel(chat.model))
       const base = ws.stack ? prBaseFor(ws.stack, ws.branch, repo?.defaultBranch ?? 'main') : targetBranch(ws)
       await window.api.sendMessage(chatId, prPrompt(ws, base, draft, reviewFirst))
     } catch (e) {

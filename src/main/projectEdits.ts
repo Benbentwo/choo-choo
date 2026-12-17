@@ -4,7 +4,9 @@
  * the window and, through it, add-ons (addonHost.appEvent). Kept out of index.ts so it can be tested.
  */
 import { randomUUID } from 'node:crypto'
+import { MODEL_IDS } from '@shared/models'
 import { cleanRoleModels } from '@shared/roleModels'
+export { MODEL_IDS }
 import type { Chat, RepoGroup, Workspace } from '@shared/types'
 import * as store from './store'
 
@@ -17,7 +19,6 @@ export interface Deps {
   checkThreadResolve(threadId: string): void
 }
 
-export const MODEL_IDS = ['opus', 'fable', 'sonnet', 'haiku', 'codex'] as const
 export const EFFORT_IDS = ['low', 'medium', 'high', 'xhigh', 'max'] as const
 
 // Opens a workspace in a project (or takes it out of one with null): it moves under the project in the

@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from '
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { z } from 'zod'
+import { MODEL_IDS } from '@shared/models'
 import type { Chat, ChatItem, CheckRun, PrInfo, Repo, RepoGroup, Workspace, WorkspaceSource } from '@shared/types'
 import * as store from './store'
 import * as git from './git'
@@ -393,7 +394,7 @@ export function queryOptions(
         task: z.string().describe('Complete instructions for the agent. It cannot see this conversation.'),
         ...(scope.group ? { repo: z.string().describe(`Which repository: ${repoNames().join(', ')}, or one you added with add_repo_to_project.`) } : {}),
         where: z.enum(['local', 'cloud']).optional().describe('local (default) runs on this Mac. cloud runs in a Claude Code cloud session that keeps going with the Mac closed.'),
-        model: z.enum(['opus', 'fable', 'sonnet', 'haiku', 'codex']).optional().describe('Leave unset to use the model the person chose for this project\'s workspaces. Ignored in the cloud.'),
+        model: z.enum(MODEL_IDS).optional().describe('Leave unset to use the model the person chose for this project\'s workspaces. Ignored in the cloud.'),
         plan_first: z.boolean().optional().describe('Start in plan mode: the agent proposes a plan and waits instead of editing. Local only.'),
         pr: z.number().int().positive().optional().describe('Work on this existing pull request: the workspace checks out its branch.'),
         branch: z.string().optional().describe('Work on this existing branch on origin instead of a new one. Ignored when pr is set.'),

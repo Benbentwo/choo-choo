@@ -6,7 +6,7 @@ Choo Choo is an Electron app built with electron-vite. Three processes, one shar
 ┌──────────────────────────── Electron main (src/main, Node) ───────────────────────────┐
 │ index.ts  IPC handlers, window, menus, choo-choo:// links, startup jobs               │
 │ agent.ts  Claude turns via @anthropic-ai/claude-agent-sdk ─┐                         │
-│ codex.ts  Codex turns via the `codex` CLI                  │                         │
+│ provider.ts  CLI provider dispatch (gemini.ts, codex.ts)   │                         │
 │ extras.ts subagents + advisor  orchestrator.ts  reflect.ts │ spawn                   │
 │ git.ts  github.ts (gh CLI)  pty.ts (node-pty)  share.ts    ▼                         │
 │ store.ts  JSON state + per-chat items                 claude binary (unmodified)     │
@@ -26,7 +26,7 @@ Choo Choo is an Electron app built with electron-vite. Three processes, one shar
 - **Shared logic that needs tests and no Electron goes in `src/shared`** (themes, reflect prompt and parsing, review rules, system prompt builder). Main modules that must be testable keep Electron imports out (for example, `orchestrator.ts` takes a small `Host` interface).
 - **Add-on code never runs in main or the app window.** Add-ons get views and a background page in sandboxed frames and the host API in `addonApi.ts`; a new capability is a new method with a permission ([decision 0006](decisions/0006-add-ons-are-claude-code-plugins.md), [0007](decisions/0007-add-on-tools-run-in-a-background-page.md)).
 - **Theme colors and fonts live in `src/shared/themes.ts`.** Re-skin there, not in `styles.css`.
-- **Shell out to the user's tools** (`git`, `gh`, `codex`, `claude`) rather than reimplementing them. That reuses the user's existing auth.
+- **Shell out to the user's tools** (`git`, `gh`, `gemini`, `codex`, `claude`) rather than reimplementing them. That reuses the user's existing auth.
 
 ## Main process modules
 
@@ -38,7 +38,9 @@ Choo Choo is an Electron app built with electron-vite. Three processes, one shar
 | `agent.ts` | Runs a Claude turn with the Agent SDK: system prompt, permission mode, `canUseTool` prompts, resume/fork, streaming items to the renderer, auth hints |
 | `claudeBinary.ts` | Picks the Claude Code binary: bundled with the SDK (default) or the user's installed `claude` |
 | `models.ts` | Reads what the opus/sonnet/haiku aliases currently resolve to |
-| `codex.ts` | Runs Codex turns through the `codex` CLI |
+| `provider.ts`, `cliProvider.ts` | Unified CLI provider dispatch, binary resolution, temp image staging, and provider auth hints |
+| `gemini.ts` | Runs Gemini and Neon (`gemini-4-neon`) turns through the `gemini` CLI |
+| `codex.ts` | Runs Codex and Astra (`gpt-6.3-astra`) turns through the `codex` CLI |
 | `extras.ts` | Opt-in subagents (scout, reviewer, security reviewer, quick worker) and the advisor |
 | `orchestrator.ts` | Orchestrator chat for a repo or project group, its in-process MCP tools and memory file |
 | `reflect.ts` | Read-only reflection agent over a workspace's chats |

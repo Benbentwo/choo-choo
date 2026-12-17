@@ -3,6 +3,7 @@ import { useShallow } from 'zustand/react/shallow'
 import { PausedBanner } from './ContinueWork'
 import { ResolvedBanner } from './Projects'
 import ReactMarkdown from 'react-markdown'
+import { isClaudeModel } from '@shared/models'
 import type { Chat, ChatItem, ReviewFinding } from '@shared/types'
 import { findingWhere } from '@shared/prReview'
 import { useStore, reportError, removePermission, openDoc, modelLabel } from '../store'
@@ -426,7 +427,7 @@ const Item = memo(function Item({ item, chat, children, settled }: { item: ChatI
           {item.durationMs != null && ` · ${(item.durationMs / 1000).toFixed(0)}s`}
           {item.turns != null && ` · ${item.turns} turns`}
           {item.costUsd != null && <span title={API_PRICE_NOTE}>{` · $${item.costUsd.toFixed(2)} at API prices`}</span>}
-          {chat.model !== 'codex' && (
+          {isClaudeModel(chat.model) && (
             <>
               {' · '}
               <button className="underline-offset-2 hover:text-fg hover:underline" onClick={() => useStore.getState().set({ modal: 'usage', usageChat: chat.id })}>
@@ -782,7 +783,7 @@ function PlanItem({ item, chat }: { item: Extract<ChatItem, { kind: 'tool' }>; c
     <div className="my-3 rounded-xl border border-amber-500/40 bg-amber-500/5">
       <div className="flex items-center border-b border-amber-500/20 px-4 py-2 text-[12px] font-medium text-amber-400">
         <span className="flex-1">Plan</span>
-        {latest && chat.model !== 'codex' && (
+        {latest && isClaudeModel(chat.model) && (
           <button className="font-normal text-amber-400/80 hover:text-amber-300" title="Read, edit and compare versions of the plan beside the chat" onClick={() => openDoc(chat.workspaceId, { kind: 'plan', path: chat.id })}>
             Open as document
           </button>

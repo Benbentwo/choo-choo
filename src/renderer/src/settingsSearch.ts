@@ -38,7 +38,7 @@ const DUET_ON = 'Shown once Claude Duet is on.'
 
 export const SETTINGS_INDEX: SettingEntry[] = [
   // General
-  { section: 'general', label: 'Default model', keywords: 'opus sonnet haiku llm' },
+  { section: 'general', label: 'Default model', keywords: 'opus fable sonnet haiku gemini neon codex astra google openai claude provider llm' },
   { section: 'general', label: 'Default effort', keywords: 'thinking reasoning' },
   { section: 'general', label: 'Models in projects', hint: 'Model and thinking level for project chats, threads and the workspaces they start.', keywords: 'project chat thread workspace router sonnet opus effort thinking' },
   { section: 'general', label: 'Default permissions', hint: 'Full access, Auto, or ask before tools that change things.', keywords: 'approve allow bypass yolo auto mode prompt' },
@@ -47,7 +47,9 @@ export const SETTINGS_INDEX: SettingEntry[] = [
   { section: 'general', label: 'Spend cap per message', hint: 'Stop a run once it costs this many dollars.', keywords: 'budget cost dollars limit money' },
   { section: 'general', label: 'Branch prefix', hint: 'New workspaces branch as prefix/name.', keywords: 'git branch name username' },
   { section: 'general', label: 'Claude Code', hint: 'Bundled with the app or your installed claude.', keywords: 'binary cli installed bundled executable' },
-  { section: 'general', label: 'Anthropic API key', keywords: 'token login sign in sk-ant' },
+  { section: 'general', label: 'Anthropic API key', keywords: 'token login sign in sk-ant claude' },
+  { section: 'general', label: 'Gemini API key', hint: 'Optional API key for Gemini and Neon.', keywords: 'token login sign in google gemini neon aiza' },
+  { section: 'general', label: 'OpenAI API key', hint: 'Optional API key for Codex and Astra.', keywords: 'token login sign in openai codex astra gpt sk' },
   { section: 'general', label: 'Notifications', hint: 'Notify when an agent finishes while the app is in the background.', keywords: 'alert notify done finished macos banner' },
   { section: 'general', label: 'Sound when done', hint: 'A train sound or the system sound when an agent finishes.', keywords: 'sound audio alert chime train whistle horn bell finished' },
   { section: 'general', label: 'Sound when it needs you', hint: 'A train sound or the system sound when an agent asks or wants permission.', keywords: 'sound audio alert chime train whistle horn bell attention question permission' },

@@ -1,3 +1,5 @@
+import type { ModelId, ModelProvider } from './models'
+export type { ModelId, ModelProvider } from './models'
 import { DEFAULT_APPEARANCE, type AppearanceSettings } from './themes'
 import type { AlertSound } from './sounds'
 import type { ReflectProposal, ReflectResult } from './reflect'
@@ -261,8 +263,6 @@ export interface ShareStatus {
   visibility?: string
 }
 
-export type ModelId = 'opus' | 'fable' | 'sonnet' | 'haiku' | 'codex'
-
 /** What a Claude model alias resolves to right now, e.g. opus → Opus 5.5. */
 export interface ModelDetails {
   displayName: string
@@ -335,8 +335,10 @@ export interface Chat {
   planEditedAt?: number
   /** Extra folders the agent may read and edit. */
   additionalDirectories?: string[]
-  /** Codex thread, when this chat runs on Codex. */
+  /** Codex thread, when this chat runs on OpenAI's Codex CLI (Codex or Astra). */
   codexThreadId?: string
+  /** Gemini CLI session id, when this chat runs on Google's Gemini CLI (Gemini or Neon). */
+  geminiSessionId?: string
   /** UUID of the last session entry of the last finished turn. */
   lastUuid?: string
   /** Set by a revert: the next turn forks the session at this entry. */
@@ -630,6 +632,10 @@ export interface Settings extends AppearanceSettings {
   branchPrefix: string
   /** Optional. Without it the agent uses your Claude Code login. */
   anthropicApiKey: string
+  /** Optional. Without it Gemini and Neon use your Gemini CLI login. */
+  geminiApiKey?: string
+  /** Optional. Without it Codex and Astra use your Codex CLI login. */
+  openaiApiKey?: string
   notifications: boolean
   /** Sound when an agent finishes (shared/sounds.ts). Missing means the system notification sound. */
   soundDone?: AlertSound
@@ -831,6 +837,8 @@ export const DEFAULT_SETTINGS: Settings = {
   chatFormat: 'compact',
   branchPrefix: '',
   anthropicApiKey: '',
+  geminiApiKey: '',
+  openaiApiKey: '',
   notifications: true,
   orchestratorAutoUpdates: true,
   usageSavings: true,

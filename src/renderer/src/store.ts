@@ -4,6 +4,7 @@ import { readCachedAppearance } from './appearanceCache'
 import { actionTarget, type AddonAction, type AddonActionContext, type AddonActionPress, type AddonInfo, type PinStatus, type PinnedAddon } from '@shared/addons'
 import { defaultProjectFor, type InboxPr, type PrInbox } from '@shared/prInbox'
 import { NO_FILTERS, type PrFilters } from '@shared/prFilters'
+import { modelName } from '@shared/models'
 import type { Automation, AutomationRun } from '@shared/automations'
 import type { QueueItem, QueueTarget, ResetLog, UsageLimitState } from '@shared/continueWork'
 import { isTheirs, splitSuggestion, type CommentDest, type PrHeadSync, type PrReviewInfo } from '@shared/prReview'
@@ -1407,9 +1408,8 @@ export function ago(ts: number, now = Date.now()): string {
 
 /** Model name with its current version when known, e.g. "Opus 5.5". */
 export function modelLabel(id: ModelId, details = useStore.getState().modelDetails): string {
-  return details[id]?.displayName ?? MODEL_NAMES[id] ?? id
+  return details[id]?.displayName ?? modelName(id)
 }
-const MODEL_NAMES: Record<ModelId, string> = { opus: 'Opus', fable: 'Fable', sonnet: 'Sonnet', haiku: 'Haiku', codex: 'Codex' }
 
 export async function loadModelDetails() {
   try {

@@ -35,10 +35,13 @@ describe('models by role', () => {
     expect(pickFor('thread', s, group)).toEqual({ model: 'sonnet', effort: 'medium' })
     expect(pickFor('workspace', s, group)).toEqual({ model: 'fable', effort: 'max' })
   })
-  it('never runs a project or thread chat on Codex', () => {
-    const s = { defaultModel: 'codex' as const, defaultEffort: 'high' as const, roleModels: {} }
-    expect(pickFor('thread', s).model).toBe('opus')
-    expect(pickFor('workspace', s).model).toBe('codex')
+  it('never runs a project or thread chat on non-Claude providers', () => {
+    for (const model of ['codex', 'astra', 'gemini', 'neon'] as const) {
+      const s = { defaultModel: model, defaultEffort: 'high' as const, roleModels: {} }
+      expect(pickFor('router', s).model).toBe('opus')
+      expect(pickFor('thread', s).model).toBe('opus')
+      expect(pickFor('workspace', s).model).toBe(model)
+    }
   })
   it('keeps only known roles and values when saving', () => {
     const models = ['opus', 'sonnet'] as const

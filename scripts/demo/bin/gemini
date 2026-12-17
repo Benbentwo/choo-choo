@@ -1,0 +1,37 @@
+#!/usr/bin/env node
+// A stand-in for Google's Gemini CLI, for recording README GIFs. It speaks just enough of
+// `gemini --output-format stream-json` (init, message deltas, tool_use, tool_result, result) to play
+// one canned answer. It never reaches a model. See docs/demo-gifs.md.
+const { randomUUID } = require('node:crypto')
+
+const args = process.argv.slice(2)
+if (args.includes('--version')) {
+  process.stdout.write('0.74.0\n')
+  process.exit(0)
+}
+const flag = (name) => {
+  const i = args.indexOf(name)
+  return i >= 0 ? args[i + 1] : undefined
+}
+const model = flag('-m') ?? 'auto'
+const session = flag('--resume') ?? randomUUID()
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+const emit = (ev) => process.stdout.write(JSON.stringify({ timestamp: new Date().toISOString(), ...ev }) + '\n')
+
+const answer =
+  "Yes. Only the seat map has to wait.\n\n- `loadTrip` and `loadPrices` don't depend on anything, so they can start together.\n- `loadSeats` needs the trip's vehicle id, so it runs once `loadTrip` is back.\n- That makes two round trips instead of three."
+
+;(async () => {
+  const started = Date.now()
+  emit({ type: 'init', session_id: session, model })
+  await sleep(500)
+  emit({ type: 'tool_use', tool_name: 'read_file', tool_id: 'read-1', parameters: { file_path: 'src/api/seats.ts' } })
+  await sleep(900)
+  emit({ type: 'tool_result', tool_id: 'read-1', status: 'success', output: '' })
+  await sleep(400)
+  for (const word of answer.split(/(?<= )/)) {
+    emit({ type: 'message', role: 'assistant', content: word, delta: true })
+    await sleep(35)
+  }
+  emit({ type: 'result', status: 'success', stats: { input_tokens: 5200, output_tokens: 140, duration_ms: Date.now() - started } })
+})()

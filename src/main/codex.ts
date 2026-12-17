@@ -1,23 +1,25 @@
 import { spawn } from 'node:child_process'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import type { ChatItem, Effort } from '@shared/types'
-import { spawnPlan } from './shell'
 import { killTree } from './processTree'
+import { cliSpawnPlan, writeTempImages, type ProviderResult } from './cliProvider'
 
 export interface CodexRun {
   cwd: string
   prompt: string
+  /** Optional `-m <model>` value (e.g. `gpt-6.3-astra` for Astra). Omitted for Codex CLI's default model. */
+  model?: string
   effort: Effort
   /** Plan mode: read-only sandbox, no edits. */
   readOnly?: boolean
+  /** Extra directories the agent may read and edit (`--add-dir`). */
+  additionalDirectories?: string[]
   threadId?: string
   images: string[]
   env: Record<string, string>
   signal: AbortSignal
   onThread(id: string): void
+  onModel?(model: string): void
   /** Gets the Codex process id, so a stop that hangs can kill it. */
   onSpawn?(pid: number | undefined): void
   put(item: ChatItem): void
@@ -26,13 +28,22 @@ export interface CodexRun {
 /** How long Codex gets to stop after Ctrl-C before it is killed. */
 export const CODEX_KILL_MS = 5000
 
-/** Arguments for `codex exec --json`, resuming a thread when we have one. */
 /** Codex has no "max" effort; its highest is xhigh. */
 export function codexEffort(e: Effort): string {
   return e === 'max' ? 'xhigh' : e
 }
 
-export function codexArgs(o: { cwd: string; effort: Effort; readOnly?: boolean; threadId?: string; imagePaths: string[]; prompt: string }): string[] {
+/** Arguments for `codex exec --json`, resuming a thread when we have one. Runtime flags go before `resume`. */
+export function codexArgs(o: {
+  cwd: string
+  model?: string
+  effort: Effort
+  readOnly?: boolean
+  additionalDirectories?: string[]
+  threadId?: string
+  imagePaths: string[]
+  prompt: string
+}): string[] {
   const args = [
     'exec',
     '--json',
@@ -44,6 +55,8 @@ export function codexArgs(o: { cwd: string; effort: Effort; readOnly?: boolean; 
     '-c',
     `model_reasoning_effort="${codexEffort(o.effort)}"`
   ]
+  if (o.model) args.push('-m', o.model)
+  for (const dir of o.additionalDirectories ?? []) if (dir) args.push('--add-dir', dir)
   if (o.threadId) args.push('resume', o.threadId)
   for (const p of o.imagePaths) args.push('-i', p)
   args.push(o.prompt)
@@ -108,26 +121,29 @@ export function codexItem(ev: any, now = Date.now()): ChatItem | null {
   }
 }
 
-/** Runs one Codex turn. Resolves with usage when the turn completes; rejects on failure or abort. */
-export function runCodex(o: CodexRun): Promise<{ ok: boolean; usage?: { input_tokens: number; output_tokens: number } }> {
-  const dir = mkdtempSync(join(tmpdir(), 'choo-codex-'))
-  const imagePaths = o.images.map((url, i) => {
-    const m = url.match(/^data:image\/(png|jpeg|gif|webp);base64,(.+)$/)
-    if (!m) return null
-    const p = join(dir, `image-${i}.${m[1] === 'jpeg' ? 'jpg' : m[1]}`)
-    writeFileSync(p, Buffer.from(m[2], 'base64'))
-    return p
-  }).filter((p): p is string => !!p)
+/** Runs one Codex CLI turn (Codex or Astra). Resolves with usage when the turn completes; rejects on failure or abort. */
+export function runCodex(o: CodexRun): Promise<ProviderResult> {
+  const imgs = writeTempImages('choo-codex-', o.images)
 
   return new Promise((resolve, reject) => {
     // On Windows codex is an npm .cmd shim run through cmd.exe, which can't carry a multi-line
     // prompt: pass "-" and send the prompt on stdin instead.
     const win = process.platform === 'win32'
-    const args = codexArgs({ cwd: o.cwd, effort: o.effort, readOnly: o.readOnly, threadId: o.threadId, imagePaths, prompt: win ? '-' : o.prompt })
-    const plan = win ? spawnPlan('codex', args) : { file: 'codex', args, shell: false }
+    const args = codexArgs({
+      cwd: o.cwd,
+      model: o.model,
+      effort: o.effort,
+      readOnly: o.readOnly,
+      additionalDirectories: o.additionalDirectories,
+      threadId: o.threadId,
+      imagePaths: imgs.paths,
+      prompt: win ? '-' : o.prompt
+    })
+    const env = { ...process.env, ...o.env }
+    const plan = cliSpawnPlan('codex', args, { env })
     const proc = spawn(plan.file, plan.args, {
       cwd: o.cwd,
-      env: { ...process.env, ...o.env },
+      env,
       stdio: [win ? 'pipe' : 'ignore', 'pipe', 'pipe'],
       shell: plan.shell,
       windowsHide: true
@@ -137,7 +153,8 @@ export function runCodex(o: CodexRun): Promise<{ ok: boolean; usage?: { input_to
       proc.stdin?.end(o.prompt)
     }
     let stderr = ''
-    let result: { ok: boolean; usage?: { input_tokens: number; output_tokens: number } } = { ok: false }
+    let result: ProviderResult = { ok: false }
+    let seenModel = o.model
     o.onSpawn?.(proc.pid)
     let killTimer: ReturnType<typeof setTimeout> | undefined
     const onAbort = () => {
@@ -157,13 +174,23 @@ export function runCodex(o: CodexRun): Promise<{ ok: boolean; usage?: { input_to
         return
       }
       if (ev.type === 'thread.started' && ev.thread_id) o.onThread(ev.thread_id)
-      if (ev.type === 'turn.completed') result = { ok: true, usage: ev.usage }
+      if (typeof ev.model === 'string' && ev.model) {
+        seenModel = ev.model
+        o.onModel?.(ev.model)
+      }
+      if (ev.type === 'turn.completed') result = { ok: true, usage: ev.usage, model: seenModel }
       const item = codexItem(ev)
       if (item) o.put(item)
     })
     proc.on('error', (e) => {
       cleanup()
-      reject(new Error((e as NodeJS.ErrnoException).code === 'ENOENT' ? 'Codex CLI not found. Install it with `npm i -g @openai/codex` and run `codex login`.' : e.message))
+      reject(
+        new Error(
+          (e as NodeJS.ErrnoException).code === 'ENOENT'
+            ? 'Codex CLI not found. Install it with `npm i -g @openai/codex` and run `codex login`, or add an OpenAI API key in Settings.'
+            : e.message
+        )
+      )
     })
     proc.on('close', (code) => {
       cleanup()
@@ -174,7 +201,7 @@ export function runCodex(o: CodexRun): Promise<{ ok: boolean; usage?: { input_to
     function cleanup() {
       clearTimeout(killTimer)
       o.signal.removeEventListener('abort', onAbort)
-      rmSync(dir, { recursive: true, force: true })
+      imgs.cleanup()
     }
   })
 }

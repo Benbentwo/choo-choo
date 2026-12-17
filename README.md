@@ -259,7 +259,12 @@ Choo Choo is an open-source, community-driven option for people who want to keep
 - **Shared sessions.** Send a coworker a link to your workspace: branch, uncommitted changes and chats.
 - **Copy that pastes well.** Replies copy cleanly into Notion and Docs, or as Slack-ready text, and file links point at GitHub.
 - **Real terminals.** Setup, Run (⌘R) and terminal tabs per workspace, driven by `choo-choo.json` or `conductor.json`. Run on a command Claude suggests types it into the workspace terminal and sends the output back to Claude.
-- **Codex too.** Optionally run OpenAI's Codex CLI as a workspace agent.
+- **Gemini and Codex too.** A workspace chat can switch to Google's Gemini or Gemini 4 Neon through the Gemini CLI, or to OpenAI's Codex or GPT-6.3 Astra through the Codex CLI. The model menu groups them by provider, and each CLI uses its own sign-in or an API key in Settings.
+
+<p align="center">
+  <img src="docs/media/gifs/model-providers.gif" alt="A workspace chat answered by Claude. The model menu lists Claude, Google and OpenAI models in groups; picking Neon adds a Switched to model Neon line, and the next question is answered by Gemini 4 Neon in the same chat, with its file read shown as a tool call." width="900">
+</p>
+
 - **Keyboard first.** ⌘K search, ⌘T/⌘W tabs, ⌘B/⌘J panels, ⌘⇧U next unread.
 - **Native Mac app.** Signed and notarized builds for Apple silicon and Intel that update themselves, on a Stable or Beta channel. **What's new** shows what an update brings, and restarting waits for running chats; a chat that a restart cuts off picks up where it left off. Updates download in the background unless you turn that off, and a ready update's card can be dismissed: **Update** in the sidebar footer restarts into it later.
 
@@ -278,7 +283,7 @@ Choo Choo is an open-source, community-driven option for people who want to keep
 | | Conductor | Choo Choo |
 |---|---|---|
 | Source code | Closed | Open, MIT license |
-| Agents | Claude Code, Codex | Claude Code (official Agent SDK), Codex |
+| Agents | Claude Code, Codex | Claude Code (official Agent SDK), Codex, Gemini CLI |
 | Workspaces | Git worktrees | Git worktrees at `~/choo-choo/workspaces/<repo>/<city>` |
 | Repo scripts | `conductor.json` | `choo-choo.json`, falling back to `conductor.json` |
 | Env vars | `CONDUCTOR_*` | `CONDUCTOR_*`, plus `CHOO_*` aliases |
@@ -316,7 +321,7 @@ Choo Choo runs agents through Anthropic's official [Claude Agent SDK](https://do
 
 Your use of Claude is covered by Anthropic's terms for whichever sign-in you pick. Don't point Choo Choo at tools that reuse a Claude subscription by imitating Claude Code; that is against Anthropic's terms.
 
-Codex is optional: install the Codex CLI (`npm i -g @openai/codex`) and run `codex login`.
+Codex and Gemini are optional: install the Codex CLI (`npm i -g @openai/codex`) and run `codex login`, or the Gemini CLI (`npm i -g @google/gemini-cli`) and run `gemini` to sign in. Each can use an API key from Settings instead.
 
 ## How it works
 

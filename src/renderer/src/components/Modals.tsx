@@ -7,7 +7,8 @@ import { CUSTOM_OUTPUT_STYLE, DEFAULT_OUTPUT_STYLE, outputStyleLabel } from '@sh
 import { usageHistorySettings } from '@shared/usageHistory'
 import { IconFolder, IconLock } from '../icons'
 import { useStore, openGroupOrchestrator, addRepository, newWorkspace, refreshState, reportError, modelLabel } from '../store'
-import { EFFORT_LABEL, EFFORTS, MODELS, PERMISSIONS } from './Composer'
+import { MODEL_GROUPS, modelInfo } from '@shared/models'
+import { EFFORT_LABEL, EFFORTS, PERMISSIONS } from './Composer'
 import { RoleModelPickers } from './RoleModels'
 import { pickFor, roleModels, type RoleModels } from '@shared/roleModels'
 import { findSettingRow, matchCounts, searchSettings, type SettingEntry } from '../settingsSearch'
@@ -522,12 +523,16 @@ function SettingsModal({ onClose }: { onClose: () => void }) {
           <ExtrasSection extras={settings.extras} save={(patch) => void save({ extras: { ...settings.extras, ...patch } })} />
         ) : (
           <>
-            <Row label="Default model" hint={modelDetails[settings.defaultModel]?.description}>
+            <Row label="Default model" hint={modelDetails[settings.defaultModel]?.description ?? modelInfo(settings.defaultModel).description}>
               <select className={select} value={settings.defaultModel} onChange={(e) => void save({ defaultModel: e.target.value as Settings['defaultModel'] })}>
-                {MODELS.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {modelLabel(m.id, modelDetails)}
-                  </option>
+                {MODEL_GROUPS.map((g) => (
+                  <optgroup key={g.provider} label={g.label}>
+                    {g.models.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {modelLabel(m.id, modelDetails)}
+                      </option>
+                    ))}
+                  </optgroup>
                 ))}
               </select>
             </Row>
@@ -593,6 +598,12 @@ function SettingsModal({ onClose }: { onClose: () => void }) {
             </Row>
             <Row label="Anthropic API key" hint="Optional. Without one, agents use your own Claude login: run claude in Terminal and type /login to sign in.">
               <input type="password" className={`${select} w-44`} defaultValue={settings.anthropicApiKey} placeholder="sk-ant-…" onBlur={(e) => void save({ anthropicApiKey: e.target.value })} />
+            </Row>
+            <Row label="Gemini API key" hint="Optional. Without one, Gemini and Neon use your Gemini CLI login: run gemini in Terminal to sign in.">
+              <input type="password" className={`${select} w-44`} defaultValue={settings.geminiApiKey ?? ''} placeholder="AIza…" onBlur={(e) => void save({ geminiApiKey: e.target.value })} />
+            </Row>
+            <Row label="OpenAI API key" hint="Optional. Without one, Codex and Astra use your Codex CLI login: run codex login in Terminal to sign in.">
+              <input type="password" className={`${select} w-44`} defaultValue={settings.openaiApiKey ?? ''} placeholder="sk-…" onBlur={(e) => void save({ openaiApiKey: e.target.value })} />
             </Row>
             <Row label="Notifications" hint="Notify when an agent finishes while the app is in the background.">
               <input type="checkbox" checked={settings.notifications} onChange={(e) => void save({ notifications: e.target.checked })} />
