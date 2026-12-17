@@ -100,7 +100,15 @@ export const SETTINGS_INDEX: SettingEntry[] = [
   { section: 'reviews', label: 'Use project memory in AI reviews', hint: 'Draft review comments and Security review read it before they comment.', keywords: 'memory conventions project ai review' },
   { section: 'reviews', label: 'Learn from my edits to AI drafts', hint: 'What you changed or deleted becomes review lessons in that memory.', keywords: 'lessons memory feedback learn ai drafts edits' },
   { section: 'reviews', label: 'Check GitHub every', keywords: 'poll interval refresh minutes' },
-  { section: 'reviews', label: 'Notify me when someone asks for my review', hint: 'A notification when a PR newly asks for your review.', keywords: 'review request notification alert reviewer asked' },
+  { section: 'reviews', label: 'Notify me when someone asks for my review', hint: 'Desktop notifications when a PR newly asks for your or your team\'s review, assigns you, or mentions you.', keywords: 'review request notification alert reviewer asked team assigned mention desktop' },
+  { section: 'reviews', label: 'Direct review requests', hint: 'Someone asks for your review directly.', keywords: 'direct review request notification desktop' },
+  { section: 'reviews', label: 'Team review requests', hint: 'A PR is assigned to one of your GitHub teams.', keywords: 'team review request notification assigned codeowners desktop' },
+  { section: 'reviews', label: 'PRs assigned to me', hint: 'A new PR adds you as an assignee.', keywords: 'assigned assignee new pr notification desktop' },
+  { section: 'reviews', label: 'PRs that @mention me', hint: 'Someone @mentions you on a new PR.', keywords: 'mention @mention involved new pr notification desktop' },
+  { section: 'reviews', label: 'Notify me when my PR is reviewed', hint: 'Desktop notifications when someone reviews one of your open PRs.', keywords: 'my pr reviewed approved changes requested comment notification own pull request desktop' },
+  { section: 'reviews', label: 'Approved', hint: 'Someone approves your PR.', keywords: 'my pr approved review notification desktop' },
+  { section: 'reviews', label: 'Changes requested', hint: 'Someone requests changes on your PR.', keywords: 'my pr changes requested review notification desktop' },
+  { section: 'reviews', label: 'Review comments', hint: 'Someone leaves a comment-only review on your PR.', keywords: 'my pr review comments commented notification desktop' },
 
   // Projects
   { section: 'projects', label: 'Projects', hint: 'Your projects and their workspaces.', keywords: 'repos repositories remove delete workspaces manage' },

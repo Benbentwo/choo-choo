@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { PrComment, Workspace } from '@shared/types'
-import { useStore, setCodeComments, removeCodeComment, destOf, reportError, goToDraft, editCodeComment, reviewOrder, editFile, type CodeComment } from '../store'
+import { useStore, setCodeComments, removeCodeComment, destOf, reportError, goToDraft, editCodeComment, reviewOrder, editFile, setDraftEdit, clearDraftEdit, commitDraftEdit, type CodeComment } from '../store'
 import { IconBot, IconGithub, IconUp, IconX } from '../icons'
 import { keyLabel } from '../keys'
 import { discussDraft, findingDraft, stopDiscussing, useDraftDiscussions, useDraftReviewComments, useReview, type TaggedFinding } from '../review'
@@ -79,6 +79,8 @@ export function DiffView({ ws, file, line }: { ws: Workspace; file: string; line
   useDraftDiscussions(ws.id)
   const mine = (findings ?? []).filter((f) => f.file === file)
   const queued = useStore((s) => s.codeComments[ws.id]) ?? []
+  const draftEdits = useStore((s) => s.draftEdits[ws.id]) ?? {}
+  const chats = useStore((s) => s.chats)
   const queuedHere = queued.filter((c) => c.file === file)
   // Your GitHub review's drafts in order, across files, for Previous / Next on each one.
   const reviewDrafts = reviewOrder(queued)
@@ -116,6 +118,7 @@ export function DiffView({ ws, file, line }: { ws: Workspace; file: string; line
   useEffect(() => {
     setSel(null)
     setBsel(null)
+    setEditing(null)
   }, [ws.id, file])
   useEffect(() => {
     const up = () => setDragging(false)
@@ -405,13 +408,39 @@ export function DiffView({ ws, file, line }: { ws: Workspace; file: string; line
     const d = destOf(c)
     const problem = d === 'agent' ? draftProblem(c, target) : null
     const isEditing = editing?.id === c.id
+    const hasUnsaved = c.id in draftEdits
+    const unsavedText = hasUnsaved ? draftEdits[c.id] : undefined
+    const displayText = hasUnsaved ? unsavedText! : c.text
     const original = draftLines(c)
-    const hasSuggestion = /```suggestion/.test(c.text)
+    const hasSuggestion = /```suggestion/.test(displayText)
     const at = d === 'github' ? reviewDrafts.findIndex((x) => x.id === c.id) : -1
     const prev = at > 0 ? reviewDrafts[at - 1] : undefined
     const next = at >= 0 ? reviewDrafts[at + 1] : undefined
     const isCurrent = current === c.id
+    const reviewChatBusy = !!c.reviewChat && !c.discussing && chats.some((ch) => ch.id === c.reviewChat && ch.status === 'running')
     const nav = 'text-[12px] text-faint hover:text-fg disabled:opacity-40 disabled:hover:text-faint'
+    // Moving to another draft while editing saves any valid in-progress edit first so it isn't lost.
+    const navTo = (go: () => void) => {
+      if (isEditing || hasUnsaved) {
+        if (!commitDraftEdit(ws.id, c.id)) {
+          reportError(new Error('Finish or cancel your blank edit on this comment first.'))
+          return
+        }
+        if (isEditing) setEditing(null)
+      }
+      go()
+    }
+    const openDiscuss = () => {
+      if (discuss === c.id) return setDiscuss(null)
+      if (isEditing || hasUnsaved) {
+        if (!commitDraftEdit(ws.id, c.id)) {
+          reportError(new Error('Finish or cancel your blank edit before discussing this comment.'))
+          return
+        }
+        if (isEditing) setEditing(null)
+      }
+      setDiscuss(c.id)
+    }
     return (
       <div
         data-draft={c.id}
@@ -421,6 +450,11 @@ export function DiffView({ ws, file, line }: { ws: Workspace; file: string; line
           <span className="text-[12px] font-medium">{c.reviewChat ? (c.edited ? 'You, from AI draft' : 'AI draft') : 'You'}</span>
           {c.severity && <span className={`text-[10.5px] font-medium uppercase ${SEVERITY_STYLE[c.severity]}`}>{c.severity}</span>}
           <DestTag dest={d} label={d === 'github' ? 'Pending in your GitHub review' : undefined} />
+          {hasUnsaved && !isEditing && (
+            <span className="rounded bg-amber-400/15 px-1.5 text-[10.5px] font-medium text-amber-400" title="Your edits are kept here and will be saved on submit">
+              unsaved edit
+            </span>
+          )}
           {c.stale && (
             <span className="text-[11px] text-amber-400" title="New commits changed the lines this comment is on. Check it still applies.">
               code changed
@@ -432,6 +466,20 @@ export function DiffView({ ws, file, line }: { ws: Workspace; file: string; line
               Keep
             </button>
           )}
+          {hasUnsaved && !isEditing && (
+            <>
+              <button
+                className="text-[12px] font-medium text-amber-400 hover:text-fg disabled:opacity-40"
+                disabled={!unsavedText?.trim()}
+                onClick={() => commitDraftEdit(ws.id, c.id)}
+              >
+                Save edit
+              </button>
+              <button className="text-[12px] text-faint hover:text-fg" onClick={() => clearDraftEdit(ws.id, c.id)}>
+                Revert
+              </button>
+            </>
+          )}
           {!isEditing && c.side === 'new' && !hasSuggestion && d === 'github' && (
             <button className="text-[12px] text-faint hover:text-fg" title="Edit these lines into a GitHub suggested change" onClick={() => setEditing({ id: c.id, suggest: true })}>
               Suggest change
@@ -441,9 +489,7 @@ export function DiffView({ ws, file, line }: { ws: Workspace; file: string; line
             <button
               className="text-[12px] text-faint hover:text-fg"
               title="Talk this comment over with the review agent that wrote it. It can rewrite the comment, and your points feed the project's review lessons."
-              onClick={() => {
-                setDiscuss(discuss === c.id ? null : c.id)
-              }}
+              onClick={openDiscuss}
             >
               Discuss
             </button>
@@ -468,17 +514,23 @@ export function DiffView({ ws, file, line }: { ws: Workspace; file: string; line
         {isEditing ? (
           <DraftEditor
             text={c.text}
+            draftValue={unsavedText}
+            aiText={c.aiText}
             lines={c.start === c.end ? `line ${c.start}` : `lines ${c.start}-${c.end}`}
             original={original}
             suggest={editing?.suggest}
-            onCancel={() => setEditing(null)}
+            onChange={(t) => setDraftEdit(ws.id, c.id, t)}
+            onCancel={() => {
+              clearDraftEdit(ws.id, c.id)
+              setEditing(null)
+            }}
             onSave={(text) => {
               editCodeComment(ws.id, c.id, text)
               setEditing(null)
             }}
           />
         ) : (
-          <DraftText text={c.text} original={original} />
+          <DraftText text={displayText || c.text} original={original} />
         )}
         {(c.discussion?.length || discuss === c.id || c.discussing) && (
           <div className="mt-2 flex flex-col gap-1.5 border-t border-line pt-2" data-testid="draft-discussion">
@@ -498,27 +550,28 @@ export function DiffView({ ws, file, line }: { ws: Workspace; file: string; line
             )}
             {discuss === c.id && !c.discussing && (
               <DiffDiscussBox
+                busy={reviewChatBusy}
                 onClose={() => setDiscuss(null)}
                 onSend={(text) => void discussDraft(ws.id, c, text, original).catch(reportError)}
               />
             )}
           </div>
         )}
-        {at >= 0 && !isEditing && (
+        {at >= 0 && (
           <div className="mt-1.5 flex items-center gap-3 border-t border-line/60 pt-1.5" data-testid="draft-nav">
             <span className="text-[11.5px] text-faint">
               Draft {at + 1} of {reviewDrafts.length}
             </span>
             <span className="flex-1" />
-            <button className={nav} disabled={!prev} onClick={() => prev && goToDraft(ws.id, prev)}>
+            <button className={nav} disabled={!prev} onClick={() => prev && navTo(() => goToDraft(ws.id, prev))}>
               ‹ Previous
             </button>
             {next ? (
-              <button className="rounded-md border border-line px-2 py-0.5 text-[12px] text-muted hover:bg-hover hover:text-fg" onClick={() => goToDraft(ws.id, next)}>
+              <button className="rounded-md border border-line px-2 py-0.5 text-[12px] text-muted hover:bg-hover hover:text-fg" onClick={() => navTo(() => goToDraft(ws.id, next))}>
                 Next ›
               </button>
             ) : (
-              <button className="rounded-md border border-line px-2 py-0.5 text-[12px] text-muted hover:bg-hover hover:text-fg" title="The last draft: summary and Submit are in the Review tab" onClick={() => useStore.getState().set({ rightTab: 'review' })}>
+              <button className="rounded-md border border-line px-2 py-0.5 text-[12px] text-muted hover:bg-hover hover:text-fg" title="The last draft: summary and Submit are in the Review tab" onClick={() => navTo(() => useStore.getState().set({ rightTab: 'review' }))}>
                 Ready to submit ›
               </button>
             )}
@@ -870,10 +923,10 @@ function DiffCommentComposer({
 }
 
 /** Keeps draft-discussion typing state isolated from the diff table. */
-function DiffDiscussBox({ onClose, onSend }: { onClose: () => void; onSend: (text: string) => void }) {
+function DiffDiscussBox({ busy, onClose, onSend }: { busy?: boolean; onClose: () => void; onSend: (text: string) => void }) {
   const [note, setNote] = useState('')
   const send = () => {
-    if (!note.trim()) return
+    if (!note.trim() || busy) return
     onSend(note)
     setNote('')
   }
@@ -893,11 +946,12 @@ function DiffDiscussBox({ onClose, onSend }: { onClose: () => void; onSend: (tex
           } else if (e.key === 'Escape') onClose()
         }}
       />
-      <div className="flex justify-end gap-2 text-[12px]">
+      <div className="flex items-center justify-end gap-2 text-[12px]">
+        {busy && <span className="mr-auto text-[11.5px] text-warn">Review agent is busy answering another note…</span>}
         <button className="text-muted hover:text-fg" onClick={onClose}>
           Close
         </button>
-        <button className={`rounded-md px-2 py-0.5 font-medium disabled:opacity-40 ${DEST_BUTTON.agent}`} disabled={!note.trim()} onClick={send}>
+        <button className={`rounded-md px-2 py-0.5 font-medium disabled:opacity-40 ${DEST_BUTTON.agent}`} disabled={!note.trim() || busy} onClick={send}>
           Send
         </button>
       </div>

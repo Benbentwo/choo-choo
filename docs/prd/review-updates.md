@@ -5,7 +5,7 @@
 | Status | Shipped (PRs #100, #101, #102); new review request notifications (PR #117) |
 | Owner | Choo Choo maintainers |
 | Requested by | Ben, 2026-11-12 |
-| Last updated | 2026-11-13 |
+| Last updated | 2026-12-16 |
 
 ## Problem
 
@@ -44,7 +44,7 @@ Keep quiet about: merges from the base branch (on), rebases that leave the chang
 
 **Notifications.** One macOS notification per PR that changed for you, naming who and why. Clicking it opens the PR in a workspace on the Review tab with Since your review on. Optional quiet hours.
 
-**New review requests** (opt-in, added 2026-11-13). Settings › Reviews › "Notify me when someone asks for my review" (off by default) sends a macOS notification when a PR newly asks for your review: "Review requested: #482 Show trip weather on the itinerary", "maya-chen asked for your review. trailhead/web". Clicking it opens the PR in a workspace on the Review tab. Only requests that appear after a check count: the first check after launch, or after turning the setting on, remembers the PRs already waiting and says nothing. PRs you already reviewed are left to "I'm asked to review again", and your own PRs never count. A request that drops off the list for a day is forgotten, so being asked again later notifies again; one failed check doesn't. Quiet hours apply. The list of requests seen lives in the app state as `reviewRequests` (`newRequests` in `src/shared/reviewWatch.ts`) and is dropped when the setting is off.
+**New PRs you're part of & reviews on your PRs** (added 2026-11-13; fine-grained team, assigned/mentioned & own-PR reviewed notifications 2026-12-16). Settings › Reviews › "Notify me when someone asks for my review" (on by default; also toggled in one click from the bell button on the PRs page) sends desktop notifications with individual toggles for **Direct review requests**, **Team review requests**, **PRs assigned to me**, and **PRs that @mention me** (e.g. "Review requested: #482 …", "Team review requested: #482 …", "Assigned to PR: #482 …", or "Mentioned on PR: #482 …"). "Notify me when my PR is reviewed" (on by default) sends desktop notifications with individual toggles for **Approved**, **Changes requested**, and **Review comments** on your own open PRs. Hidden orgs and repos ("Repos to watch") stay quiet for every PR notification. Clicking any notification opens the PR in a workspace on the Review tab. First launch quietly records the existing backlog so turning notifications on never spams older PRs. Quiet hours apply.
 
 **When it checks.** Every 2 minutes by default; 1, 2 and 5 minutes are offered and any number of minutes from 1 to 120 can be typed. It also checks when you open the PRs page, when you open a workspace on a PR you review, and when the window comes to the front.
 

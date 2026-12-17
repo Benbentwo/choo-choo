@@ -94,8 +94,8 @@ export function ReviewSettingsSection({
     disabled?: boolean;
   }) => <CheckRow {...p} r={r} set={set} />;
 
-  // Quiet hours cover both kinds of notification.
-  const quietOff = !r.onNewRequest && (off || !r.osNotify);
+  // Quiet hours cover all kinds of PR notifications.
+  const quietOff = !r.onNewRequest && !r.onMyPrReviewed && (off || !r.osNotify);
 
   return (
     <div>
@@ -111,10 +111,69 @@ export function ReviewSettingsSection({
         }
       >
         <div className="text-[12px] text-faint">
-          A macOS notification when a new PR asks for your review. Clicking it
-          opens the PR on the Review tab. PRs already waiting when you turn
-          this on stay quiet.
+          Desktop notifications when a new PR asks for your or your team's
+          review, assigns you, or mentions you. Clicking one opens the PR on the
+          Review tab. PRs already waiting when you turn this on stay quiet.
         </div>
+        {Check({
+          k: "onDirectRequests",
+          label: "Direct review requests",
+          hint: "Someone asks for your review directly.",
+          disabled: !r.onNewRequest,
+        })}
+        {Check({
+          k: "onTeamRequests",
+          label: "Team review requests",
+          hint: "A PR is assigned to one of your GitHub teams.",
+          disabled: !r.onNewRequest,
+        })}
+        {Check({
+          k: "onAssigned",
+          label: "PRs assigned to me",
+          hint: "A new PR adds you as an assignee.",
+          disabled: !r.onNewRequest,
+        })}
+        {Check({
+          k: "onMentioned",
+          label: "PRs that @mention me",
+          hint: "Someone @mentions you on a new PR.",
+          disabled: !r.onNewRequest,
+        })}
+      </Group>
+
+      <Group
+        title="Notify me when my PR is reviewed"
+        toggle={
+          <input
+            type="checkbox"
+            aria-label="My PR reviewed"
+            checked={r.onMyPrReviewed}
+            onChange={(e) => set({ onMyPrReviewed: e.target.checked })}
+          />
+        }
+      >
+        <div className="text-[12px] text-faint">
+          Desktop notifications when someone submits a review on one of your
+          open PRs. Clicking one opens that PR's workspace.
+        </div>
+        {Check({
+          k: "onMyPrApproved",
+          label: "Approved",
+          hint: "Someone approves your PR.",
+          disabled: !r.onMyPrReviewed,
+        })}
+        {Check({
+          k: "onMyPrChangesRequested",
+          label: "Changes requested",
+          hint: "Someone requests changes on your PR.",
+          disabled: !r.onMyPrReviewed,
+        })}
+        {Check({
+          k: "onMyPrCommented",
+          label: "Review comments",
+          hint: "Someone leaves a comment-only review on your PR.",
+          disabled: !r.onMyPrReviewed,
+        })}
       </Group>
 
       <Group

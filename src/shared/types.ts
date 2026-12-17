@@ -12,7 +12,7 @@ import type { Layout, SavedLayout } from './layout'
 import type { AddonActionContext, AddonCallResult, AddonContext, AddonDevResult, AddonGrant, AddonInfo, AddonReloaded, AddonSource, AvailableAddon, AddonAppEvent, AddonToolCall, PinStatus } from './addons'
 import type { PrDiffTarget, PrHeadSync, PrReviewInfo, ReviewDraft, ReviewEvent } from './prReview'
 import type { Interdiff, ReviewSettings } from './reviewUpdates'
-import type { RequestSeen, ReviewWatchState } from './reviewWatch'
+import type { MyPrReviewState, RequestSeen, ReviewWatchState } from './reviewWatch'
 import type { LinkContext } from './linkHref'
 import type { LinkPreview } from './githubLink'
 import type { ChatInterrupt } from './restart'
@@ -882,6 +882,8 @@ export interface AppState extends WhatsNewSeen {
   reviewWatch?: ReviewWatchState
   /** New review requests: PRs asking for your review at recent looks (shared/reviewWatch.ts). Unset until the setting is on. */
   reviewRequests?: RequestSeen
+  /** Reviews seen on your own open PRs, so each new review notifies once (shared/reviewWatch.ts). */
+  myPrReviews?: MyPrReviewState
   /** Where the PR inbox stood at the last GitHub poll, for GitHub-event automations. */
   githubWatch?: GithubWatchState
   /** Up next: what starts, in order, when the usage window resets. */

@@ -17,6 +17,7 @@ import { appendDraft } from './components/Composer'
 import { keyLabel } from './keys'
 import { toggleTerminal } from './components/PaneToggle'
 import { playSound } from './sounds'
+import { useAllDraftDiscussions } from './review'
 
 const PrInboxPage = lazy(() => import('./components/PrInbox').then((m) => ({ default: m.PrInboxPage })))
 const AutomationsPage = lazy(() => import('./components/Automations').then((m) => ({ default: m.AutomationsPage })))
@@ -77,6 +78,7 @@ export function App() {
     })
   )
   useAppearance()
+  useAllDraftDiscussions()
   useShareRefresh(ws)
   const expanded = rightExpanded && rightOpen && panesShown && hasLayout
 

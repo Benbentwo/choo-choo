@@ -711,6 +711,31 @@ const scenes = {
       await d.shot?.('2-neon-answer')
     }),
 
+  // The bell on the PRs page: which new PRs and which reviews of your own PRs send a desktop notification.
+  'pr-notifications': () =>
+    record('pr-notifications', { gh: 'prs.json' }, async (d) => {
+      await d.wait(600)
+      await d.click(d.side('PRs'))
+      await d.page.getByText('Show trip weather on the itinerary').waitFor()
+      await d.wait(1400)
+      await d.click(d.page.getByTestId('pr-notifications-button'))
+      const pop = d.page.getByTestId('pr-notifications-popover')
+      await pop.waitFor()
+      await d.wait(1200)
+      await d.shot?.('1-bell')
+      await d.moveTo(pop.getByText('Team requests', { exact: true }))
+      await d.wait(500)
+      await d.click(pop.getByText('Team requests', { exact: true }))
+      await d.wait(900)
+      await d.moveTo(pop.getByText('When my PR is reviewed', { exact: true }))
+      await d.wait(700)
+      await d.click(pop.getByText('Comments', { exact: true }))
+      await d.wait(1000)
+      await d.shot?.('2-toggled')
+      await d.moveTo(pop.getByText('All review settings…', { exact: true }))
+      await d.wait(1200)
+    }),
+
   // An update's card is dismissed before it downloads; the footer's Update button downloads it, then
   // restarts into it, with the card hidden until the restart.
   'update-dismiss': () =>

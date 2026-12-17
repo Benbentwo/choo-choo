@@ -36,6 +36,51 @@ describe('parsePrInbox', () => {
     expect(parsePrInbox({})).toEqual([])
     expect(parsePrInbox({ data: { review: { nodes: null } } })).toEqual([])
   })
+
+  it('tells direct review requests from team-only review requests', () => {
+    const prs = parsePrInbox({
+      data: {
+        viewer: { login: 'Alex' },
+        review: {
+          nodes: [
+            node('a/one', 10, '2026-11-05T00:00:00Z', {
+              reviewRequests: { nodes: [{ requestedReviewer: { __typename: 'Team', slug: 'frontend', name: 'Frontend' } }] }
+            }),
+            node('a/one', 11, '2026-11-06T00:00:00Z', {
+              reviewRequests: {
+                nodes: [
+                  { requestedReviewer: { __typename: 'User', login: 'alex' } },
+                  { requestedReviewer: { __typename: 'Team', slug: 'core' } }
+                ]
+              }
+            })
+          ]
+        }
+      }
+    })
+    expect(prs.find((p) => p.number === 10)).toMatchObject({ requestedDirectly: false, requestedTeams: ['frontend'] })
+    expect(prs.find((p) => p.number === 11)).toMatchObject({ requestedDirectly: true, requestedTeams: ['core'] })
+  })
+
+  it('parses mentioned and assigned PRs, marking the assigned ones', () => {
+    const prs = parsePrInbox({
+      data: {
+        viewer: { login: 'Alex' },
+        assigned: { nodes: [node('a/one', 20, '2026-11-05T00:00:00Z')] },
+        involved: { nodes: [node('a/one', 20, '2026-11-05T00:00:00Z'), node('a/one', 21, '2026-11-06T00:00:00Z')] }
+      }
+    })
+    expect(prs.find((p) => p.number === 20)).toMatchObject({ roles: ['involved'], assignedToMe: true })
+    expect(prs.find((p) => p.number === 21)).toMatchObject({ roles: ['involved'] })
+    expect(prs.find((p) => p.number === 21)?.assignedToMe).toBeUndefined()
+  })
+
+  it('looks for mentions and assignments, not every PR you commented on', () => {
+    const q = prInboxQuery('involved', 50)
+    expect(q).toContain('mentions:@me')
+    expect(q).toContain('assigned: search(query: "is:open is:pr archived:false assignee:@me -author:@me')
+    expect(q).not.toContain('involves:@me')
+  })
 })
 
 describe('groupByRepo', () => {

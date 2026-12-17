@@ -19,9 +19,30 @@ describe('draft discussions', () => {
     expect(parseDraftReply(text)).toEqual({ reply: 'Fair point, softened it.', update: { message: 'Consider `count` here.', suggestion: 'const count = 1' } })
   })
 
+  it('supports 4-backtick fences, body alias, suggestion-only updates, and trailing prose', () => {
+    const fenced = 'Updated.\n\n````draft-comment\n{"body": "Use code block", "suggestion": "```ts\\nconst x = 1\\n```"}\n````\n\nLet me know if you want tweaks.'
+    expect(parseDraftReply(fenced)).toEqual({
+      reply: 'Updated.\n\nLet me know if you want tweaks.',
+      update: { message: 'Use code block', suggestion: '```ts\nconst x = 1\n```' }
+    })
+    const suggOnly = 'Just the fix:\n```draft-comment\n{"message": "", "suggestion": "const y = 2"}\n```'
+    expect(parseDraftReply(suggOnly)).toEqual({ reply: 'Just the fix:', update: { message: '', suggestion: 'const y = 2' } })
+  })
+
   it('keeps the comment when there is no block or it is broken', () => {
     expect(parseDraftReply('It stays: the null check matters.')).toEqual({ reply: 'It stays: the null check matters.' })
     expect(parseDraftReply('Hmm\n```draft-comment\nnot json\n```').update).toBeUndefined()
+  })
+
+  it('preserves a draft-comment block emitted in an earlier assistant item of the same turn', () => {
+    const items: ChatItem[] = [
+      { id: '1', kind: 'user', text: discussPrompt({ id: 'd1', turn: 't1', where: 'a.ts:1', text: 'old', note: 'soften' }), ts: 1 },
+      { id: '2', kind: 'assistant', text: 'Softened it.\n\n```draft-comment\n{"message": "Soft version"}\n```', ts: 2 },
+      { id: '3', kind: 'assistant', text: 'All set.', ts: 3 }
+    ]
+    const r = discussionReply(items, 'd1', 't1')
+    expect(r.sent).toBe(true)
+    expect(parseDraftReply(r.text!)).toEqual({ reply: 'Softened it.\n\nAll set.', update: { message: 'Soft version' } })
   })
 
   it('finds the answer to one turn, never an earlier turn\'s', () => {

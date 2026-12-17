@@ -5,7 +5,7 @@
 | Status | Shipped (PR #84; pending github.com reviews #187, #189) |
 | Owner | Claude |
 | Requested by | Ben, 2026-11-10 |
-| Last updated | 2026-12-03 |
+| Last updated | 2026-12-16 |
 
 ## Problem
 
@@ -46,11 +46,11 @@ Three cases:
 - **A suggestion from an existing comment.** A draft in your GitHub review without a suggestion (your own, or an AI draft) has Suggest change, which opens its editor with the lines ready to edit; Edit has the same button. A GitHub thread that isn't outdated, from a person or a bot, has Suggest change next to Reply: a reply holding a suggestion for the thread's lines, edited the same way.
 
   > we should have better support for suggested code diffs natively, + code blocks and github formatting here. (Ben, 2026-12-03)
-- **Discussing an AI draft.** An AI draft has Discuss: a box under it to push back or ask why. The note goes to the review chat that wrote the draft, which answers under the draft and, when the comment should change, rewrites it (message and suggestion). If that chat stops or fails without answering, the draft says so; Stop waiting gives the box back. A rewritten draft counts as edited, so a new review run keeps it, and what you said goes into the review lessons when you submit ([Review memory](review-memory.md)).
+- **Discussing an AI draft.** An AI draft has Discuss: a box under it to push back or ask why. The note goes to the review chat that wrote the draft, which answers under the draft and, when the comment should change, rewrites it (message and suggestion). In-progress edits on the draft are committed before sending so the agent always sees your latest wording, and sending is gated while the review chat is busy so two draft discussions never collide. Answers apply across all workspaces even when the diff is closed or you switch to the review chat, and Submit waits while an agent update is in flight. If that chat stops or fails without answering, the draft says so; Stop waiting gives the box back. A rewritten draft counts as edited, so a new review run keeps it, and what you said goes into the review lessons when you submit ([Review memory](review-memory.md)).
 
   > If a "review" button comment is made i should be able to discuss with the agent, and have it update it's comment (this should also possibly teach the project memory of PR) (Ben, 2026-12-03)
 - **Comments read as on GitHub.** Drafts, findings, GitHub threads and their replies render as GitHub-flavored Markdown (code blocks, inline code, lists, tables, links). A suggestion block shows as a diff: the lines it replaces in red, the suggested lines in green.
-- **Drafts in the diff.** A saved comment shows on its line tagged "Pending in your GitHub review" or "Queued for the agent", with Edit, Move to the other destination, and remove.
+- **Drafts in the diff.** A saved comment shows on its line tagged "Pending in your GitHub review" or "Queued for the agent", with Edit, Move to the other destination, and remove. In-progress edits live in the store (`draftEdits`) so switching files, stepping through drafts with Previous/Next, or pressing Submit in the Review tab never loses edits or posts an older version: valid unsaved edits are shown clearly in both panes and saved automatically on Submit (blank edits block Submit instead). Re-anchoring drafts when new PR commits arrive updates only line numbers, commit and stale state, never overwriting concurrent text edits.
 - **Review tab.** "Your GitHub review" lists the drafts, takes an optional summary and Comment, Approve or Request changes (Approve and Request changes only on someone else's PR), and has Submit review to GitHub and Discard. After posting it shows "Review posted to GitHub" with a link. "Queued for the agent" lists agent comments with Send to agent; the chat box sends them too.
 - **Agent on someone else's PR.** Agent comments and Ask agent tell the agent not to commit or push, and to answer or draft a GitHub suggestion instead.
 - **Agent findings.** Each finding in the diff has "Add to my review" (someone else's PR) or "Add to GitHub review" and Fix (your own). Adding copies it into your review as a draft you can edit.

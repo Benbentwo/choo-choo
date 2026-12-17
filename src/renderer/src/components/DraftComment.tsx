@@ -1,4 +1,4 @@
-import { Children, isValidElement, useMemo, useState, type ComponentProps, type ReactNode } from 'react'
+import { Children, isValidElement, useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from 'react'
 import ReactMarkdown, { type Components } from 'react-markdown'
 import { commentText, splitSuggestion } from '@shared/prReview'
 import { keyLabel, mod } from '../keys'
@@ -113,16 +113,67 @@ export function SuggestionEditor({ value, onChange, original, onRemove, autoFocu
 /**
  * Edits a draft comment: the message and, in its own box, the suggested change that replaces the
  * commented lines. Saving joins them back into one ```suggestion comment. ⌘↵ saves, Esc cancels.
- * `original` is the commented lines: Suggest change starts from them.
+ * `original` is the commented lines: Suggest change starts from them. `draftValue` restores an
+ * in-progress edit across pane/file switches, and `onChange` reports live edits to the store so
+ * switching tabs or clicking Submit can never silently post an old version.
  */
-export function DraftEditor({ text, lines, original, suggest, onSave, onCancel }: { text: string; lines?: string; original?: string[]; suggest?: boolean; onSave: (text: string) => void; onCancel: () => void }) {
-  const parts = splitSuggestion(text)
-  const [message, setMessage] = useState(parts.message)
-  const [suggestion, setSuggestion] = useState<string | null>(parts.suggestion ?? (suggest && original?.length ? original.join('\n') : null))
-  const ok = !!message.trim() || !!suggestion?.trim()
+export function DraftEditor({
+  text,
+  draftValue,
+  aiText,
+  lines,
+  original,
+  suggest,
+  onChange,
+  onSave,
+  onCancel
+}: {
+  text: string
+  draftValue?: string
+  aiText?: string
+  lines?: string
+  original?: string[]
+  suggest?: boolean
+  onChange?: (text: string) => void
+  onSave: (text: string) => void
+  onCancel: () => void
+}) {
+  const initial = splitSuggestion(draftValue ?? text)
+  const [message, setMessage] = useState(initial.message)
+  const [suggestion, setSuggestion] = useState<string | null>(initial.suggestion ?? (suggest && original?.length ? original.join('\n') : null))
+  const lastSaved = useRef(text)
+  // If the saved comment changes externally (e.g. the review agent rewrote it or it was saved in
+  // another pane) and there's no separate unsaved draft, sync the editor so Save can't overwrite it with stale text.
+  useEffect(() => {
+    if (text === lastSaved.current) return
+    lastSaved.current = text
+    if (draftValue === undefined) {
+      const next = splitSuggestion(text)
+      setMessage(next.message)
+      setSuggestion(next.suggestion ?? null)
+    }
+  }, [text, draftValue])
+  const updateMessage = (m: string) => {
+    setMessage(m)
+    onChange?.(commentText(m, suggestion))
+  }
+  const updateSuggestion = (s: string | null) => {
+    setSuggestion(s)
+    onChange?.(commentText(message, s))
+  }
+  const current = commentText(message, suggestion)
+  const ok = !!current
+  const canResetAi = !!aiText && current !== aiText
+  const resetToAi = () => {
+    if (!aiText) return
+    const next = splitSuggestion(aiText)
+    setMessage(next.message)
+    setSuggestion(next.suggestion ?? null)
+    onChange?.(aiText)
+  }
   const save = () => {
     if (!ok) return
-    onSave(commentText(message, suggestion))
+    onSave(current)
   }
   const keys = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter' && mod(e)) {
@@ -136,20 +187,25 @@ export function DraftEditor({ text, lines, original, suggest, onSave, onCancel }
   const field = 'w-full resize-y rounded-md border border-line bg-bg px-2 py-1.5 outline-none placeholder:text-faint'
   return (
     <div className="mt-1 flex flex-col gap-1.5" onKeyDown={keys}>
-      <textarea autoFocus={!suggest} rows={3} className={field} value={message} onChange={(e) => setMessage(e.target.value)} placeholder="Comment" />
+      <textarea autoFocus={!suggest} rows={3} className={field} value={message} onChange={(e) => updateMessage(e.target.value)} placeholder="Comment" />
       {suggestion !== null ? (
-        <SuggestionEditor autoFocus={suggest} value={suggestion} onChange={setSuggestion} original={original} onRemove={() => setSuggestion(null)} />
+        <SuggestionEditor autoFocus={suggest} value={suggestion} onChange={(v) => updateSuggestion(v)} original={original} onRemove={() => updateSuggestion(null)} />
       ) : (
         <button
           className="self-start rounded-md border border-line px-2 py-0.5 text-[12px] text-muted hover:bg-hover hover:text-fg"
           title={`Suggest the code that replaces ${lines ?? 'the commented lines'}`}
-          onClick={() => setSuggestion(original?.join('\n') ?? '')}
+          onClick={() => updateSuggestion(original?.join('\n') ?? '')}
         >
           <span className="font-mono text-[11px]">±</span> Suggest change
         </button>
       )}
       <div className="flex items-center justify-end gap-2 text-[12px]">
         <span className="mr-auto text-[11px] text-faint">{keyLabel('⌘↵ to save')}</span>
+        {canResetAi && (
+          <button className="text-muted hover:text-fg" title="Restore the comment the AI originally drafted" onClick={resetToAi}>
+            Reset to AI draft
+          </button>
+        )}
         <button className="text-muted hover:text-fg" onClick={onCancel}>
           Cancel
         </button>

@@ -33,6 +33,17 @@ async function startReview(ws: Workspace, kind: ReviewSource) {
   }
 }
 
+/** Opens the first changed file's diff in the workspace so the person can start reading code right away. */
+async function openFirstDiff(wsId: string) {
+  try {
+    const files = await window.api.getChanges(wsId)
+    if (files.length) openDoc(wsId, { kind: 'diff', path: files[0].path })
+    else useStore.getState().set({ rightTab: 'changes' })
+  } catch (e) {
+    reportError(e)
+  }
+}
+
 /**
  * The top of the Review tab: run an AI review. Draft review comments and the security review write their
  * findings straight into "Your GitHub review" below as drafts to edit, delete or submit; Claude Code's
@@ -41,6 +52,8 @@ async function startReview(ws: Workspace, kind: ReviewSource) {
 export function AgentReview({ ws }: { ws: Workspace }) {
   useDraftReviewComments(ws)
   const securityOn = useStore((s) => s.settings.extras.agents.securityReviewer)
+  const stats = useStore((s) => s.stats[ws.id])
+  const hasDiffOpen = useStore((s) => s.openDoc[ws.id]?.kind === 'diff')
   const review = usePrReview(ws)
   const open = review?.pr.state === 'OPEN'
   const { code, security } = useReview(ws.id)
@@ -53,6 +66,16 @@ export function AgentReview({ ws }: { ws: Workspace }) {
         <KindCard kind="code" primary onStart={() => void startReview(ws, 'code')} />
         {securityOn && <KindCard kind="security" onStart={() => void startReview(ws, 'security')} />}
         <KindCard kind="claude" onStart={() => void startReview(ws, 'claude')} />
+        {!hasDiffOpen && (stats?.files ?? 0) > 0 && (
+          <button
+            className="flex items-center justify-between rounded-lg border border-line px-3 py-2 text-left text-[12.5px] text-muted hover:bg-hover hover:text-fg"
+            onClick={() => void openFirstDiff(ws.id)}
+            data-testid="start-reading-diff"
+          >
+            <span>Read the changed files yourself</span>
+            <span className="text-[11.5px] text-faint">{plural(stats!.files, 'file')} ›</span>
+          </button>
+        )}
       </div>
     )
 
@@ -161,6 +184,7 @@ function KindCard({ kind, primary, onStart }: { kind: ReviewSource; primary?: bo
 function ReviewStatus({ ws, r, open }: { ws: Workspace; r: ReviewState; open: boolean }) {
   const chat = r.chat!
   const drafts = useStore((s) => (s.codeComments[ws.id] ?? []).filter((c) => c.reviewChat === chat.id).length)
+  const hasDiffOpen = useStore((s) => s.openDoc[ws.id]?.kind === 'diff')
   const status = r.running
     ? r.kind === 'claude'
       ? 'Reviewing…'
@@ -179,6 +203,11 @@ function ReviewStatus({ ws, r, open }: { ws: Workspace; r: ReviewState; open: bo
       <div className="flex items-center gap-2">
         <span className="text-[12px] font-medium">{REVIEW_KINDS[r.kind].name}</span>
         <span className={`min-w-0 flex-1 truncate text-[12px] ${r.running ? 'text-accent' : 'text-muted'}`}>{status}</span>
+        {r.running && !hasDiffOpen && (
+          <button className={link} title="Open the first changed file so you can read the code while the agent drafts comments" onClick={() => void openFirstDiff(ws.id)}>
+            Read diff
+          </button>
+        )}
         <button className={link} onClick={() => useStore.getState().setActiveChat(ws.id, chat.id)}>
           Open chat
         </button>

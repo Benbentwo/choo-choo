@@ -5,8 +5,9 @@ import { TitleBarSpacer } from './TitleBarSpacer'
 import { defaultProjectFor, withDefaultProject, groupByRepo, isReviewing, matchesFilter, orgsAndRepos, visiblePrs, type InboxPr, type PrFilter } from '@shared/prInbox'
 import { Popover } from './Popover'
 import { DEFAULT_SORT, NO_FILTERS, REVIEW, SORTS, STATUS, UPDATED, activeCount, applyPrFilters, buttonLabel, sortPrs, toggleValue, valuesWithCounts, type Option, type PrFilters } from '@shared/prFilters'
+import { normalizeReviewSettings, type ReviewSettings } from '@shared/reviewUpdates'
 import { useStore, refreshPrInbox, openPrWorkspace, reportError, setPrReposCollapsed } from '../store'
-import { IconDown, IconGear, IconGithub, IconPR, IconRight, IconSidebar } from '../icons'
+import { IconBell, IconDown, IconGear, IconGithub, IconPR, IconRight, IconSidebar } from '../icons'
 import { Menu, type MenuItem } from './Menu'
 import { ProjectIcon } from './ProjectIcon'
 import type { RepoGroup } from '@shared/types'
@@ -150,6 +151,7 @@ export function PrInboxPage() {
           <button className="rounded-md border border-line px-2.5 py-1 text-[12px] text-muted hover:bg-hover hover:text-fg disabled:opacity-50" disabled={prInboxLoading} onClick={() => void refreshPrInbox()} title="Reload from GitHub">
             {prInboxLoading ? 'Loading…' : 'Refresh'}
           </button>
+          <NotificationSettings />
           <WatchSettings prs={allPrs} hidden={hidden} />
         </div>
         <FilterRow prs={shown} filters={filters} setFilters={setFilters} sort={sort} setSort={pickSort} />
@@ -262,6 +264,14 @@ function PrRow({ pr, selected, opening, onSelect, onOpen, onAuthor }: { pr: Inbo
           <Checks state={pr.checks} />
           <Decision value={pr.reviewDecision} />
           {u?.myReview && <span>· {MY_REVIEW[u.myReview] ?? 'You reviewed'}</span>}
+          {pr.roles.includes('review') && pr.requestedDirectly === false && pr.requestedTeams && pr.requestedTeams.length > 0 && (
+            <span title={`Review requested from team: ${pr.requestedTeams.map((t) => `@${t}`).join(', ')}`}>
+              · team @{pr.requestedTeams[0]}
+              {pr.requestedTeams.length > 1 ? ` +${pr.requestedTeams.length - 1}` : ''}
+            </span>
+          )}
+          {!pr.roles.includes('review') && pr.assignedToMe && <span>· assigned to you</span>}
+          {!pr.roles.includes('review') && !pr.assignedToMe && pr.roles.includes('involved') && <span>· mentioned</span>}
           {pr.roles.includes('review') && pr.roles.includes('mine') && <span>· yours, review requested</span>}
           {ws && (
             <span className="text-accent" title={`Open in workspace ${ws.title}`}>
@@ -464,6 +474,108 @@ function RepoFilter({ prs, hidden }: { prs: InboxPr[]; hidden: string[] }) {
   )
 }
 
+
+/** The bell at the top right: one-click PR notification controls for you, your team, and your own PRs. */
+function NotificationSettings() {
+  const settings = useStore((s) => s.settings)
+  const r = normalizeReviewSettings(settings.reviews)
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null)
+  const active = r.onNewRequest || r.onMyPrReviewed || (r.notify && r.osNotify)
+  const save = async (patch: Partial<ReviewSettings>) => {
+    try {
+      useStore.getState().set({ settings: await window.api.saveSettings({ reviews: { ...r, ...patch } }) })
+    } catch (e) {
+      reportError(e)
+    }
+  }
+  return (
+    <>
+      <button
+        className={`relative rounded-md border border-line p-1.5 hover:bg-hover hover:text-fg ${anchor ? 'bg-hover text-fg' : active ? 'text-fg' : 'text-muted'}`}
+        title={active ? 'PR notifications are on' : 'Turn on PR notifications'}
+        aria-label="PR review notifications"
+        data-testid="pr-notifications-button"
+        onClick={(e) => setAnchor(anchor ? null : e.currentTarget)}
+      >
+        <IconBell width={14} height={14} />
+        {(r.onNewRequest || r.onMyPrReviewed) && <span className="absolute -top-0.5 -right-0.5 h-1.5 w-1.5 rounded-full bg-accent" />}
+      </button>
+      {anchor && (
+        <Popover anchor={anchor} align="right" onClose={() => setAnchor(null)}>
+          <div className="w-80 p-2.5 text-[12px]" data-testid="pr-notifications-popover">
+            <div className="px-1 font-medium text-fg">PR notifications</div>
+            <div className="mb-2 px-1 text-faint">Click any notification to open the PR in a workspace on the Review tab.</div>
+            <label className="flex cursor-pointer items-start gap-2 rounded px-1 py-1.5 hover:bg-hover">
+              <input type="checkbox" className="mt-[2px]" checked={r.onNewRequest} onChange={(e) => void save({ onNewRequest: e.target.checked })} />
+              <span>
+                <span className="font-medium text-fg">New PRs you're part of</span>
+                <span className="block text-faint">Desktop notifications for incoming PRs.</span>
+              </span>
+            </label>
+            <div className={`grid grid-cols-2 gap-x-2 pl-6 pr-1 pb-1 ${!r.onNewRequest ? 'opacity-50' : ''}`}>
+              <label className="flex cursor-pointer items-center gap-1.5 rounded py-0.5 text-muted hover:text-fg">
+                <input type="checkbox" disabled={!r.onNewRequest} checked={r.onDirectRequests} onChange={(e) => void save({ onDirectRequests: e.target.checked })} />
+                <span>Direct requests</span>
+              </label>
+              <label className="flex cursor-pointer items-center gap-1.5 rounded py-0.5 text-muted hover:text-fg">
+                <input type="checkbox" disabled={!r.onNewRequest} checked={r.onTeamRequests} onChange={(e) => void save({ onTeamRequests: e.target.checked })} />
+                <span>Team requests</span>
+              </label>
+              <label className="flex cursor-pointer items-center gap-1.5 rounded py-0.5 text-muted hover:text-fg">
+                <input type="checkbox" disabled={!r.onNewRequest} checked={r.onAssigned} onChange={(e) => void save({ onAssigned: e.target.checked })} />
+                <span>Assigned to me</span>
+              </label>
+              <label className="flex cursor-pointer items-center gap-1.5 rounded py-0.5 text-muted hover:text-fg">
+                <input type="checkbox" disabled={!r.onNewRequest} checked={r.onMentioned} onChange={(e) => void save({ onMentioned: e.target.checked })} />
+                <span>@Mentioned</span>
+              </label>
+            </div>
+            <label className="mt-0.5 flex cursor-pointer items-start gap-2 rounded px-1 py-1.5 hover:bg-hover">
+              <input type="checkbox" className="mt-[2px]" checked={r.onMyPrReviewed} onChange={(e) => void save({ onMyPrReviewed: e.target.checked })} />
+              <span>
+                <span className="font-medium text-fg">When my PR is reviewed</span>
+                <span className="block text-faint">Desktop notifications on your open PRs.</span>
+              </span>
+            </label>
+            <div className={`flex flex-wrap gap-x-3 gap-y-0.5 pl-6 pr-1 pb-1 ${!r.onMyPrReviewed ? 'opacity-50' : ''}`}>
+              <label className="flex cursor-pointer items-center gap-1.5 py-0.5 text-muted hover:text-fg">
+                <input type="checkbox" disabled={!r.onMyPrReviewed} checked={r.onMyPrApproved} onChange={(e) => void save({ onMyPrApproved: e.target.checked })} />
+                <span>Approved</span>
+              </label>
+              <label className="flex cursor-pointer items-center gap-1.5 py-0.5 text-muted hover:text-fg">
+                <input type="checkbox" disabled={!r.onMyPrReviewed} checked={r.onMyPrChangesRequested} onChange={(e) => void save({ onMyPrChangesRequested: e.target.checked })} />
+                <span>Changes requested</span>
+              </label>
+              <label className="flex cursor-pointer items-center gap-1.5 py-0.5 text-muted hover:text-fg">
+                <input type="checkbox" disabled={!r.onMyPrReviewed} checked={r.onMyPrCommented} onChange={(e) => void save({ onMyPrCommented: e.target.checked })} />
+                <span>Comments</span>
+              </label>
+            </div>
+            <label className="mt-0.5 flex cursor-pointer items-start gap-2 rounded px-1 py-1.5 hover:bg-hover">
+              <input type="checkbox" className="mt-[2px]" checked={r.notify && r.osNotify} onChange={(e) => void save(e.target.checked ? { notify: true, osNotify: true } : { osNotify: false })} />
+              <span>
+                <span className="font-medium text-fg">Updates on PRs you reviewed</span>
+                <span className="block text-faint">New code changes or replies, ignoring base-branch merges.</span>
+              </span>
+            </label>
+            <div className="mt-2 flex items-center justify-between border-t border-line pt-2 px-1">
+              <span className="text-[11px] text-faint">Checks every {r.pollMinutes} min</span>
+              <button
+                className="text-accent hover:underline"
+                onClick={() => {
+                  setAnchor(null)
+                  useStore.getState().set({ modal: 'settings', settingsTab: 'reviews' })
+                }}
+              >
+                All review settings…
+              </button>
+            </div>
+          </div>
+        </Popover>
+      )}
+    </>
+  )
+}
 
 /** The cogwheel at the top right: which orgs and repos this computer watches (Settings.prsHidden). */
 function WatchSettings({ prs, hidden }: { prs: InboxPr[]; hidden: string[] }) {

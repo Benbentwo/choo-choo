@@ -1,9 +1,9 @@
 import { useEffect, useMemo } from 'react'
 import type { Chat, ChatItem, ReviewFinding, Workspace } from '@shared/types'
-import { findingWhere, preparedText, suggestionBlock } from '@shared/prReview'
+import { commentText, findingWhere, preparedText, suggestionBlock } from '@shared/prReview'
 import { discussionReply, discussPrompt, isDiscussMessage, parseDraftReply } from '@shared/draftDiscussion'
 import { REVIEW_CRITERIA, SECURITY_RULES } from '@shared/agentRules'
-import { setCodeComments, useStore, type CodeComment } from './store'
+import { clearDraftEdit, commitDraftEdit, setCodeComments, useStore, type CodeComment } from './store'
 import { usePrDiffTarget, usePrReview } from './prReview'
 
 const SEVERITIES = new Set(['high', 'medium', 'low'])
@@ -270,21 +270,27 @@ export const fixMessage = (f: ReviewFinding) => `Fix this review finding in ${fi
 
 
 /**
- * Sends the person's note about an AI draft to the review chat that wrote it. The reply comes back
- * through useDraftDiscussions. `code` is the lines the draft is on.
+ * Sends the person's note about an AI draft to the review chat that wrote it. Commits any unsaved
+ * edit on that draft first so the agent always sees the latest version, and refuses while the review
+ * chat is busy so two draft discussions never collide. The reply comes back through useAllDraftDiscussions.
  */
 export async function discussDraft(wsId: string, c: CodeComment, note: string, code?: string[]) {
   const chatId = c.reviewChat
   if (!chatId || !note.trim()) return
+  const st0 = useStore.getState()
+  const chat = st0.chats.find((x) => x.id === chatId)
+  if (chat?.status === 'running') throw new Error('The review agent is busy answering another note. Wait for it to finish first.')
+  if (!commitDraftEdit(wsId, c.id)) throw new Error('Finish or cancel your blank edit on this comment first.')
   const st = useStore.getState()
+  const live = (st.codeComments[wsId] ?? []).find((x) => x.id === c.id) ?? c
   if (!st.items[chatId]) st.setItems(chatId, await window.api.getChatItems(chatId))
-  const where = `${c.file}:${c.start === c.end ? c.start : `${c.start}-${c.end}`}`
+  const where = `${live.file}:${live.start === live.end ? live.start : `${live.start}-${live.end}`}`
   const turn = crypto.randomUUID().slice(0, 8)
-  setCodeComments(wsId, (list) => list.map((x) => (x.id === c.id ? { ...x, discussing: turn, discussion: [...(x.discussion ?? []), { who: 'you', text: note.trim() }] } : x)))
+  setCodeComments(wsId, (list) => list.map((x) => (x.id === live.id ? { ...x, discussing: turn, discussion: [...(x.discussion ?? []), { who: 'you', text: note.trim() }] } : x)))
   try {
-    await window.api.sendMessage(chatId, discussPrompt({ id: c.id, turn, where, text: c.text, code, note: note.trim() }))
+    await window.api.sendMessage(chatId, discussPrompt({ id: live.id, turn, where, text: live.text, code, note: note.trim() }))
   } catch (e) {
-    stopDiscussing(wsId, c.id)
+    stopDiscussing(wsId, live.id)
     throw e
   }
 }
@@ -294,51 +300,91 @@ export function stopDiscussing(wsId: string, id: string, said?: string) {
   setCodeComments(wsId, (list) => list.map((x) => (x.id === id ? { ...x, discussing: undefined, ...(said ? { discussion: [...(x.discussion ?? []), { who: 'agent' as const, text: said }] } : {}) } : x)))
 }
 
+const fetchingDiscussionItems = new Set<string>()
+
+/** Applies any completed draft discussion replies for one workspace. */
+export function applyDraftDiscussions(wsId: string) {
+  const s = useStore.getState()
+  for (const c of s.codeComments[wsId] ?? []) {
+    if (!c.discussing || !c.reviewChat) continue
+    const chat = s.chats.find((x) => x.id === c.reviewChat)
+    if (!chat) {
+      stopDiscussing(wsId, c.id, 'The review chat is gone, so there was no answer.')
+      continue
+    }
+    if (chat.status === 'running') continue
+    const items = s.items[c.reviewChat]
+    if (!items) {
+      // Reload chat items from disk (e.g. after a restart or when DiffView wasn't open) so the answer isn't missed.
+      if (!fetchingDiscussionItems.has(c.reviewChat)) {
+        const cid = c.reviewChat
+        fetchingDiscussionItems.add(cid)
+        void window.api
+          .getChatItems(cid)
+          .then((it) => useStore.getState().setItems(cid, it))
+          .catch(() => {})
+          .finally(() => fetchingDiscussionItems.delete(cid))
+      }
+      continue
+    }
+    const r = discussionReply(items, c.id, c.discussing)
+    if (!r.sent) continue
+    if (r.text === null) {
+      // The turn ended (something followed the message) without an answer: stopped or failed.
+      if (r.followed) stopDiscussing(wsId, c.id, 'No answer: the review chat stopped. See it in the Review tab.')
+      continue
+    }
+    const { reply, update } = parseDraftReply(r.text)
+    const updatedText = update ? commentText(update.message, update.suggestion) : undefined
+    if (updatedText && updatedText !== c.text) clearDraftEdit(wsId, c.id)
+    setCodeComments(wsId, (list) =>
+      list.map((x) => {
+        if (x.id !== c.id) return x
+        const next = updatedText || x.text
+        const changed = next !== x.text
+        return {
+          ...x,
+          discussing: undefined,
+          discussion: [...(x.discussion ?? []), { who: 'agent' as const, text: reply || (changed ? 'Updated the comment.' : 'No change.') }],
+          ...(changed ? { text: next, edited: true, tldr: undefined } : {})
+        }
+      })
+    )
+  }
+}
+
 /**
- * Puts the review chat's answers into the drafts being discussed: the reply joins the discussion and,
- * when the agent rewrote the comment, the draft takes the new text (as an edit, so a rerun keeps it and
- * submitting can learn from it).
+ * Watches pending draft discussions across every workspace so answers and rewritten drafts apply
+ * immediately even when the diff is closed or the person switched to the review chat.
  */
-export function useDraftDiscussions(wsId: string) {
-  // A string, so the selector's result is stable between renders.
+export function useAllDraftDiscussions() {
   const sig = useStore((s) =>
-    (s.codeComments[wsId] ?? [])
-      .filter((c) => c.discussing && c.reviewChat)
-      .map((c) => `${c.id}:${s.chats.find((x) => x.id === c.reviewChat)?.status}:${s.items[c.reviewChat!]?.length ?? -1}`)
+    Object.entries(s.codeComments)
+      .flatMap(([wsId, list]) =>
+        list
+          .filter((c) => c.discussing && c.reviewChat)
+          .map((c) => `${wsId}:${c.id}:${c.discussing}:${s.chats.find((x) => x.id === c.reviewChat)?.status ?? 'gone'}:${s.items[c.reviewChat!]?.length ?? -1}`)
+      )
       .join('|')
   )
   useEffect(() => {
     if (!sig) return
-    const s = useStore.getState()
-    for (const c of s.codeComments[wsId] ?? []) {
-      if (!c.discussing || !c.reviewChat) continue
-      const chat = s.chats.find((x) => x.id === c.reviewChat)
-      const items = s.items[c.reviewChat]
-      if (!chat) {
-        stopDiscussing(wsId, c.id, 'The review chat is gone, so there was no answer.')
-        continue
-      }
-      if (chat.status === 'running' || !items) continue
-      const r = discussionReply(items, c.id, c.discussing)
-      if (!r.sent) continue
-      if (r.text === null) {
-        // The turn ended (something followed the message) without an answer: stopped or failed.
-        if (r.followed) stopDiscussing(wsId, c.id, 'No answer: the review chat stopped. See it in the Review tab.')
-        continue
-      }
-      const { reply, update } = parseDraftReply(r.text)
-      setCodeComments(wsId, (list) =>
-        list.map((x) => {
-          if (x.id !== c.id) return x
-          const next = update ? preparedText(update) : x.text
-          return {
-            ...x,
-            discussing: undefined,
-            discussion: [...(x.discussion ?? []), { who: 'agent' as const, text: reply || (update ? 'Updated the comment.' : 'No change.') }],
-            ...(next !== x.text ? { text: next, edited: true, tldr: undefined } : {})
-          }
-        })
-      )
-    }
+    for (const wsId of Object.keys(useStore.getState().codeComments)) applyDraftDiscussions(wsId)
+  }, [sig])
+}
+
+/**
+ * Puts the review chat's answers into the drafts being discussed in one workspace.
+ */
+export function useDraftDiscussions(wsId: string) {
+  const sig = useStore((s) =>
+    (s.codeComments[wsId] ?? [])
+      .filter((c) => c.discussing && c.reviewChat)
+      .map((c) => `${c.id}:${c.discussing}:${s.chats.find((x) => x.id === c.reviewChat)?.status ?? 'gone'}:${s.items[c.reviewChat!]?.length ?? -1}`)
+      .join('|')
+  )
+  useEffect(() => {
+    if (!sig) return
+    applyDraftDiscussions(wsId)
   }, [sig, wsId])
 }

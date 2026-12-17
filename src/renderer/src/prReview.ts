@@ -85,15 +85,22 @@ export async function reanchorComments(wsId: string, head: string) {
   const list = useStore.getState().codeComments[wsId] ?? []
   const old = list.filter((c) => c.commit && c.commit !== head)
   if (!old.length) return
+  const oldById = new Map(old.map((c) => [c.id, c]))
   const diffs: Record<string, Record<string, string>> = {}
   for (const from of new Set(old.map((c) => c.commit!))) {
     const files = [...new Set(old.filter((c) => c.commit === from && c.side === 'new').map((c) => c.file))]
     diffs[from] = files.length ? await window.api.getRangeDiffs(wsId, from, head, files).catch(() => ({})) : {}
   }
-  const ids = new Set(old.map((c) => c.id))
   const moved = new Map(moveComments(old, head, diffs).map((c) => [c.id, c]))
-  // Comments may have been added or removed while git ran: only touch the ones looked at.
-  setCodeComments(wsId, (cur) => cur.map((c) => (ids.has(c.id) && c.commit === list.find((x) => x.id === c.id)?.commit ? (moved.get(c.id) ?? c) : c)))
+  // Comments may have been edited, discussed, added or removed while git ran: only patch line/commit/stale fields onto the live copy.
+  setCodeComments(wsId, (cur) =>
+    cur.map((c) => {
+      const orig = oldById.get(c.id)
+      const m = moved.get(c.id)
+      if (!orig || !m || c.commit !== orig.commit) return c
+      return { ...c, start: m.start, end: m.end, commit: m.commit, ...(m.stale !== undefined ? { stale: m.stale } : {}) }
+    })
+  )
 }
 
 const syncRun = new Map<string, number>()

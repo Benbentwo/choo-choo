@@ -128,6 +128,14 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   },
   {
     version: '0.5.1',
+    id: 'pr-notifications',
+    title: 'Know when your PR is reviewed',
+    body: 'Choo Choo now tells you when someone approves, requests changes on or comments on one of your PRs, and when a new PR asks for your team’s review, assigns you or mentions you. The bell on the PRs page picks which ones notify.',
+    gif: 'pr-notifications.gif',
+    action: { kind: 'settings', tab: 'reviews' }
+  },
+  {
+    version: '0.5.1',
     id: 'model-providers',
     title: 'Gemini and Astra in your workspaces',
     body: 'The model menu now groups models by provider. Switch a workspace chat to Gemini or Gemini 4 Neon through the Gemini CLI, or to Codex or GPT-6.3 Astra through the Codex CLI, and keep going in the same chat. Each uses its own sign-in, or an API key in Settings.',

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import { inHours, look, markSeen, newRequests, notification, REQUEST_FORGET_MS, requestNotification, toUpdate, type PrDetail, type PatchDelta, type ReviewWatchEntry } from '../src/shared/reviewWatch'
-import { DEFAULT_REVIEW_SETTINGS, type ReviewSettings } from '../src/shared/reviewUpdates'
+import { inHours, look, lookMyPrReviews, markSeen, myPrReviewNotification, newRequests, notification, REQUEST_FORGET_MS, requestNotification, toUpdate, type PrDetail, type PatchDelta, type ReviewWatchEntry } from '../src/shared/reviewWatch'
+import { DEFAULT_REVIEW_SETTINGS, normalizeReviewSettings, type ReviewSettings } from '../src/shared/reviewUpdates'
 import { parseDetail, detailQuery } from '../src/main/reviewWatch'
 import { groupByRepo, matchesFilter, parsePrInbox, type InboxPr } from '../src/shared/prInbox'
 
@@ -264,8 +264,83 @@ describe('new review requests', () => {
     expect(newRequests(later.seen, [asked(7)], t0 + REQUEST_FORGET_MS + 2).news.map((p) => p.number)).toEqual([7])
   })
 
-  it('names the PR, who asked and the repo', () => {
+  it('names the PR, who asked and the repo, distinguishing team requests', () => {
     expect(requestNotification(asked(8, { title: 'Add search' }))).toEqual({ title: 'Review requested: #8 Add search', body: 'dana asked for your review. example-org/web-app' })
     expect(requestNotification(asked(9, { isDraft: true })).body).toContain('(draft)')
+    expect(requestNotification(asked(10, { title: 'Fix billing', requestedDirectly: false, requestedTeams: ['payments'] }))).toEqual({
+      title: 'Team review requested: #10 Fix billing',
+      body: 'dana asked @payments for a review. example-org/web-app'
+    })
+  })
+
+  it('respects fine-grained includeDirect, includeTeam, includeAssigned, and includeMentioned filters', () => {
+    const direct = asked(11, { requestedDirectly: true })
+    const teamOnly = asked(12, { requestedDirectly: false, requestedTeams: ['web'] })
+    const assigned = pr({ number: 13, roles: ['involved'], assignedToMe: true })
+    const mentioned = pr({ number: 14, roles: ['involved'] })
+    const both = [direct, teamOnly, assigned, mentioned]
+
+    expect(newRequests({}, both, t0, { includeDirect: true, includeTeam: true, includeAssigned: true, includeMentioned: true }).news.map((p) => p.number)).toEqual([11, 12, 13, 14])
+    expect(newRequests({}, both, t0, { includeDirect: true, includeTeam: false, includeAssigned: false, includeMentioned: false }).news.map((p) => p.number)).toEqual([11])
+    expect(newRequests({}, both, t0, { includeDirect: false, includeTeam: true, includeAssigned: false, includeMentioned: false }).news.map((p) => p.number)).toEqual([12])
+    expect(newRequests({}, both, t0, { includeDirect: false, includeTeam: false, includeAssigned: true, includeMentioned: false }).news.map((p) => p.number)).toEqual([13])
+    expect(newRequests({}, both, t0, { includeDirect: false, includeTeam: false, includeAssigned: false, includeMentioned: true }).news.map((p) => p.number)).toEqual([14])
+    expect(requestNotification(assigned)).toEqual({ title: 'Assigned to PR: #13 Sidebar: drag workspaces', body: 'dana assigned you to a PR. example-org/web-app' })
+    expect(requestNotification(mentioned)).toEqual({ title: 'Mentioned on PR: #14 Sidebar: drag workspaces', body: 'dana mentioned you on a PR. example-org/web-app' })
+
+    // Legacy `onInvolved: false` migrates cleanly into `onAssigned: false` and `onMentioned: false`.
+    expect(normalizeReviewSettings({ onInvolved: false })).toMatchObject({ onAssigned: false, onMentioned: false })
+  })
+})
+
+describe('my PR reviewed notifications', () => {
+  const mine = pr({ number: 42, title: 'Launch v2 onboarding', author: 'me', roles: ['mine'] })
+
+  it('records existing reviews quietly on first look and notifies on each new review from others', () => {
+    const d1 = detail({
+      reviews: [
+        { author: 'me', state: 'COMMENTED', submittedAt: '2026-11-10T09:00:00Z' },
+        { author: 'sam', state: 'COMMENTED', submittedAt: '2026-11-10T10:00:00Z' }
+      ]
+    })
+    const first = lookMyPrReviews({ pr: mine, detail: d1, viewer: 'me', now: 1 })
+    expect(first.news).toEqual([])
+
+    const d2 = detail({
+      reviews: [
+        ...d1.reviews,
+        { author: 'me', state: 'COMMENTED', submittedAt: '2026-11-11T09:00:00Z' },
+        { author: 'dana', state: 'CHANGES_REQUESTED', submittedAt: '2026-11-11T10:00:00Z' },
+        { author: 'lee', state: 'APPROVED', submittedAt: '2026-11-11T11:00:00Z' },
+        { author: 'alex', state: 'COMMENTED', submittedAt: '2026-11-11T12:00:00Z' }
+      ]
+    })
+    const second = lookMyPrReviews({ pr: mine, detail: d2, viewer: 'me', prev: first.entry, now: 2 })
+    expect(second.news.map((r) => `${r.author}:${r.state}`)).toEqual(['dana:CHANGES_REQUESTED', 'lee:APPROVED', 'alex:COMMENTED'])
+    expect(myPrReviewNotification(mine, second.news[0])).toEqual({
+      title: 'dana requested changes on #42: Launch v2 onboarding',
+      body: 'Requested changes on your PR. example-org/web-app'
+    })
+    expect(myPrReviewNotification(mine, second.news[1])).toEqual({
+      title: 'lee approved #42: Launch v2 onboarding',
+      body: 'Approved your PR. example-org/web-app'
+    })
+    expect(myPrReviewNotification(mine, second.news[2])).toEqual({
+      title: 'alex reviewed #42: Launch v2 onboarding',
+      body: 'Left review comments on your PR. example-org/web-app'
+    })
+
+    // Fine-grained review state filter: only notify on enabled states while recording all seen reviews.
+    const filtered = lookMyPrReviews({
+      pr: mine,
+      detail: d2,
+      viewer: 'me',
+      prev: first.entry,
+      filter: { approved: false, changesRequested: true, commented: false },
+      now: 2
+    })
+    expect(filtered.news.map((r) => `${r.author}:${r.state}`)).toEqual(['dana:CHANGES_REQUESTED'])
+    // Turning approved back on later does not replay older already-seen reviews.
+    expect(lookMyPrReviews({ pr: mine, detail: d2, viewer: 'me', prev: filtered.entry, filter: { approved: true, changesRequested: true, commented: true }, now: 3 }).news).toEqual([])
   })
 })
