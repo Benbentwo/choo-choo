@@ -7,7 +7,7 @@ import { prMenuItems } from '../prState'
 import { keyLabel, mod } from '../keys'
 import type { Chat, PrInfo, Repo, RepoGroup, Workspace } from '@shared/types'
 import { foldKey, parseAutoUpdate, projectArchived, projectPrs, projectThreads, projectTree, resolvedThreads, routerChat, stripAddon, stripRouted, threadKey, treeWorkspaces, type ThreadNode } from '@shared/projects'
-import { useStore, setProjectWorkSort, openGroupOrchestrator, editGroup, setRepoCollapsed, newChatTab, archiveWorkspace, restoreWorkspace, moveWorkspace, resolveThread, renameThread, regenerateThreadName, savePanelWidth, showView, viewFor, ago, reportError } from '../store'
+import { useStore, setProjectWorkSort, openGroupOrchestrator, editGroup, setRepoCollapsed, newChatTab, archiveWorkspace, restoreWorkspace, moveWorkspace, resolveThread, renameThread, regenerateThreadName, savePanelWidth, showThread, showView, viewFor, ago, reportError } from '../store'
 import { IconArchive, IconBranch, IconCheck, IconCollapse, IconDown, IconExpand, IconPlus, IconPR, IconSearch, IconSort } from '../icons'
 import { Menu, type MenuItem } from './Menu'
 import { ProjectIcon } from './ProjectIcon'
@@ -284,14 +284,20 @@ function ThreadNodeView({ group, node, orchId, folded }: { group: RepoGroup; nod
         role="button"
         tabIndex={0}
         draggable={!!thread && !editing}
-        onDragStart={(e) => thread && setQueueDrag(e, { kind: 'thread', chatId: thread.id })}
+        onDragStart={(e) => {
+          if (!thread) return
+          e.dataTransfer.setData('text/plain', thread.id)
+          if (orchId) useStore.getState().set({ drag: { kind: 'thread', wsId: orchId, chatId: thread.id } })
+          setQueueDrag(e, { kind: 'thread', chatId: thread.id })
+        }}
+        onDragEnd={() => useStore.getState().set({ drag: null })}
         onContextMenu={(e) => {
           if (!thread) return
           e.preventDefault()
           setMenuAt({ x: e.clientX, y: e.clientY })
         }}
         className={`group flex h-8 cursor-pointer items-center gap-1.5 rounded-md pr-2 pl-5 ${active ? 'bg-raised text-fg' : 'text-muted hover:bg-hover hover:text-fg'}`}
-        onClick={() => !editing && (thread ? void openGroupOrchestrator(group.id, thread.id) : toggle())}
+        onClick={(e) => !editing && (thread && orchId && mod(e) ? showThread(orchId, thread.id, 'right') : thread ? void openGroupOrchestrator(group.id, thread.id) : toggle())}
         onKeyDown={(e) => !editing && e.key === 'Enter' && (thread ? void openGroupOrchestrator(group.id, thread.id) : toggle())}
         title={thread ? 'Open this thread' : 'Work no thread owns: started before threads, or its thread was deleted'}
       >
@@ -371,6 +377,7 @@ function ThreadNodeView({ group, node, orchId, folded }: { group: RepoGroup; nod
               at={menuAt}
               items={[
                 { label: 'Open thread', onClick: () => void openGroupOrchestrator(group.id, thread.id) },
+                ...(orchId ? [{ label: 'Open to the side', hint: '⌘-click', onClick: () => showThread(orchId, thread.id, 'right') }] : []),
                 ...threadNameItems(thread, () => setEditing(true)),
                 { label: 'Add pull request…', hint: 'link or yours', onClick: () => askToAddPr(group.id, thread.id) },
                 { kind: 'sep' },

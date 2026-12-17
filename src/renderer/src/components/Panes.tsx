@@ -7,6 +7,7 @@ import { useShallow } from 'zustand/react/shallow'
 import { TitleBarSpacer } from './TitleBarSpacer'
 import { keyLabel } from '../keys'
 import * as L from '@shared/layout'
+import { openThreads } from '@shared/projects'
 import {
   useStore,
   focusLeaf,
@@ -22,6 +23,7 @@ import {
   openSavedLayout,
   deleteSavedLayout,
   showView,
+  showThread,
   viewFor,
   newWorkspace,
   type DragItem
@@ -74,7 +76,7 @@ export function Panes() {
               </div>
               {outer && (
                 <DropOverlay
-                  canDrop={(side) => !(outer.kind === 'leaf' && outer.leafId === l.id) && !(side === undefined && outer.kind !== 'leaf' && showsItem(l, outer))}
+                  canDrop={(side) => canDropOn(l, outer, side)}
                   labels={outer.kind === 'leaf' ? { center: 'Swap panes' } : undefined}
                   onDrop={(side) => dropOnLeaf(outer, l.id, side)}
                 />
@@ -86,6 +88,13 @@ export function Panes() {
       </div>
     </div>
   )
+}
+
+/** Dropping a pane on itself, or what a pane already shows in its middle, does nothing. A thread can only switch the pane its project is in. */
+function canDropOn(l: L.Leaf, d: DragItem, side?: L.Side): boolean {
+  if (d.kind === 'leaf') return d.leafId !== l.id
+  if (d.kind === 'thread') return side === undefined || !(l.view.kind === 'workspace' && l.view.wsId === d.wsId)
+  return side !== undefined || !showsItem(l, d)
 }
 
 const showsItem = (l: L.Leaf, d: DragItem) =>
@@ -457,31 +466,38 @@ export function Dividers({ dividers, leafId, inner }: { dividers: L.Divider[]; l
   )
 }
 
-/** A pane with nothing in it yet: pick a workspace or page to show. */
+/** A pane with nothing in it yet: pick a workspace, project thread or page to show. */
 function EmptyPane({ leaf, framed, focused }: { leaf: L.Leaf; framed: boolean; focused: boolean }) {
-  const { layout, workspaces, repos, addons } = useStore(useShallow((s) => ({ layout: s.layout, workspaces: s.workspaces, repos: s.repos, addons: s.addons })))
+  const { layout, workspaces, repos, addons, groups, chats, projectsOn } = useStore(
+    useShallow((s) => ({ layout: s.layout, workspaces: s.workspaces, repos: s.repos, addons: s.addons, groups: s.groups, chats: s.chats, projectsOn: !!s.settings.experimentalProjects }))
+  )
   const [q, setQ] = useState('')
   const [sel, setSel] = useState(0)
   const items = useMemo(() => {
     const open = new Set(layout ? L.leaves(layout).flatMap((l) => (l.view.kind === 'workspace' ? [l.view.wsId] : [])) : [])
     const ws = workspaces
       .filter((w) => !w.archived && !open.has(w.id))
-      .sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0))
-      .map((w) => ({ id: w.id, label: w.orchestrator ? 'Orchestrator' : w.title, sub: repos.find((r) => r.id === w.repoId)?.name ?? '', ws: w, page: null as null | L.PaneView }))
+      .map((w) => ({ id: w.id, at: w.createdAt ?? 0, thread: null as null | { wsId: string; chatId: string }, label: w.orchestrator ? 'Orchestrator' : w.title, sub: repos.find((r) => r.id === w.repoId)?.name ?? '', ws: w, page: null as null | L.PaneView }))
+    // A project's threads share its one pane, so they're left out while it's open, like an open workspace.
+    const threads = (projectsOn ? openThreads({ groups, workspaces, chats }) : [])
+      .filter((t) => !open.has(t.orchId))
+      .map((t) => ({ id: `thread:${t.thread.id}`, at: t.thread.createdAt, thread: { wsId: t.orchId, chatId: t.thread.id }, label: t.thread.title, sub: `${t.project.name} · thread`, ws: null, page: null }))
     const pages = [...addonViews(addons, 'app').map((x) => ({ ...x, repoId: undefined as string | undefined })), ...addonViews(addons, 'repo').flatMap((x) => repos.map((r) => ({ ...x, repoId: r.id as string | undefined })))].map((x) => ({
       id: `${x.addon.key}/${x.view.id}/${x.repoId ?? ''}`,
       label: x.view.title,
       sub: x.repoId ? `${repos.find((r) => r.id === x.repoId)?.name ?? ''} · ${x.addon.name}` : x.addon.name,
+      thread: null,
       ws: null,
       page: { kind: 'addon', key: x.addon.key, viewId: x.view.id, ...(x.repoId ? { repoId: x.repoId } : {}) } as L.PaneView
     }))
-    const all = [...ws, ...pages]
+    const all = [...[...ws, ...threads].sort((a, b) => b.at - a.at), ...pages]
     const t = q.trim().toLowerCase()
     return t ? all.filter((i) => `${i.label} ${i.sub}`.toLowerCase().includes(t)) : all
-  }, [workspaces, repos, addons, layout, q])
+  }, [workspaces, repos, addons, groups, chats, projectsOn, layout, q])
   const pick = (i: (typeof items)[number] | undefined) => {
     if (!i) return
     focusLeaf(leaf.id)
+    if (i.thread) return showThread(i.thread.wsId, i.thread.chatId)
     showView(i.ws ? viewFor(i.ws.id) : i.page!)
   }
   const repoForNew = workspaces.find((w) => !w.archived)?.repoId ?? repos[0]?.id
@@ -505,7 +521,7 @@ function EmptyPane({ leaf, framed, focused }: { leaf: L.Leaf; framed: boolean; f
       )}
       <div className="flex min-h-0 flex-1 flex-col items-center overflow-y-auto px-6 pt-[12vh]">
         <div className="text-[15px] font-semibold text-fg">Pick what to show here</div>
-        <div className="mt-1 mb-4 text-center text-muted">A workspace or an add-on page. You can also drag one in from the sidebar.</div>
+        <div className="mt-1 mb-4 text-center text-muted">A workspace, a project thread or an add-on page. You can also drag one in from the sidebar.</div>
         <div className="w-full max-w-[420px] overflow-hidden rounded-xl border border-line bg-raised shadow-xl">
           <div className="flex items-center gap-2 border-b border-line px-3.5">
             <IconSearch className="text-faint" />
@@ -534,7 +550,7 @@ function EmptyPane({ leaf, framed, focused }: { leaf: L.Leaf; framed: boolean; f
                 onClick={() => pick(i)}
                 className={`flex w-full items-center gap-2.5 px-3.5 py-1.5 text-left text-[12.5px] ${n === sel ? 'bg-hover' : ''}`}
               >
-                {i.ws ? <StatusDot ws={i.ws} /> : <IconAddon width={13} height={13} className="shrink-0 text-violet-300" />}
+                {i.ws ? <StatusDot ws={i.ws} /> : i.thread ? <span className="w-2 shrink-0 text-center text-faint">#</span> : <IconAddon width={13} height={13} className="shrink-0 text-violet-300" />}
                 <span className="truncate text-fg">{i.label}</span>
                 <span className="truncate text-faint">{i.sub}</span>
                 {n === sel && <span className="ml-auto text-[11px] text-faint">↩</span>}

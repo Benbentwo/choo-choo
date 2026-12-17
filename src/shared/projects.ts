@@ -197,6 +197,14 @@ export function listedThreads(group: RepoGroup, s: { workspaces: Workspace[]; ch
   return orch ? [...projectThreads(s.chats, orch.id, { open: true }), ...resolvedThreads(s.chats, orch.id)] : []
 }
 
+/** Every project's open threads, newest first within each project, with the orchestrator workspace that shows them. For picking one to open in a pane. */
+export function openThreads(s: { groups: RepoGroup[]; workspaces: Workspace[]; chats: Chat[] }): { thread: Chat; project: RepoGroup; orchId: string }[] {
+  return s.groups.flatMap((project) => {
+    const orch = s.workspaces.find((w) => w.orchestrator && w.groupId === project.id && !w.archived)
+    return orch ? projectThreads(s.chats, orch.id, { open: true }).map((thread) => ({ thread, project, orchId: orch.id })) : []
+  })
+}
+
 /**
  * Makes a new workspace a thread's own: it shows under the thread in the sidebar, and
  * `orchestrated` is what sends the thread an update when its agent finishes.

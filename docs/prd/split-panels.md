@@ -2,10 +2,10 @@
 
 | | |
 |---|---|
-| Status | Shipped (PR #73); files on the file side, file tab drag and menu (PR #144) |
+| Status | Shipped (PR #73); files on the file side, file tab drag and menu (PR #144); project threads beside a page |
 | Owner | Claude |
 | Requested by | Ben, 2026-11-10 |
-| Last updated | 2026-12-07 |
+| Last updated | 2026-12-17 |
 
 Mockups (project files `split-panels/`): `1-side-by-side.png`, `2-nested-splits.png`, `3-drag-to-split.png`, `4-pane-menu-and-picker.png`, `5-plan-board-pane.png` (source `mockup.html`, open with `#s1` … `#s5`).
 
@@ -36,6 +36,7 @@ How Orca does it ([docs](https://www.onorca.dev/docs/model/tabs-panes-splits)): 
 
 - Tearing panes out into separate OS windows (possible later).
 - Moving a chat into a different workspace's frame. A chat runs in its worktree, so it stays in that workspace's frame.
+- Two threads of one project in separate panes. They share the project's orchestrator workspace, and a workspace is in at most one pane (requirement 4).
 - Per-pane right panels. There is one right panel; it follows the focused pane.
 
 ## User experience
@@ -52,7 +53,8 @@ How Orca does it ([docs](https://www.onorca.dev/docs/model/tabs-panes-splits)): 
 - Drag a diff or file tab the same way: an edge splits it out, the middle of another group moves it there. Like chats, it stays inside its workspace's frame.
 - Click a file anywhere (Changes, All files, a chat, search, a review comment): it opens in the group you last looked at a file in, not the one you last clicked. With a chat on the left and files on the right, files keep opening on the right even after you click into the chat. With several file groups, the one you clicked last gets it. With no file group yet, it opens in the focused group.
 - Right-click a diff or file tab: Close, Close others, Close tabs to the right, Close all tabs, Split right, Split down, Move to the other pane (when there are two groups) and Copy path. Closing applies to the diff and file tabs of that group only; its chats and terminals stay, and other groups aren't touched.
-- ⌘\ split right, ⌘⇧\ split down: the new pane is empty and shows a picker of workspaces and add-on pages (scene 4).
+- ⌘\ split right, ⌘⇧\ split down: the new pane is empty and shows a picker of workspaces, open project threads (`#`, with the project's name) and add-on pages (scene 4).
+- Project threads open in panes too, so a thread can sit beside an add-on page: pick one in an empty pane, drag its sidebar row onto the view, ⌘-click it, or right-click › Open to the side. The pane is the project's, switched to that thread. If the project is already in a pane, that pane switches to the thread (a drag also moves it where you drop it), and the picker leaves its threads out, as it does open workspaces.
 
 **Add-on pages as panes (scene 5).** App and project add-on pages (like the Plan board) open as panes instead of taking over the whole center. Their header shows the repo chip, the page name and a purple add-on chip. The Plan board's "Open workspace" opens that workspace beside the board, stacking up to three panes on the right and then reusing the last one. Add-on workspace views stay in the right panel and can also be dragged into that workspace's frame as a tab.
 
@@ -73,7 +75,7 @@ How Orca does it ([docs](https://www.onorca.dev/docs/model/tabs-panes-splits)): 
 3. Exactly one focused pane and one focused group at all times while any pane is open.
 4. One workspace can appear in only one pane at a time. Opening it again focuses the existing pane.
 5. Each chat appears in only one group. New chats open in the focused group. A newly opened diff or file goes to the workspace's file group: the group a diff or file was last shown or clicked in (`docGroup`), else a group showing one, else the focused group. Opening it focuses that group. Reflect opens in the focused group.
-6. Drag and drop: sidebar workspace → view, chat, terminal, diff or file tab → its own workspace frame, pane header grip → view (moves the whole workspace pane). Drop targets highlight; invalid drops (chat into another workspace) show no target.
+6. Drag and drop: sidebar workspace or project thread → view, chat, terminal, diff or file tab → its own workspace frame, pane header grip → view (moves the whole workspace pane). Drop targets highlight; invalid drops (chat into another workspace) show no target.
 7. Dividers resize with the mouse; double-click resets to equal sizes.
 8. Layout, sizes, focus and saved layouts persist in settings and survive restart. Missing or archived workspaces are dropped on load.
 9. Single-pane view looks and behaves exactly like today. The pane frame and outline only appear once there are two or more panes.
