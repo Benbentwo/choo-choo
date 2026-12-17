@@ -162,7 +162,9 @@ describe('restack', () => {
     expect(readFileSync(join(ws.path, 'two.txt'), 'utf8')).toBe('two from feat-2, again\n')
     expect(run(ws.path, 'show', 'me/feat-3:two.txt')).toBe('two, merged')
     expect(run(ws.path, 'merge-base', '--is-ancestor', 'me/feat-2', 'me/feat-3')).toBe('')
-  })
+    // Dozens of git commands plus two 5-second waits: the default 5-second test timeout cut it off on a
+    // busy Mac runner (beta run 164).
+  }, 30_000)
 
   it('refuses to switch with uncommitted changes', async () => {
     writeFileSync(join(ws.path, 'one.txt'), 'dirty\n')
