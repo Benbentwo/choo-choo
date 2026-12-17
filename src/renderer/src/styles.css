@@ -32,6 +32,9 @@
   --color-code: #111218;
   --color-scroll: #3f424a;
   --color-accent: #f4773d;
+  --color-accent-fg: #1a1b20;
+  --color-sky-fg: #0f1420;
+  --color-violet-fg: #16121f;
   /* The advisor's own color (composer toggle, its cards and the messages it relays), so they never read as a normal prompt. */
   --color-advisor: #c4b5fd;
   --font-sans: 'Manrope', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
@@ -241,15 +244,15 @@ input[type='radio'],
 input[type='range'] {
   accent-color: var(--color-accent);
 }
-:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--color-accent) 70%, transparent);
-  outline-offset: 1px;
-}
-textarea:focus-visible,
-input:focus-visible,
-select:focus-visible,
-.xterm *:focus-visible {
-  outline: none;
+@layer base {
+  :focus-visible {
+    outline: 2px solid color-mix(in srgb, var(--color-accent) 70%, transparent);
+    outline-offset: 1px;
+  }
+  .xterm *:focus-visible,
+  .cm-editor *:focus-visible {
+    outline: none;
+  }
 }
 
 /* Soft color changes on hover instead of hard flips. */
@@ -311,9 +314,14 @@ a,
 .anim-glow {
   animation: choo-glow 2.4s ease-in-out infinite;
 }
-/* New chat messages ease in. */
-.prose-chat {
+/* New chat messages ease in; full-file markdown previews skip the slide animation. */
+.prose-chat:not(.md-preview) {
   animation: choo-slide-up 200ms ease-out;
+}
+/* Older settled messages in long transcripts skip off-screen layout and paint. */
+.chat-item-settled {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 72px;
 }
 
 [data-reduce-motion] *:not(.animate-spin),
