@@ -191,10 +191,10 @@ export function FileEditor({ ws, file, initial, line }: { ws: Workspace; file: s
     }
   }, [ws.id, file])
 
-  // Watch the file on disk: the agent edits the same worktree.
+  // Watch the file on disk: the agent edits the same worktree. Pause polling while the window is hidden.
   useEffect(() => {
-    const id = setInterval(() => {
-      if (saving.current || statusRef.current === 'conflict') return
+    const check = () => {
+      if (document.hidden || saving.current || statusRef.current === 'conflict') return
       void window.api.readFile(ws.id, file).then(
         (f) => {
           if (saving.current || statusRef.current === 'conflict') return
@@ -213,8 +213,16 @@ export function FileEditor({ ws, file, initial, line }: { ws: Workspace; file: s
         },
         () => {}
       )
-    }, DISK_POLL_MS)
-    return () => clearInterval(id)
+    }
+    const id = setInterval(check, DISK_POLL_MS)
+    const onVisible = () => {
+      if (!document.hidden) check()
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      clearInterval(id)
+      document.removeEventListener('visibilitychange', onVisible)
+    }
   }, [ws.id, file])
 
   const useDisk = () => {

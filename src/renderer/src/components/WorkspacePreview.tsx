@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { useShallow } from 'zustand/react/shallow'
 import type { PrInfo, Workspace, WorkspacePreview as Preview } from '@shared/types'
 import { useStore, ago, reportError } from '../store'
 import { IconDown, IconPR } from '../icons'
@@ -51,15 +52,21 @@ export function useHoverCard(delay = 350) {
 
 /** The card Conductor shows when you hover a workspace: branch, diff size, status, title, latest message, Create PR and last activity. */
 export function WorkspacePreviewCard({ ws, rect, cardProps, onClose }: { ws: Workspace; rect: DOMRect; cardProps: React.HTMLAttributes<HTMLDivElement>; onClose: () => void }) {
-  const s = useStore()
-  const prVersion = s.prVersion[ws.id] ?? 0
+  const { prVersion, stats, running, asking } = useStore(
+    useShallow((s) => {
+      let running = false
+      let asking = false
+      for (const c of s.chats) {
+        if (c.workspaceId !== ws.id) continue
+        if (c.status === 'running') running = true
+        if ((s.permissions[c.id]?.length ?? 0) > 0) asking = true
+      }
+      return { prVersion: s.prVersion[ws.id] ?? 0, stats: s.stats[ws.id], running, asking }
+    })
+  )
   const [preview, setPreview] = useState<Preview | null>(null)
   const [pr, setPr] = useState<PrInfo | null | undefined>(prCache.get(ws.id)?.pr)
   const [menu, setMenu] = useState(false)
-  const stats = s.stats[ws.id]
-  const chats = s.chats.filter((c) => c.workspaceId === ws.id)
-  const running = chats.some((c) => c.status === 'running')
-  const asking = chats.some((c) => (s.permissions[c.id]?.length ?? 0) > 0)
 
   useEffect(() => {
     let live = true
@@ -83,6 +90,7 @@ export function WorkspacePreviewCard({ ws, rect, cardProps, onClose }: { ws: Wor
     setMenu(false)
     onClose()
     const st = useStore.getState()
+    const chats = st.chats.filter((c) => c.workspaceId === ws.id)
     const chatId = st.activeChat[ws.id] && chats.some((c) => c.id === st.activeChat[ws.id]) ? st.activeChat[ws.id] : chats[0]?.id
     if (!chatId) return
     st.setActiveChat(ws.id, chatId)
@@ -120,7 +128,7 @@ export function WorkspacePreviewCard({ ws, rect, cardProps, onClose }: { ws: Wor
       <div className="mt-3 flex items-center">
         {pr ? (
           <button
-            className={`flex items-center gap-1.5 rounded-md border border-line px-2.5 py-1 hover:bg-hover ${pr.state === 'MERGED' ? 'text-violet-400' : pr.state === 'CLOSED' ? 'text-del' : pr.isDraft ? 'text-muted' : 'text-add'}`}
+            className={`flex items-center gap-1.5 rounded-md border border-line px-2.5 py-1 hover:bg-hover ${pr.state === 'MERGED' ? 'text-merged' : pr.state === 'CLOSED' ? 'text-del' : pr.isDraft ? 'text-muted' : 'text-add'}`}
             onClick={() => void window.api.openExternal(pr.url)}
             title={pr.title}
           >
@@ -162,11 +170,11 @@ export function WorkspacePreviewCard({ ws, rect, cardProps, onClose }: { ws: Wor
 function StatusIcon({ running, asking, pr }: { running: boolean; asking: boolean; pr: PrInfo | null | undefined }) {
   if (asking) return <span title="Needs you" className="anim-glow h-3 w-3 shrink-0 rounded-full bg-accent" />
   if (running) return <span title="Working" className="h-3.5 w-3.5 shrink-0 animate-spin rounded-full border-2 border-faint border-t-accent" />
-  if (pr?.state === 'MERGED') return <IconPR className="shrink-0 text-violet-400" width={15} height={15} aria-label="Merged" />
+  if (pr?.state === 'MERGED') return <IconPR className="shrink-0 text-merged" width={15} height={15} aria-label="Merged" />
   if (pr?.state === 'OPEN') return <IconPR className={`shrink-0 ${pr.isDraft ? 'text-muted' : 'text-add'}`} width={15} height={15} aria-label="PR open" />
   // In progress: a half-filled circle, like Conductor's.
   return (
-    <svg width="15" height="15" viewBox="0 0 16 16" className="shrink-0 text-yellow-400" aria-label="In progress">
+    <svg width="15" height="15" viewBox="0 0 16 16" className="shrink-0 text-caution" aria-label="In progress">
       <title>In progress</title>
       <circle cx="8" cy="8" r="6.25" fill="none" stroke="currentColor" strokeWidth="1.5" />
       <path d="M8 3.5a4.5 4.5 0 0 1 0 9z" fill="currentColor" />

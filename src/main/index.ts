@@ -14,6 +14,7 @@ import { orderByIds } from '@shared/sidebarOrder'
 import { editMenuItems } from '@shared/editMenu'
 import type { PrDiffTarget, ReviewDraft, ReviewEvent } from '@shared/prReview'
 import { normalizeExtras, normalizeTelemetry, telemetryEnv } from '@shared/types'
+import { isClaudeModel, modelName, providerOfModel, PROVIDERS } from '@shared/models'
 import { alertSound, isTrainSound, type AlertKind } from '@shared/sounds'
 import { RESUME_PROMPT, chatsToResume, interruptNote } from '@shared/restart'
 import { contextNow, sessionUsage } from './usage'
@@ -341,7 +342,7 @@ async function importConductor(opts: { useWorkspacesRoot: boolean }) {
         chat.effort = conductor.mapEffort(cs.claude_effort_level, chat.effort)
         chat.planMode = cs.permission_mode === 'plan' || undefined
         // Same worktree path, so Claude Code can resume the Conductor session with its full context.
-        if (cs.agent_type !== 'codex' && cs.claude_session_id) chat.sdkSessionId = cs.claude_session_id
+        if (isClaudeModel(chat.model) && cs.claude_session_id) chat.sdkSessionId = cs.claude_session_id
         chat.createdAt = Date.parse(cs.created_at.replace(' ', 'T') + 'Z') || chat.createdAt
         store.replaceItems(chat.id, items)
         result.chats++
@@ -399,7 +400,7 @@ async function nameWorkspace(ws: Workspace, prompt: string) {
 
 const emitChat = (chatId: string, payload: object) => send('chat:event', { chatId, ...payload })
 
-/** Messages the person sent while a turn couldn't take them (Codex, or the turn was ending), per chat. */
+/** Messages the person sent while a turn couldn't take them (non-Claude CLI, or the turn was ending), per chat. */
 const afterTurn = new Map<string, { text: string; images: string[] }[]>()
 
 /**
@@ -410,7 +411,7 @@ function sendFromPerson(chat: Chat, text: string, images: string[], whileRunning
   // Writing to a resolved thread (here or through the orchestrator chat) reopens it.
   if (chat.resolved) setThreadResolved(chat, false, 'message')
   // `/desktop` (or `/app`) hands the chat to Claude desktop, as it does in Claude Code's terminal.
-  if (desktop.DESKTOP_COMMAND.test(text.trim()) && !images.length && chat.model !== 'codex') {
+  if (desktop.DESKTOP_COMMAND.test(text.trim()) && !images.length && isClaudeModel(chat.model)) {
     const ws = findWs(chat.workspaceId)
     return desktop.openInDesktop(chat, ws, agentEnv(ws, chat), emitChat).then(() => undefined)
   }
@@ -422,7 +423,7 @@ function sendFromPerson(chat: Chat, text: string, images: string[], whileRunning
     return
   }
   // Out of usage: hold the message in Up next instead of sending it into a refused turn.
-  if (!agent.isRunning(chat.id) && continueWork.isLimited() && chat.model !== 'codex') {
+  if (!agent.isRunning(chat.id) && continueWork.isLimited() && isClaudeModel(chat.model)) {
     const { position } = continueWork.add(chat.id, text, { top: !!chat.paused, images: images.slice(0, 10) })
     emitChat(chat.id, { item: { id: randomUUID(), kind: 'note', text: `You're out of usage for this window. Your message is #${position} in Up next and will be sent when the window resets.`, ts: Date.now() } })
     return
@@ -430,7 +431,7 @@ function sendFromPerson(chat: Chat, text: string, images: string[], whileRunning
   if (!agent.isRunning(chat.id)) return sendToChat(chat, text, images)
   if (agent.pushMessage(chat, text, images.slice(0, 10), whileRunning ?? store.get().settings.whileRunning ?? 'steer', emitChat)) return
   afterTurn.set(chat.id, [...(afterTurn.get(chat.id) ?? []), { text, images }])
-  emitChat(chat.id, { item: { id: randomUUID(), kind: 'note', text: 'Your message will be sent when Claude finishes.', ts: Date.now() } })
+  emitChat(chat.id, { item: { id: randomUUID(), kind: 'note', text: `Your message will be sent when ${isClaudeModel(chat.model) ? 'Claude' : modelName(chat.model)} finishes.`, ts: Date.now() } })
 }
 
 /** Starts a turn. Fire and forget; progress arrives through chat:event. */
@@ -445,7 +446,7 @@ function sendToChat(chat: Chat, text: string, images: string[] = [], opts: { fro
   if (ws.orchestrator && repo) {
     const scope = scopeFor(ws, repo)
     // The orchestrator's tools only exist on Claude.
-    if (chat.model === 'codex') chat.model = 'opus'
+    if (!isClaudeModel(chat.model)) chat.model = 'opus'
     const role = projectRole(ws, chat)
     if (role?.kind === 'thread' && chat.title === 'New thread') {
       chat.title = threadTitle(text)
@@ -482,7 +483,7 @@ function sendToChat(chat: Chat, text: string, images: string[] = [], opts: { fro
  * instead, told the latest messages by a recap built here (no model call). See shared/usageSavings.ts.
  */
 function freshSessionIfIdle(chat: Chat) {
-  if (!chat.sdkSessionId || chat.forkAt !== undefined || chat.model === 'codex') return
+  if (!chat.sdkSessionId || chat.forkAt !== undefined || !isClaudeModel(chat.model)) return
   const items = store.chatItems(chat.id)
   const last = items.at(-1)?.ts
   if (!last) return
@@ -522,7 +523,7 @@ function resumeInterrupted() {
         const note: ChatItem = { id: randomUUID(), kind: 'note', text: interruptNote(why.reason), ts: Date.now() }
         store.upsertItem(chat.id, note)
         emitChat(chat.id, { item: note })
-      } else if (continueWork.isLimited() && chat.model !== 'codex') continueWork.add(chat.id, RESUME_PROMPT, { top: true })
+      } else if (continueWork.isLimited() && isClaudeModel(chat.model)) continueWork.add(chat.id, RESUME_PROMPT, { top: true })
       else sendToChat(chat, RESUME_PROMPT, [], { afterRestart: true })
     } catch (e) {
       console.warn('[resume]', chat.id, (e as Error).message)
@@ -857,6 +858,9 @@ const addonDeps: addonHost.Deps = {
     handoffReports: () => store.get().settings.usageSavings !== false,
     // Not 'person': that would make the app wait for work newer than this before resolving the thread again.
     reopenThread: (thread) => void setThreadResolved(thread, false, 'auto'),
+    projectsOn: () => !!store.get().settings.experimentalProjects,
+    createThread: async (projectId, title) => newThread((await openGroupOrchestrator(projectId)).workspace, title),
+    sendFromPerson: (chat, text) => void sendFromPerson(chat, text, []),
     prStatus: orchestratorHost.prStatus,
     prByNumber: async (repo, number) => {
       const pr = await gh.prForBranch(repo.path, String(number))
@@ -880,6 +884,7 @@ const addonDeps: addonHost.Deps = {
       const chat = store.get().chats.find((c) => c.workspaceId === workspaceId && !c.review) ?? store.get().chats.find((c) => c.workspaceId === workspaceId)
       if (chat) send('navigate', workspaceId, chat.id, beside)
     },
+    openThread: (thread, beside) => send('navigate', thread.workspaceId, thread.id, beside),
     saved: () => {
       store.save()
       send('state:changed')
@@ -899,7 +904,7 @@ function orchestratorChat(ws: Workspace, title: string): Chat {
   if (!chat) {
     chat = newChat(ws.id)
     chat.title = title
-    if (chat.model === 'codex') chat.model = 'opus'
+    if (!isClaudeModel(chat.model)) chat.model = 'opus'
     // A project's chat starts on its role's model.
     if (ws.groupId) Object.assign(chat, pickFor('router', store.get().settings, groupOf(ws)), { rolePicked: true })
   }
@@ -976,7 +981,7 @@ async function automationChat(a: Automation): Promise<Chat> {
   if (!chat) {
     chat = a.target.kind === 'project' ? newThread(workspace, a.name) : newChat(workspace.id)
     chat.automationId = a.id
-    if (chat.model === 'codex') chat.model = 'opus'
+    if (!isClaudeModel(chat.model)) chat.model = 'opus'
   }
   chat.title = a.name
   store.save()
@@ -1292,14 +1297,18 @@ async function removeProject(id: string, opts: { deleteFiles: boolean }) {
   send('state:changed')
 }
 
-/** Env for Claude agents: workspace vars, the API key, and OpenTelemetry export if it's on. */
+/** Env for agents: workspace vars, optional provider API keys, and OpenTelemetry export if it's on. */
 function agentEnv(ws: Workspace, chat?: Chat): Record<string, string> {
   const s = store.get()
   const settings = s.settings
   // agentShellEnv: on Windows, where Claude Code finds Git Bash when it isn't on PATH. Empty elsewhere.
   const env = { ...agentShellEnv(), ...workspaceEnv(ws), ...telemetryEnv(settings.telemetry, telemetryTags(ws, chat, s)) }
-  const key = settings.anthropicApiKey.trim()
-  if (key) env.ANTHROPIC_API_KEY = key
+  const anthropicKey = settings.anthropicApiKey.trim()
+  if (anthropicKey) env.ANTHROPIC_API_KEY = anthropicKey
+  const geminiKey = settings.geminiApiKey?.trim()
+  if (geminiKey) env.GEMINI_API_KEY = geminiKey
+  const openaiKey = settings.openaiApiKey?.trim()
+  if (openaiKey) env.OPENAI_API_KEY = openaiKey
   return env
 }
 
@@ -1489,14 +1498,14 @@ function registerIpc() {
   h('chat:items', (id: string) => store.chatItems(id))
   h('chat:usage', (id: string) => {
     const chat = findChat(id)
-    if (chat.model === 'codex') return { points: [], compactions: [], contextWindow: 0, empty: 'Usage graphs are for Claude chats. Codex keeps its own transcript.' }
+    if (!isClaudeModel(chat.model)) return { points: [], compactions: [], contextWindow: 0, empty: `Usage graphs are for Claude chats. ${PROVIDERS[providerOfModel(chat.model)].label} keeps its own transcript.` }
     // Claude Code reports a running total, so the last turn's cost covers the session.
     const last = [...store.chatItems(id)].reverse().find((x) => x.kind === 'result' && x.costUsd != null)
     return sessionUsage(chat.sdkSessionId, { contextWindow: chat.contextWindow, costUsd: last?.kind === 'result' ? last.costUsd : undefined })
   })
   h('chat:context', (id: string) => {
     const chat = findChat(id)
-    return chat.model === 'codex' ? null : contextNow(chat.sdkSessionId, { contextWindow: chat.contextWindow })
+    return !isClaudeModel(chat.model) ? null : contextNow(chat.sdkSessionId, { contextWindow: chat.contextWindow })
   })
   h('chat:update', (id: string, patch: Partial<Chat>) => {
     const c = findChat(id)
@@ -1809,7 +1818,7 @@ function registerIpc() {
     const repo = store.get().repos.find((r) => r.id === ws.repoId)
     if (!repo) throw new Error('The repository for this workspace was removed')
     const model = store.get().settings.defaultModel
-    return reflection.reflect(ws, repo, agentEnv(ws), model === 'codex' ? 'opus' : model, typeof feedback === 'string' ? feedback : '')
+    return reflection.reflect(ws, repo, agentEnv(ws), isClaudeModel(model) ? model : 'opus', typeof feedback === 'string' ? feedback : '')
   })
   h('reflect:cancel', (wsId: string) => reflection.cancel(wsId))
   h('reflect:apply', async (wsId: string, proposals: ReflectProposal[]) => {

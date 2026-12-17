@@ -1,7 +1,8 @@
+import { isClaudeModel, MODEL_GROUPS } from '@shared/models'
 import type { Effort, ModelDetails, ModelId } from '@shared/types'
 import { MODEL_ROLES, type ModelPick, type ModelRole, type RoleModels } from '@shared/roleModels'
 import { modelLabel } from '../store'
-import { EFFORT_LABEL, EFFORTS, MODELS } from './Composer'
+import { EFFORT_LABEL, EFFORTS } from './Composer'
 
 const select = 'rounded-md border border-line bg-bg px-2 py-1 outline-none'
 
@@ -44,10 +45,14 @@ export function RoleModelPickers({
             <option value="">
               {inheritLabel} ({modelLabel(inherited[role].model, details)})
             </option>
-            {MODELS.filter((m) => role === 'workspace' || m.id !== 'codex').map((m) => (
-              <option key={m.id} value={m.id}>
-                {modelLabel(m.id, details)}
-              </option>
+            {MODEL_GROUPS.filter((g) => role === 'workspace' || g.provider === 'claude').map((g) => (
+              <optgroup key={g.provider} label={g.label}>
+                {g.models.filter((m) => role === 'workspace' || isClaudeModel(m.id)).map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {modelLabel(m.id, details)}
+                  </option>
+                ))}
+              </optgroup>
             ))}
           </select>
           <select aria-label={`${label} thinking`} className={select} value={value[role]?.effort ?? ''} onChange={(e) => set(role, { effort: (e.target.value || undefined) as Effort | undefined })}>

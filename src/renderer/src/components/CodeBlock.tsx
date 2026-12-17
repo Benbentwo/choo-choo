@@ -1,5 +1,7 @@
-import { createContext, useContext, useMemo, useRef, useState, type ComponentProps } from 'react'
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from 'react'
 import type { Components } from 'react-markdown'
+import type { Parser } from '@lezer/common'
+import remarkGfm from 'remark-gfm'
 import type { TerminalRun } from '@shared/types'
 import { detectCommand } from '@shared/runInTerminal'
 import { IconCheck, IconCopy, IconPlay } from '../icons'
@@ -7,6 +9,7 @@ import { ChatLink } from './GithubLink'
 import { terminalForRun } from './BottomPanel'
 import { useLatestRun } from '../terminalRuns'
 import { reportError } from '../store'
+import { highlightLines, parserForLang } from '../syntax'
 
 /**
  * Set around Claude's own messages in a workspace chat. Only there do command blocks get Run;
@@ -127,5 +130,60 @@ function RunStatus({ ctx, command }: { ctx: { itemId: string }; command: string 
   )
 }
 
-/** Shared react-markdown overrides for chat text: code blocks get a copy button, GitHub links a pill and hover card. */
-export const MARKDOWN_COMPONENTS: Components = { pre: CodeBlock, a: ChatLink }
+/** A fenced code block's <code>, colored with Lezer once the language loads (inline code passes straight through). */
+export function HighlightedCode(props: ComponentProps<'code'> & { node?: unknown }) {
+  const { node: _node, className, children, ...rest } = props
+  const lang = /language-([\w+#.-]+)/.exec(className ?? '')?.[1]
+  const [parser, setParser] = useState<Parser | null>(null)
+  useEffect(() => {
+    let live = true
+    setParser(null)
+    if (lang) void parserForLang(lang).then((p) => live && setParser(p))
+    return () => {
+      live = false
+    }
+  }, [lang])
+  const text = typeof children === 'string' ? children.replace(/\n$/, '') : null
+  const rendered = useMemo(() => {
+    if (!parser || text === null) return null
+    const lines = text.split('\n')
+    const toks = highlightLines(text, parser)
+    return lines.map((l, i) => {
+      const parts: ReactNode[] = []
+      let at = 0
+      for (const t of toks[i]) {
+        if (t.from > at) parts.push(l.slice(at, t.from))
+        parts.push(
+          <span key={t.from} className={t.cls}>
+            {l.slice(t.from, t.to)}
+          </span>
+        )
+        at = t.to
+      }
+      if (at < l.length) parts.push(l.slice(at))
+      return (
+        <span key={i}>
+          {parts}
+          {i < lines.length - 1 ? '\n' : ''}
+        </span>
+      )
+    })
+  }, [parser, text])
+  if (!rendered)
+    return (
+      <code className={className} {...rest}>
+        {children}
+      </code>
+    )
+  return (
+    <code className={className} {...rest}>
+      {rendered}
+    </code>
+  )
+}
+
+/** Stable plugin list shared by ReactMarkdown call sites so remark doesn't rebuild its pipeline per render. */
+export const REMARK_PLUGINS = [remarkGfm]
+
+/** Shared react-markdown overrides for chat text: code blocks get syntax highlighting + copy button, GitHub links a pill and hover card. */
+export const MARKDOWN_COMPONENTS: Components = { pre: CodeBlock, code: HighlightedCode, a: ChatLink }

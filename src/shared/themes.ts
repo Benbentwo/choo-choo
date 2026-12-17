@@ -57,6 +57,26 @@ export const SYNTAX_LIGHT: typeof SYNTAX_DARK = {
   link: '#0a3069'
 }
 
+/**
+ * Semantic status colors for badges, dots, alerts, and merged/info states — one set for dark
+ * themes and one for light — so components use `text-info` / `text-warn` / `text-merged` instead
+ * of overriding Tailwind's raw palette utilities.
+ */
+export const STATUS_DARK = {
+  info: '#38bdf8',
+  warn: '#fbbf24',
+  caution: '#facc15',
+  merged: '#a78bfa',
+  advisor: '#c4b5fd'
+}
+export const STATUS_LIGHT: typeof STATUS_DARK = {
+  info: '#0284c7',
+  warn: '#b45309',
+  caution: '#a16207',
+  merged: '#7c3aed',
+  advisor: '#7c3aed'
+}
+
 export const THEMES: Theme[] = [
   {
     // Brand kit: charcoal #202226, midnight #111218, cream #F4EBD8, ash #A6A7AE, slate #676B73.
@@ -332,15 +352,31 @@ export const TOKEN_LABELS: { key: keyof ThemeTokens; label: string }[] = [
 
 export const CUSTOM_THEME_ID = 'custom'
 
-/** Whether a #rrggbb color is dark (relative luminance under the midpoint). */
-export function isDarkColor(hex: string): boolean {
+/** WCAG 2.x relative luminance in [0, 1] for a #rrggbb hex color, or null if malformed. */
+function relativeLuminance(hex: string): number | null {
   const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex)
-  if (!m) return true
+  if (!m) return null
   const [r, g, b] = m.slice(1).map((h) => {
     const c = parseInt(h, 16) / 255
     return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
   })
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b < 0.18
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+
+/** Whether a #rrggbb color is dark (relative luminance under the midpoint). */
+export function isDarkColor(hex: string): boolean {
+  const lum = relativeLuminance(hex)
+  return lum === null ? true : lum < 0.18
+}
+
+/** Readable text color on top of a #rrggbb fill, picking whichever of light or dark text has higher WCAG contrast. */
+export function contrastFg(bgHex: string): string {
+  const lum = relativeLuminance(bgHex)
+  if (lum === null) return '#ffffff'
+  const darkLum = relativeLuminance('#1a1b20')!
+  const whiteContrast = (1 + 0.05) / (lum + 0.05)
+  const darkContrast = (lum + 0.05) / (darkLum + 0.05)
+  return whiteContrast >= darkContrast ? '#ffffff' : '#1a1b20'
 }
 
 /**

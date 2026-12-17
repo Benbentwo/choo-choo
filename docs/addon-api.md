@@ -198,9 +198,10 @@ The client sets CSS variables on `<html>` and keeps them current: `--choo-bg`, `
 | `choo.app.info()` | none | `{ apiVersion, appVersion, addon: { id, name, permissions } }` |
 | `choo.repos.list()` | `repos:read` | Repositories: `{ id, name, defaultBranch }`. Where this page says `repoId`, it means one of these ids. |
 | `choo.projects.list()` | `projects:read` | The sidebar's projects, in its order: `{ id, name, repos: [{ id, name, defaultBranch }], threads: [{ id, title, resolved }] }`. See [Projects and threads](#projects-and-threads). |
+| `choo.threads.start({ projectId, title, message })` | `threads:start` | Opens a new thread in a project and sends `message` as its first message, so the project's orchestrator starts on it. Returns `{ threadId, projectId, title }` right away. See [Starting a thread](#starting-a-thread). |
 | `choo.workspaces.list({ repoId? })` | `workspaces:read` | Live workspaces: `{ id, repoId, title, branch, status, unread, orchestrated, startedBy?, thread?, createdAt, lastMessage }`. `status` is `running`, `needs-approval`, `in-cloud`, `error` or `idle`. `startedBy` is the add-on id that started it. `thread` is the project thread that owns it: `{ id, title, project }`, with the thread's name as the sidebar shows it and its project's name. See [Projects and threads](#projects-and-threads). |
 | `choo.workspaces.read(workspaceId, { last? })` | `chat:read` | `{ workspace, entries }`: the last `last` (default 40, max 200) transcript entries, each `{ kind, text, ts, ok? }` with kind `user`, `assistant`, `tool`, `note`, `error` or `turn-end`. |
-| `choo.workspaces.start({ repoId, task, title?, model?, planFirst?, threadId? })` | `workspaces:start` | Creates a worktree, branch and agent, and sends it `task`. Returns the workspace right away; the agent works in the background. At most 8 of your workspaces can be running at once. With `threadId`, the workspace belongs to that project thread. See [Starting work in a thread](#starting-work-in-a-thread). |
+| `choo.workspaces.start({ repoId, task, title?, model?, planFirst?, threadId? })` | `workspaces:start` | Creates a worktree, branch and agent, and sends it `task`. Returns the workspace right away; the agent works in the background. At most 8 of your workspaces and threads can be running at once. With `threadId`, the workspace belongs to that project thread. See [Starting work in a thread](#starting-work-in-a-thread). |
 | `choo.workspaces.message(workspaceId, message)` | `workspaces:message` | Sends a follow-up. Fails while the agent is running. |
 | `choo.workspaces.stop(workspaceId)` | `workspaces:stop` | Stops the workspace's running agents. |
 | `choo.workspaces.forPr(repoId, number)` | `workspaces:start` | The workspace on that pull request's branch. If there is none, one is made with the branch checked out. Starts no agent. Show it with `choo.ui.openWorkspace`. |
@@ -212,6 +213,7 @@ The client sets CSS variables on `<html>` and keeps them current: `--choo-bg`, `
 | `choo.store.get(key)` / `set(key, value)` / `delete(key)` / `keys()` | `storage` | Your add-on's own JSON storage on this Mac, 1 MB in total. |
 | `choo.actions.handle(id, fn)` | none | Answers presses of the button `id` from the manifest's `actions`: `fn({ place, repoId?, workspaceId? })`. See [Buttons in the app](#buttons-in-the-app). |
 | `choo.ui.openWorkspace(workspaceId, { beside? })` | none | Shows the workspace in the app. From a page, `{ beside: true }` opens it in a pane next to the page instead of replacing the page (up to three stacked panes, then the last is reused). |
+| `choo.ui.openThread(threadId, { beside? })` | none | Shows a project thread in the app, open or resolved. `beside` works as for `openWorkspace`. |
 | `choo.ui.openArtifact(url, { beside? })` | `artifacts:open` | Shows a Claude artifact (a `https://claude.ai/artifact/…`, `/public/artifacts/…` or `/code/artifact/…` link) live in the app, signed in with the person's own claude.ai account in Choo Choo. From a page, `{ beside: true }` opens it in a pane next to the page, like `openWorkspace`. Your add-on never sees the page or the sign-in: this only opens the link. Anything that isn't an artifact link is refused. |
 | `choo.ui.notify(title, body?, workspaceId?)` | `notify` | A system notification, prefixed with your add-on's name. Respects the person's notification setting. |
 | `net:<host>` | (a permission, not a method) | Lets views `fetch` and load images from `https://<host>`. `*.example.com` covers subdomains. |
@@ -228,7 +230,7 @@ Events, each returning a function that stops listening:
 | `choo.on('store', cb)` | Your add-on's storage changed, from any of its pages or tools. | `{ key }` |
 | `choo.on('theme', cb)` | Colors or fonts changed. | `{ theme, dark }` |
 
-Archived workspaces are never visible to add-ons. Neither are orchestrator chats. Of a project's threads an add-on can see names only: with `projects:read`, the id, title and resolved state of each; with `workspaces:read`, the id, title and project name of the thread that owns a live workspace. It can't read a thread's messages or status, or send to it.
+Archived workspaces are never visible to add-ons. Neither are orchestrator chats. Of a project's threads an add-on can see names only: with `projects:read`, the id, title and resolved state of each; with `workspaces:read`, the id, title and project name of the thread that owns a live workspace. It can't read a thread's messages or status. The one message it can send is the first one of a thread it starts, with `threads:start`.
 
 ### Projects and threads
 
@@ -246,6 +248,43 @@ const projects = await choo.projects.list()
 - `repos[].id` is the same id `choo.repos.list()` returns and `repoId` takes. Repositories the person has hidden are left out, as in `repos.list`, so `repos` can be empty.
 - `threads` has the open ones as the sidebar orders them (newest first), then the resolved ones (last resolved first). Deleted threads are gone, and the project's orchestrator chat is not a thread. A project nobody has opened yet has none.
 - `choo.on('workspaces')` fires when any of this changes. There is no separate event for projects.
+
+#### Starting a thread
+
+Give a project something to work on, and let its orchestrator decide which workspaces it takes:
+
+```js
+const { threadId } = await choo.threads.start({
+  projectId: project.id,
+  title: 'Signup form',
+  message: 'Build the signup form from this ticket: …'
+})
+await choo.ui.openThread(threadId) // optional: starting a thread doesn't show it
+```
+
+The thread is like one the person makes in the sidebar: same project, same model, same memory. The orchestrator starts on the message right away and can start workspaces with the person's default permissions. `threadId` is the id `projects.list` shows, and `workspaces.start` takes it too.
+
+- The person sees the message in the thread under "Sent by the add-on <your add-on's name> on your behalf". The orchestrator reads the same thing in a first line the app adds. You can't turn this off.
+- `title` is 1 to 80 characters, put on one line. `message` is 1 to 100,000 characters. Spaces around both are removed before they are measured. A thread titled exactly "New thread" is named after its message instead.
+- When the person is out of usage, the message waits in Up next and is sent when the window resets. The call still succeeds.
+- At most 8 of your threads and workspaces can be running at once. A thread whose message is still waiting counts. Workspaces the orchestrator starts don't.
+- You can't send a second message to a thread. Put everything in the first one.
+
+It rejects with one of these, and makes nothing:
+
+| Error | When |
+|---|---|
+| `No project <projectId>. It may have been deleted.` | `projects.list()` has no such project. A repository's id is not a project's. |
+| `This project's orchestrator is hidden, so it has no threads. Click the project in the sidebar to bring it back.` | The person chose Hide orchestrator on the project. A project nobody has opened yet is fine. |
+| `This project has no repositories. Add one to it first.` | Every repository was removed from Choo Choo. |
+| `Projects are turned off, so there are no threads. They can be turned on in Settings › Projects.` | The person turned projects off. |
+| `threads.start: title is empty`, `threads.start: message is empty` | Nothing but spaces counts as empty. |
+| `threads.start: title is longer than 80 characters`, `threads.start: message is longer than 100,000 characters` | |
+| `threads.start: title must be text`, `threads.start: message must be text` | Missing, or not a string. |
+| `<your add-on's name> already has <n> agents running. Wait for one to finish.` | You are at the limit of 8. |
+| `This add-on doesn't have the "threads:start" permission, which threads.start needs. Add it to permissions in choo-choo.addon.json.` | |
+
+`ui.openThread` rejects with `No thread <threadId>. It may have been deleted.` for anything `projects.list()` doesn't show as a thread.
 
 #### Starting work in a thread
 
@@ -324,4 +363,4 @@ Without Develop add-on, Add source also takes a folder path, and add-ons from a 
 
 Within `apiVersion: 1`, methods and permissions are only added, never changed or removed. Check `choo.apiVersion` or `choo.app.info()` if you use something newer than 1.0.
 
-A version of Choo Choo from before a permission existed doesn't load a manifest that lists it ("Unknown permission"). An add-on that asks for `projects:read` therefore needs a version that has it.
+A version of Choo Choo from before a permission existed doesn't load a manifest that lists it ("Unknown permission"). An add-on that asks for `projects:read` or `threads:start` therefore needs a version that has it.

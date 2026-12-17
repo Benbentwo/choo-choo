@@ -61,10 +61,24 @@ export function TerminalView({ id, workspaceId, attach }: { id: string; workspac
       return false
     })
 
+    let lastCols = 0
+    let lastRows = 0
+    let fitFrame = 0
     const doFit = () => {
       if (disposed || !el.current?.offsetWidth) return
       fit.fit()
-      window.api.ptyResize(id, term.cols, term.rows)
+      if (term.cols !== lastCols || term.rows !== lastRows) {
+        lastCols = term.cols
+        lastRows = term.rows
+        window.api.ptyResize(id, term.cols, term.rows)
+      }
+    }
+    const scheduleFit = () => {
+      if (fitFrame || disposed) return
+      fitFrame = requestAnimationFrame(() => {
+        fitFrame = 0
+        doFit()
+      })
     }
     const start = attach ? window.api.ptyAttach(id) : window.api.ptyCreate(id, workspaceId)
     void start.then((scrollback) => {
@@ -79,7 +93,7 @@ export function TerminalView({ id, workspaceId, attach }: { id: string; workspac
       ready = true
       doFit()
     })
-    const ro = new ResizeObserver(() => doFit())
+    const ro = new ResizeObserver(scheduleFit)
     ro.observe(el.current!)
     const onLook = () => {
       term.options.theme = terminalTheme(look())
@@ -99,6 +113,7 @@ export function TerminalView({ id, workspaceId, attach }: { id: string; workspac
 
     return () => {
       disposed = true
+      if (fitFrame) cancelAnimationFrame(fitFrame)
       ro.disconnect()
       window.removeEventListener(APPEARANCE_EVENT, onLook)
       offData()

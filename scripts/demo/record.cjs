@@ -24,6 +24,21 @@ const H = 800
 
 const DEMO_NOW = Date.now()
 
+// Menu items carry role="menuitem" (Menu.tsx), so getByRole('button', …) no longer finds them. Scenes
+// click menu items and buttons alike by name, so a button lookup also matches menu items.
+let menuItemsPatched = false
+function buttonsIncludeMenuItems(page) {
+  if (menuItemsPatched) return
+  menuItemsPatched = true
+  for (const proto of [Object.getPrototypeOf(page), Object.getPrototypeOf(page.locator('body'))]) {
+    const getByRole = proto.getByRole
+    proto.getByRole = function (role, opts) {
+      const found = getByRole.call(this, role, opts)
+      return role === 'button' ? found.or(getByRole.call(this, 'menuitem', opts)) : found
+    }
+  }
+}
+
 async function launch(world, script, video, ghData, update, whatsNew) {
   const env = {
     ...process.env,
@@ -53,6 +68,7 @@ async function launch(world, script, video, ghData, update, whatsNew) {
     ...(video ? { recordVideo: { dir: video, size: { width: W, height: H } } } : {})
   })
   const page = await app.firstWindow()
+  buttonsIncludeMenuItems(page)
   await page.waitForLoadState('domcontentloaded')
   await app.evaluate(({ BrowserWindow }, [w, h]) => {
     const win = BrowserWindow.getAllWindows()[0]
@@ -660,6 +676,39 @@ const scenes = {
       await d.page.getByText('Node and npm are both new enough', { exact: false }).first().waitFor({ timeout: 40_000 })
       await d.wait(3000)
       await d.shot?.('2-sent-back')
+    }),
+
+  // Model providers: the model menu groups Claude, Google and OpenAI models; a chat switches to
+  // Gemini 4 Neon mid-conversation and Gemini CLI (a stand-in in scripts/demo/bin) answers in the same chat.
+  'model-providers': () =>
+    record('model-providers', { script: 'output-style.json' }, async (d) => {
+      await d.wait(500)
+      await d.menu('toggle-terminal')
+      await startWorkspace(d, 'Why does the booking page load slowly?')
+      await d.page.getByText('Three requests run one after another', { exact: false }).waitFor({ timeout: 30_000 })
+      await d.wait(800)
+      await d.startGif()
+      await d.wait(600)
+      await d.click(d.page.getByRole('button', { name: /Opus/ }).last())
+      await d.wait(900)
+      await d.moveTo(d.page.getByText('Google', { exact: true }).last())
+      await d.wait(700)
+      await d.shot?.('1-model-menu')
+      const neon = await d.page.getByRole('button', { name: /Neon/ }).last().elementHandle()
+      await d.moveTo(neon)
+      await d.wait(600)
+      await d.click(neon)
+      await d.wait(700)
+      // Escape closes the menu, which covers the message box.
+      await d.page.keyboard.press('Escape')
+      await d.wait(500)
+      await d.click(d.page.getByTestId('composer-input').first())
+      await d.type('Can any of them start before the trip loads?', 28)
+      await d.wait(300)
+      await d.page.keyboard.press('Enter')
+      await d.page.getByText('two round trips instead of three', { exact: false }).waitFor({ timeout: 30_000 })
+      await d.wait(2200)
+      await d.shot?.('2-neon-answer')
     }),
 
   // An update's card is dismissed before it downloads; the footer's Update button downloads it, then

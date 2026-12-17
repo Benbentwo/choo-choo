@@ -1,9 +1,8 @@
 import { Children, isValidElement, useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from 'react'
 import ReactMarkdown, { type Components } from 'react-markdown'
-import remarkGfm from 'remark-gfm'
 import { commentText, splitSuggestion } from '@shared/prReview'
 import { keyLabel, mod } from '../keys'
-import { MARKDOWN_COMPONENTS } from './CodeBlock'
+import { MARKDOWN_COMPONENTS, REMARK_PLUGINS } from './CodeBlock'
 
 /** A ```suggestion block as GitHub shows it: the commented lines in red, then what replaces them in green. */
 export function SuggestionDiff({ code, original }: { code: string; original?: string[] }) {
@@ -56,7 +55,7 @@ export function CommentBody({ text, original, className = '' }: { text: string; 
   )
   return (
     <div className={`selectable prose-chat min-w-0 break-words [&>:first-child]:mt-0 [&>:last-child]:mb-0 ${className}`}>
-      <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>
+      <ReactMarkdown remarkPlugins={REMARK_PLUGINS} components={components}>
         {text}
       </ReactMarkdown>
     </div>

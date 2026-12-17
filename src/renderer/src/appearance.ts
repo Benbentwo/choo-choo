@@ -1,10 +1,13 @@
 import { useEffect } from 'react'
 import {
+  contrastFg,
   DEFAULT_APPEARANCE,
   DENSITY_SPACING,
   monoFontStack,
   resolveAccent,
   resolveTheme,
+  STATUS_DARK,
+  STATUS_LIGHT,
   SYNTAX_DARK,
   SYNTAX_LIGHT,
   uiFontStack,
@@ -16,14 +19,15 @@ import { readCachedAppearance, writeCachedAppearance } from './appearanceCache'
 export const APPEARANCE_EVENT = 'choo:appearance'
 const systemDark = () => window.matchMedia('(prefers-color-scheme: dark)').matches
 
-/** Light themes darken the few Tailwind palette colors used for status text so they stay readable. */
+/** Light themes darken the remaining raw Tailwind palette colors still referenced in older views. */
 const LIGHT_OVERRIDES: Record<string, string> = {
-  '--color-sky-400': '#0284c7',
-  '--color-sky-500': '#0284c7',
-  '--color-yellow-400': '#a16207',
-  '--color-amber-400': '#b45309',
-  '--color-violet-400': '#7c3aed',
-  '--color-advisor': '#7c3aed'
+  '--color-sky-400': STATUS_LIGHT.info,
+  '--color-sky-500': STATUS_LIGHT.info,
+  '--color-yellow-400': STATUS_LIGHT.caution,
+  '--color-amber-400': STATUS_LIGHT.warn,
+  '--color-violet-400': STATUS_LIGHT.merged,
+  '--color-sky-fg': '#ffffff',
+  '--color-violet-fg': '#ffffff'
 }
 
 export function resolved(a: AppearanceSettings) {
@@ -50,6 +54,8 @@ export function applyAppearance(a: AppearanceSettings, animate = true, quiet = f
   const vars: Record<string, string> = {
     ...Object.fromEntries(Object.entries(theme.tokens).map(([k, v]) => [`--color-${k}`, v])),
     '--color-accent': accent,
+    '--color-accent-fg': contrastFg(accent),
+    ...Object.fromEntries(Object.entries(theme.dark ? STATUS_DARK : STATUS_LIGHT).map(([k, v]) => [`--color-${k}`, v])),
     ...Object.fromEntries(Object.entries(theme.dark ? SYNTAX_DARK : SYNTAX_LIGHT).map(([k, v]) => [`--syn-${k}`, v])),
     '--font-sans': uiFontStack(a.uiFont),
     '--font-mono': mono,

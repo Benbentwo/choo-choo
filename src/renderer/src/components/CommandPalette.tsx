@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import type { GrepHit, Workspace } from '@shared/types'
 import { addonActions } from '@shared/addons'
 import { ACTION_ICON } from './Addons'
+import { Dialog } from './Dialog'
 import { keyLabel } from '../keys'
 import { useStore, runAddonAction, ago, archiveWorkspace, goToNextUnread, newChatTab, newWorkspace, openDoc, openOrchestrator, openGroupOrchestrator, editGroup, openPalette, restoreWorkspace, reportError, type PaletteMode } from '../store'
 import { rank } from '../autocomplete'
@@ -40,7 +42,20 @@ const RECENT_IN_ALL = 5
 
 /** ⌘K: workspaces (archived ones too), projects, actions and settings, plus the ⌘P file picker and ⌘⇧F search in files. */
 export function CommandPalette({ onClose }: { onClose: () => void }) {
-  const s = useStore()
+  const s = useStore(
+    useShallow((st) => ({
+      paletteMode: st.paletteMode,
+      workspaces: st.workspaces,
+      selectedWs: st.selectedWs,
+      repos: st.repos,
+      groups: st.groups,
+      chats: st.chats,
+      settings: st.settings,
+      addons: st.addons,
+      addonPage: st.addonPage,
+      selectWorkspace: st.selectWorkspace
+    }))
+  )
   const mode = s.paletteMode
   const [q, setQ] = useState('')
   const [tab, setTab] = useState<Tab>('all')
@@ -384,17 +399,10 @@ function FileSearch({ mode, onClose }: { mode: 'files' | 'grep'; onClose: () => 
 }
 
 function PaletteShell({ children, onClose }: { children: React.ReactNode; onClose: () => void }) {
-  useEffect(() => {
-    const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
-    window.addEventListener('keydown', k)
-    return () => window.removeEventListener('keydown', k)
-  }, [onClose])
   return (
-    <div className="anim-backdrop fixed inset-0 z-40 flex items-start justify-center bg-black/50 pt-[10vh]" onMouseDown={onClose}>
-      <div className="anim-pop w-[680px] max-w-[92vw] overflow-hidden rounded-xl border border-line bg-panel shadow-2xl" onMouseDown={(e) => e.stopPropagation()}>
-        {children}
-      </div>
-    </div>
+    <Dialog onClose={onClose} label="Command palette" align="top" topClass="pt-[10vh]" zIndex="z-40" className="w-[680px] overflow-hidden bg-panel">
+      {children}
+    </Dialog>
   )
 }
 

@@ -12,7 +12,7 @@ export interface ContextGauge {
   compactions: number
 }
 
-/** Null when there is nothing to show yet (no replies, or a Codex chat). */
+/** Null when there is nothing to show yet (no replies, or a non-Claude chat). */
 export function contextGauge(c: ChatContext | null | undefined): ContextGauge | null {
   if (!c || !c.contextWindow) return null
   const percent = Math.min(100, Math.max(0, Math.round((c.used / c.contextWindow) * 100)))

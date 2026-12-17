@@ -1,5 +1,5 @@
-import { useEffect, useState, type ReactNode } from 'react'
-import { createPortal } from 'react-dom'
+import { useEffect, useState } from 'react'
+import { Dialog } from './Dialog'
 import type { PrInfo, Workspace } from '@shared/types'
 import { isExecutableTarget, lineDiff, type ReflectProposal, type ReflectResult } from '@shared/reflect'
 import { useStore, refreshState, reportError, startReflect, closeReflect } from '../store'
@@ -83,12 +83,6 @@ export function SessionFeedback({ ws, archive, onClose }: { ws: Workspace; archi
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
 
-  useEffect(() => {
-    const k = (e: KeyboardEvent) => e.key === 'Escape' && !busy && onClose()
-    window.addEventListener('keydown', k)
-    return () => window.removeEventListener('keydown', k)
-  }, [busy, onClose])
-
   // The results open as a Reflect tab beside the chats, not in this dialog.
   const reflect = () => {
     const m = MOODS.find((x) => x.id === mood)
@@ -102,9 +96,8 @@ export function SessionFeedback({ ws, archive, onClose }: { ws: Workspace; archi
   }
 
   return (
-    <Overlay onMouseDown={() => !busy && onClose()} top="pt-[12vh]">
-      <div className="anim-pop w-[560px] max-w-[92vw] rounded-xl border border-line bg-panel shadow-2xl" onMouseDown={(e) => e.stopPropagation()}>
-        <div className="border-b border-line px-5 py-3">
+    <Dialog onClose={onClose} label="Session feedback" align="top" zIndex="z-40" disableClose={busy} className="w-[560px] bg-panel">
+      <div className="border-b border-line px-5 py-3">
           <div className="font-medium">How did this session go?</div>
           <div className="mt-0.5 text-[12px] text-faint">
             Tell us what was painful. A reflection agent uses it, with the conversation, to suggest changes to CLAUDE.md, rules, skills and hooks so the next session goes smoother. You review every change.
@@ -145,8 +138,7 @@ export function SessionFeedback({ ws, archive, onClose }: { ws: Workspace; archi
             {archive ? 'Reflect and archive' : 'Reflect'}
           </button>
         </div>
-      </div>
-    </Overlay>
+    </Dialog>
   )
 }
 
@@ -331,18 +323,5 @@ function ProposalCard({ d, onChange }: { d: Draft; onChange: (p: Partial<Draft>)
         </div>
       )}
     </div>
-  )
-}
-
-/**
- * Full-window backdrop rendered at the document root. The Archive button lives in the draggable
- * title bar, and anything rendered inside a drag region can't be clicked in Electron.
- */
-function Overlay({ children, onMouseDown, top }: { children: ReactNode; onMouseDown: () => void; top: string }) {
-  return createPortal(
-    <div className={`no-drag anim-backdrop fixed inset-0 z-40 flex items-start justify-center bg-black/50 ${top}`} onMouseDown={onMouseDown}>
-      {children}
-    </div>,
-    document.body
   )
 }

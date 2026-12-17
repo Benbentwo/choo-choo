@@ -1,14 +1,17 @@
 import { lightsGap } from '../platform'
 import { useEffect, useRef, useState } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import { TitleBarSpacer } from './TitleBarSpacer'
 import type { Effort, IntegrationId, ModelId, SourceOption, WorkspaceSource } from '@shared/types'
 import { useStore, createWorkspace, reportError, modelLabel, type DraftContext } from '../store'
 import { IconBranch, IconDown, IconFolder, IconGithub, IconImage, IconPlus, IconSidebar, IconX } from '../icons'
 import { Menu, type MenuItem } from './Menu'
 import { RepoIcon } from './Sidebar'
-import { EFFORT_LABEL, EFFORTS, MODELS } from './Composer'
+import { MODEL_GROUPS } from '@shared/models'
+import { EFFORT_LABEL, EFFORTS } from './Composer'
 import { useIntegrations } from './Integrations'
 import { MarkdownInput, type MarkdownInputHandle } from './MarkdownInput'
+import { Popover } from './Popover'
 import { inOpenFence } from '../markdown'
 
 const KINDS: { id: WorkspaceSource['kind']; label: string }[] = [
@@ -23,11 +26,20 @@ const SIGN_IN: Record<IntegrationId, string> = { linear: 'pick an issue', notion
 
 /** Conductor-style composer for a new workspace: pick the repo, the model, and optionally a PR, branch or issue to start from. */
 export function NewWorkspace({ repoId }: { repoId: string }) {
-  const s = useStore()
-  const repo = s.repos.find((r) => r.id === repoId)
+  const { repos, workspaces, defaultModel, defaultEffort, modelDetails, sidebarOpen } = useStore(
+    useShallow((s) => ({
+      repos: s.repos,
+      workspaces: s.workspaces,
+      defaultModel: s.settings.defaultModel,
+      defaultEffort: s.settings.defaultEffort,
+      modelDetails: s.modelDetails,
+      sidebarOpen: s.sidebarOpen
+    }))
+  )
+  const repo = repos.find((r) => r.id === repoId)
   const [text, setText] = useState('')
-  const [model, setModel] = useState<ModelId>(s.settings.defaultModel)
-  const [effort, setEffort] = useState<Effort>(s.settings.defaultEffort)
+  const [model, setModel] = useState<ModelId>(defaultModel)
+  const [effort, setEffort] = useState<Effort>(defaultEffort)
   const [source, setSource] = useState<SourceOption | null>(null)
   const [busy, setBusy] = useState(false)
   const [menu, setMenu] = useState<'repo' | 'model' | 'source' | 'add' | null>(null)
@@ -88,8 +100,8 @@ export function NewWorkspace({ repoId }: { repoId: string }) {
     }
   }
 
-  const repoItems: MenuItem[] = s.repos.filter((r) => !r.hidden).map((r) => ({ label: r.name, checked: r.id === repoId, onClick: () => s.set({ draftRepo: r.id }) }))
-  const linkable = s.workspaces.filter((w) => !w.archived && !w.orchestrator)
+  const repoItems: MenuItem[] = repos.filter((r) => !r.hidden).map((r) => ({ label: r.name, checked: r.id === repoId, onClick: () => useStore.getState().set({ draftRepo: r.id }) }))
+  const linkable = workspaces.filter((w) => !w.archived && !w.orchestrator)
   const addItems: MenuItem[] = [
     { label: 'Images…', icon: <IconImage />, onClick: () => imageInput.current?.click() },
     { label: 'Files…', icon: <IconFolder />, onClick: () => void window.api.pickFiles().then((f) => f.length && setExtra((x) => ({ ...x, files: [...new Set([...x.files, ...f])] }))) },
@@ -100,7 +112,7 @@ export function NewWorkspace({ repoId }: { repoId: string }) {
       submenu: linkable.length
         ? linkable.map((w) => ({
             label: w.title,
-            hint: s.repos.find((r) => r.id === w.repoId)?.name,
+            hint: repos.find((r) => r.id === w.repoId)?.name,
             checked: extra.links.includes(w.id),
             keepOpen: true,
             onClick: () => setExtra((x) => ({ ...x, links: x.links.includes(w.id) ? x.links.filter((l) => l !== w.id) : [...x.links, w.id] }))
@@ -109,25 +121,28 @@ export function NewWorkspace({ repoId }: { repoId: string }) {
     }
   ]
   const chips = [
-    ...extra.links.map((id) => ({ key: `l:${id}`, icon: <IconBranch width={12} height={12} />, label: s.workspaces.find((w) => w.id === id)?.title ?? id, remove: () => setExtra((x) => ({ ...x, links: x.links.filter((l) => l !== id) })) })),
+    ...extra.links.map((id) => ({ key: `l:${id}`, icon: <IconBranch width={12} height={12} />, label: workspaces.find((w) => w.id === id)?.title ?? id, remove: () => setExtra((x) => ({ ...x, links: x.links.filter((l) => l !== id) })) })),
     ...extra.folders.map((f) => ({ key: `d:${f}`, icon: <IconFolder width={12} height={12} />, label: f.split('/').pop() || f, remove: () => setExtra((x) => ({ ...x, folders: x.folders.filter((y) => y !== f) })) })),
     ...extra.files.map((f) => ({ key: `f:${f}`, icon: null, label: f.split('/').pop() || f, remove: () => setExtra((x) => ({ ...x, files: x.files.filter((y) => y !== f) })) }))
   ]
   const modelItems: MenuItem[] = [
-    { kind: 'label', label: 'Model' },
-    ...MODELS.map((m) => ({ label: modelLabel(m.id, s.modelDetails), hint: s.modelDetails[m.id]?.description, checked: m.id === model, keepOpen: true, onClick: () => setModel(m.id) })),
+    ...MODEL_GROUPS.flatMap((g, i) => [
+      ...(i > 0 ? [{ kind: 'sep' as const }] : []),
+      { kind: 'label' as const, label: g.label },
+      ...g.models.map((m) => ({ label: modelLabel(m.id, modelDetails), hint: modelDetails[m.id]?.description ?? m.description, checked: m.id === model, keepOpen: true, onClick: () => setModel(m.id) }))
+    ]),
     { kind: 'sep' },
     { kind: 'label', label: 'Effort' },
     ...EFFORTS.map((e) => ({ label: EFFORT_LABEL[e], checked: e === effort, keepOpen: true, onClick: () => setEffort(e) }))
   ]
-  const currentModel = modelLabel(model, s.modelDetails)
+  const currentModel = modelLabel(model, modelDetails)
 
   return (
     <div className="flex flex-1 flex-col">
       <div className="drag flex h-11 items-center px-3">
         <TitleBarSpacer />
-        {!s.sidebarOpen && (
-          <button title="Show sidebar" className={`no-drag ${lightsGap()} rounded p-1 text-muted hover:bg-hover`} onClick={() => s.set({ sidebarOpen: true })}>
+        {!sidebarOpen && (
+          <button title="Show sidebar" className={`no-drag ${lightsGap()} rounded p-1 text-muted hover:bg-hover`} onClick={() => useStore.getState().set({ sidebarOpen: true })}>
             <IconSidebar width={16} height={16} />
           </button>
         )}
@@ -262,7 +277,6 @@ function SourcePicker({ anchor, repoId, onPick, onClose }: { anchor: HTMLElement
   const [err, setErr] = useState<string | null>(null)
   const [sel, setSel] = useState(0)
   const [signingIn, setSigningIn] = useState(false)
-  const ref = useRef<HTMLDivElement>(null)
   const integrations = useIntegrations()
   const service = kind === 'notion' ? kind : null
   const account = service ? integrations.items?.find((i) => i.id === service) : undefined
@@ -297,16 +311,9 @@ function SourcePicker({ anchor, repoId, onPick, onClose }: { anchor: HTMLElement
     }
   }
 
-  useEffect(() => {
-    const down = (e: MouseEvent) => ref.current && !ref.current.contains(e.target as Node) && onClose()
-    window.addEventListener('mousedown', down)
-    return () => window.removeEventListener('mousedown', down)
-  }, [onClose])
-
-  const r = anchor?.getBoundingClientRect()
-  if (!r) return null
+  if (!anchor) return null
   return (
-    <div ref={ref} className="fixed z-50 w-[420px] rounded-lg border border-line bg-raised shadow-2xl" style={{ top: r.bottom + 4, left: Math.max(8, r.right - 420) }}>
+    <Popover anchor={anchor} align="right" onClose={onClose} className="w-[420px] shadow-2xl">
       <input
         autoFocus
         value={q}
@@ -359,6 +366,6 @@ function SourcePicker({ anchor, repoId, onPick, onClose }: { anchor: HTMLElement
           </button>
         ))}
       </div>
-    </div>
+    </Popover>
   )
 }

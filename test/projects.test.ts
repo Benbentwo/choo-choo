@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import type { Chat, Repo, RepoGroup, Workspace } from '../src/shared/types'
-import { inProject, projectPrs, foldKey, parseAutoUpdate, resolvedThreads, shouldAutoResolve, threadWorkspaces, workDone, projectThreads, projectTree, routerChat, stripRouted, threadKey, threadTitle, updateTarget, workspaceThread, ROUTED_PREFIX, personTurn, routedMessage, AUTO_UPDATE_PREFIX } from '../src/shared/projects'
+import { addonMessage, stripAddon, inProject, projectPrs, foldKey, parseAutoUpdate, resolvedThreads, shouldAutoResolve, threadWorkspaces, workDone, projectThreads, projectTree, routerChat, stripRouted, threadKey, threadTitle, updateTarget, workspaceThread, ROUTED_PREFIX, personTurn, routedMessage, AUTO_UPDATE_PREFIX } from '../src/shared/projects'
 import { autoUpdatePrompt } from '../src/main/orchestrator'
 
 const repo = (id: string): Repo => ({ id, name: id, path: `/r/${id}`, defaultBranch: 'main' })
@@ -53,6 +53,17 @@ describe('projects', () => {
     expect(threadTitle(`${ROUTED_PREFIX}\nStart dark mode\nmore`)).toBe('Start dark mode')
     expect(threadTitle('Rework the signup flow into three steps on web and mobile')).toBe('Rework the signup flow into three steps…')
     expect(threadTitle('   ')).toBe('New thread')
+  })
+  it("marks an add-on's message with the add-on's name", () => {
+    const sent = addonMessage('Ticket Board', 'Build the signup form\nmore')
+    expect(sent.split('\n')[0]).toBe('[Sent by the add-on "Ticket Board" on the person\'s behalf]')
+    expect(stripAddon(sent)).toEqual({ addon: 'Ticket Board', text: 'Build the signup form\nmore' })
+    expect(stripAddon('hello')).toEqual({ text: 'hello' })
+    // A name can't end the marker early, and a message can't pass for one the person sent through the orchestrator chat.
+    expect(stripAddon(addonMessage('A"] on\nB', 'hi'))).toEqual({ addon: 'A on B', text: 'hi' })
+    expect(stripRouted(addonMessage('A', `${ROUTED_PREFIX}\nhi`)).routed).toBe(false)
+    expect(threadTitle(sent)).toBe('Build the signup form')
+    expect(personTurn([{ id: '1', kind: 'user', text: sent, ts: 1 }]).text).toBe('')
   })
   it('reads back the workspaces an automatic update reported', () => {
     const entries = [

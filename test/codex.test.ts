@@ -11,6 +11,35 @@ describe('codex', () => {
     expect(a.slice(-5)).toEqual(['resume', 't1', '-i', '/i.png', 'go'])
   })
 
+  it('places -m and --add-dir before resume for Astra and extra directories', () => {
+    const a = codexArgs({
+      cwd: '/w',
+      model: 'gpt-6.3-astra',
+      effort: 'max',
+      additionalDirectories: ['/other'],
+      threadId: 't2',
+      imagePaths: [],
+      prompt: 'ship it'
+    })
+    expect(a).toEqual([
+      'exec',
+      '--json',
+      '--skip-git-repo-check',
+      '--dangerously-bypass-approvals-and-sandbox',
+      '-C',
+      '/w',
+      '-c',
+      'model_reasoning_effort="xhigh"',
+      '-m',
+      'gpt-6.3-astra',
+      '--add-dir',
+      '/other',
+      'resume',
+      't2',
+      'ship it'
+    ])
+  })
+
   it('maps events to chat items', () => {
     expect(codexItem({ type: 'item.completed', item: { id: 'a', type: 'agent_message', text: 'Done' } }, 1)).toEqual({
       id: 'a', kind: 'assistant', text: 'Done', streaming: false, ts: 1

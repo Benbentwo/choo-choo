@@ -128,6 +128,13 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   },
   {
     version: '0.5.1',
+    id: 'model-providers',
+    title: 'Gemini and Astra in your workspaces',
+    body: 'The model menu now groups models by provider. Switch a workspace chat to Gemini or Gemini 4 Neon through the Gemini CLI, or to Codex or GPT-6.3 Astra through the Codex CLI, and keep going in the same chat. Each uses its own sign-in, or an API key in Settings.',
+    gif: 'model-providers.gif'
+  },
+  {
+    version: '0.5.1',
     id: 'run-in-terminal',
     title: 'Run Claude’s commands in your terminal',
     body: 'When Claude suggests a shell command, click Run on it. It runs in the workspace terminal, labelled as Claude’s, and its output goes back to the chat. What you type in the terminal yourself is never sent.',

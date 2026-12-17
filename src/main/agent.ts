@@ -6,7 +6,8 @@ import type { BackgroundTask, Chat, ChatItem, PermissionDecision, PermissionRequ
 import * as store from './store'
 import * as git from './git'
 import { claudeSdkExecutable } from './claudeBinary'
-import { runCodex } from './codex'
+import { providerAuthHint, runCliProvider } from './provider'
+import { isClaudeModel, providerOfModel } from '@shared/models'
 import { BUILTIN_ADVISOR_TOOL, builtinAdvisorResult, enabledSubagents, expandShortcuts, renderTurn, runAdvisor, steerMessage, systemAppend } from './extras'
 import * as orchestrator from './orchestrator'
 import { revisePlanMessage, reviewPlan as runPlanReview } from './planReview'
@@ -31,7 +32,7 @@ interface Running {
   /** Sends another message into the running turn; false once the turn is ending. */
   push?: (text: string, images: string[], mode: 'steer' | 'queue') => boolean
   emit: Emit
-  /** The Claude Code (or Codex) process running this turn. */
+  /** The Claude Code (or CLI provider) process running this turn. */
   pid?: number
   /** Set once someone pressed Stop. */
   stopping?: { at: number; by?: string; forced?: boolean; tree?: Proc[] }
@@ -250,12 +251,9 @@ export const reportedCommands = new Map<string, string[]>()
 let sdk: Promise<typeof import('@anthropic-ai/claude-agent-sdk')> | null = null
 const loadSdk = () => (sdk ??= import('@anthropic-ai/claude-agent-sdk'))
 
-const AUTH_ERROR = /not logged in|please run \/login|invalid api key|authentication[_ ]error|oauth token (?:has )?expired|\b401\b/i
-
 /** A clearer message when Claude Code isn't signed in. Sign-in always goes through Claude Code's own /login. */
 export function authHint(text: string | undefined): string | null {
-  if (!text || !AUTH_ERROR.test(text)) return null
-  return 'Claude Code isn\'t signed in. Open Terminal, run `claude`, and type /login to sign in with your Claude account. Or add an Anthropic API key in Settings.'
+  return providerAuthHint('claude', text)
 }
 
 function stringifyResult(content: unknown): string {
@@ -481,7 +479,7 @@ export async function send(
   const prevPause = chat.paused
   chat.paused = undefined
   let limitHit: ChatPause | null = null
-  if (chat.model !== 'codex') {
+  if (isClaudeModel(chat.model)) {
     const g = goalCommand(text)
     if (g === null) chat.goal = undefined
     else if (g) chat.goal = { condition: g, setAt: now, iterations: 0 }
@@ -501,6 +499,32 @@ export async function send(
 
   // Streaming text for the current assistant message, keyed by content-block index.
   let streamItem: Extract<ChatItem, { kind: 'assistant' }> | null = null
+  let streamTimer: ReturnType<typeof setTimeout> | undefined
+  let lastStreamEmit = 0
+  const STREAM_THROTTLE_MS = 33
+  const cancelStreamEmit = () => {
+    if (streamTimer !== undefined) {
+      clearTimeout(streamTimer)
+      streamTimer = undefined
+    }
+  }
+  const scheduleStreamEmit = () => {
+    if (!streamItem) return
+    const now = Date.now()
+    const wait = STREAM_THROTTLE_MS - (now - lastStreamEmit)
+    if (wait <= 0) {
+      cancelStreamEmit()
+      lastStreamEmit = now
+      emit(chat.id, { item: { ...streamItem } })
+    } else if (streamTimer === undefined) {
+      streamTimer = setTimeout(() => {
+        streamTimer = undefined
+        if (!streamItem) return
+        lastStreamEmit = Date.now()
+        emit(chat.id, { item: { ...streamItem } })
+      }, wait)
+    }
+  }
   let lastUuid: string | undefined
   // After a revert, fork the session at the kept point (or start fresh if nothing was kept).
   const forkAt = chat.forkAt
@@ -527,25 +551,40 @@ export async function send(
   }
 
   try {
-    if (chat.model === 'codex') {
+    if (!isClaudeModel(chat.model)) {
+      const provider = providerOfModel(chat.model)
+      const sessionId = forkAt === null ? undefined : provider === 'google' ? chat.geminiSessionId : chat.codexThreadId
       const started = Date.now()
-      const res = await Promise.race([forced, runCodex({
-        cwd: ws.path,
-        prompt,
-        effort: chat.effort,
-        readOnly: !!chat.planMode,
-        threadId: forkAt === null ? undefined : chat.codexThreadId,
-        images,
-        env,
-        signal: abort.signal,
-        onThread: (id) => {
-          chat.codexThreadId = id
-          store.save()
-        },
-        onSpawn: (pid) => (r.pid = pid),
-        put
-      })])
-      put({ id: randomUUID(), kind: 'result', ok: res.ok, durationMs: Date.now() - started, ts: Date.now() })
+      const res = await Promise.race([
+        forced,
+        runCliProvider({
+          model: chat.model,
+          cwd: ws.path,
+          prompt,
+          effort: chat.effort,
+          readOnly: !!chat.planMode,
+          permission: chat.permission,
+          additionalDirectories: chat.additionalDirectories,
+          sessionId,
+          images,
+          env,
+          signal: abort.signal,
+          onSession: (id) => {
+            if (provider === 'google') chat.geminiSessionId = id
+            else chat.codexThreadId = id
+            store.save()
+          },
+          onModel: (reported) => {
+            const change = onModelReported(store.chatItems(chat.id), chat.model, reported, chat.reportedModel, randomUUID(), Date.now())
+            if (change && 'put' in change) put(change.put)
+            chat.reportedModel = reported
+            store.save()
+          },
+          onSpawn: (pid) => (r.pid = pid),
+          put
+        })
+      ])
+      put({ id: randomUUID(), kind: 'result', ok: res.ok, durationMs: res.durationMs ?? Date.now() - started, ts: Date.now() })
       turnOk = res.ok
       chat.status = 'idle'
       return
@@ -738,7 +777,7 @@ export async function send(
               streamItem = { id: randomUUID(), kind: 'assistant', text: '', streaming: true, ts: Date.now() }
             }
             streamItem.text += ev.delta.text
-            emit(chat.id, { item: { ...streamItem } })
+            scheduleStreamEmit()
           }
           break
         }
@@ -751,12 +790,14 @@ export async function send(
           for (const block of msg.message?.content ?? []) {
             if (block.type === 'text' && block.text) {
               if (parentId) continue
+              cancelStreamEmit()
               const item: ChatItem = streamItem
                 ? { ...streamItem, text: block.text, streaming: false }
                 : { id: randomUUID(), kind: 'assistant', text: block.text, ts: Date.now() }
               streamItem = null
               put(item)
             } else if (block.type === 'tool_use') {
+              cancelStreamEmit()
               streamItem = null
               const item: Extract<ChatItem, { kind: 'tool' }> = {
                 id: block.id,
@@ -770,6 +811,7 @@ export async function send(
               put(item)
             } else if (block.type === 'server_tool_use' && block.name === 'advisor') {
               // Claude Code's advisor runs on Anthropic's side; show the consultation as a card.
+              cancelStreamEmit()
               streamItem = null
               const item: Extract<ChatItem, { kind: 'tool' }> = {
                 id: block.id,
@@ -894,7 +936,7 @@ export async function send(
       put({
         id: randomUUID(),
         kind: 'error',
-        text: aborted ? (quitting ? 'Cut off by the restart. This picks up when Choo Choo opens again.' : 'Stopped') : authHint(detail) ?? detail,
+        text: aborted ? (quitting ? 'Cut off by the restart. This picks up when Choo Choo opens again.' : 'Stopped') : providerAuthHint(providerOfModel(chat.model), detail) ?? detail,
         ts: Date.now()
       })
     }
@@ -909,6 +951,7 @@ export async function send(
     emit(chat.id, { tasks: [] })
     if (compactingSince.delete(chat.id)) emit(chat.id, { compacting: null })
     for (const [id, p] of pending) if (p.req.chatId === chat.id) respondPermission(id, 'deny')
+    cancelStreamEmit()
     if (streamItem) put({ ...streamItem, streaming: false })
     // Tool calls the stop cut off (a subagent's too) would otherwise spin forever.
     if (abort.signal.aborted || stopped) for (const t of tools.values()) if (t.result === undefined) put({ ...t, result: quitting && !stopped ? 'Cut off by the restart' : 'Stopped', isError: true })

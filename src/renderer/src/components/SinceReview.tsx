@@ -32,12 +32,12 @@ export function SinceReviewToggle({ ws, className = '' }: { ws: Workspace; class
       {on && left && (
         <div className="mt-1.5 text-[12px] text-faint" title={[...data.leftOut, ...data.ignored].join('\n')}>
           {left}{' '}
-          <button className="text-sky-400 hover:underline" onClick={() => setOn(false)}>
+          <button className="text-info hover:underline" onClick={() => setOn(false)}>
             Show them
           </button>
         </div>
       )}
-      {on && !data.exact && <div className="mt-1 text-[12px] text-amber-400">Some files clash with the new base, so they show every change since your review.</div>}
+      {on && !data.exact && <div className="mt-1 text-[12px] text-warn">Some files clash with the new base, so they show every change since your review.</div>}
     </div>
   )
 }

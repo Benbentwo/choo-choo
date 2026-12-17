@@ -303,7 +303,7 @@ export function ReviewDrafts({ ws }: { ws: Workspace }) {
           )}
           <div className="flex items-center gap-2 px-3 pt-1 pb-3">
             <button
-              className="rounded-md bg-sky-400 px-2.5 py-1 text-[12.5px] font-medium text-[#0f1420] disabled:opacity-40"
+              className="rounded-md bg-sky-400 px-2.5 py-1 text-[12.5px] font-medium text-sky-fg disabled:opacity-40"
               disabled={busy || blocked || needsText || discussingCount > 0 || blankEditIds.length > 0 || (github.length > 0 && !target)}
               title={
                 discussingCount > 0
@@ -344,7 +344,7 @@ export function ReviewDrafts({ ws }: { ws: Workspace }) {
           </div>
           {agent.map(item)}
           <div className="flex items-center gap-2 px-3 pt-1 pb-3">
-            <button className="rounded-md bg-violet-400 px-2.5 py-1 text-[12.5px] font-medium text-[#16121f]" onClick={() => void sendAgent()}>
+            <button className="rounded-md bg-violet-400 px-2.5 py-1 text-[12.5px] font-medium text-violet-fg" onClick={() => void sendAgent()}>
               Send to agent
             </button>
             <span className="text-[12px] text-faint">{reviewing ? 'It answers and suggests changes; it won\'t push.' : 'or press ↵ in the chat'}</span>

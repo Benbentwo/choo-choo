@@ -68,17 +68,17 @@ function textOf(children: ReactNode): string {
 const DOT: Record<string, string> = {
   open: 'bg-add',
   draft: 'bg-faint',
-  merged: 'bg-violet-400',
+  merged: 'bg-merged',
   closed: 'bg-del',
-  completed: 'bg-violet-400',
+  completed: 'bg-merged',
   not_planned: 'bg-faint',
 }
 const STATE_TEXT: Record<string, string> = {
   open: 'text-add border-add/40 bg-add/10',
   draft: 'text-muted border-line bg-raised',
-  merged: 'text-violet-400 border-violet-400/40 bg-violet-400/10',
+  merged: 'text-merged border-merged/40 bg-merged/10',
   closed: 'text-del border-del/40 bg-del/10',
-  completed: 'text-violet-400 border-violet-400/40 bg-violet-400/10',
+  completed: 'text-merged border-merged/40 bg-merged/10',
   not_planned: 'text-muted border-line bg-raised',
 }
 const STATE_LABEL: Record<string, string> = { open: 'Open', draft: 'Draft', merged: 'Merged', closed: 'Closed', completed: 'Closed', not_planned: 'Not planned' }
@@ -354,13 +354,13 @@ function Body({ p }: { p: LinkPreview }) {
       const c = p.checks
       return (
         <>
-          <Header icon={p.state === 'merged' ? <IconMerged width={13} height={13} className="text-violet-400" /> : <IconPR width={13} height={13} className={p.state === 'open' ? 'text-add' : p.state === 'closed' ? 'text-del' : 'text-faint'} />} repo={p.repo} id={`#${p.number}`} state={p.state} />
+          <Header icon={p.state === 'merged' ? <IconMerged width={13} height={13} className="text-merged" /> : <IconPR width={13} height={13} className={p.state === 'open' ? 'text-add' : p.state === 'closed' ? 'text-del' : 'text-faint'} />} repo={p.repo} id={`#${p.number}`} state={p.state} />
           <div className="mt-1 line-clamp-2 text-[13px] font-semibold">{p.title}</div>
           <Byline who={p.author} avatar={p.avatar} when={p.updatedAt} verb="updated" />
           <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11.5px] text-muted">
             {c && (
-              <Stat className={c.state === 'success' ? 'text-add' : c.state === 'failure' ? 'text-del' : 'text-amber-400'}>
-                <span className={`h-1.5 w-1.5 rounded-full ${c.state === 'success' ? 'bg-add' : c.state === 'failure' ? 'bg-del' : 'animate-pulse bg-amber-400'}`} />
+              <Stat className={c.state === 'success' ? 'text-add' : c.state === 'failure' ? 'text-del' : 'text-warn'}>
+                <span className={`h-1.5 w-1.5 rounded-full ${c.state === 'success' ? 'bg-add' : c.state === 'failure' ? 'bg-del' : 'animate-pulse bg-warn'}`} />
                 {c.state === 'success' ? `${c.passed} checks passed` : c.state === 'failure' ? `${c.failed} of ${c.total} checks failed` : `${c.pending} of ${c.total} checks running`}
               </Stat>
             )}
@@ -384,7 +384,7 @@ function Body({ p }: { p: LinkPreview }) {
     case 'issue':
       return (
         <>
-          <Header icon={<IconIssue width={13} height={13} className={p.state === 'open' ? 'text-add' : p.state === 'completed' ? 'text-violet-400' : 'text-faint'} />} repo={p.repo} id={`#${p.number}`} state={p.state} />
+          <Header icon={<IconIssue width={13} height={13} className={p.state === 'open' ? 'text-add' : p.state === 'completed' ? 'text-merged' : 'text-faint'} />} repo={p.repo} id={`#${p.number}`} state={p.state} />
           <div className="mt-1 line-clamp-2 text-[13px] font-semibold">{p.title}</div>
           <Byline who={p.author} avatar={p.avatar} when={p.updatedAt} verb="updated" />
           {(p.labels.length > 0 || p.assignees.length > 0 || p.comments > 0) && (

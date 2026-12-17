@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { ReviewSettingsSection } from './ReviewSettings'
 import { ContinueSettingsSection } from './ContinueWork'
 import type { ExtraAgentId, Extras, GithubRepo, ImportPreview, ImportResult, ModelId, OutputStyleInfo, PromptCustom, Settings, Telemetry } from '@shared/types'
@@ -6,7 +7,8 @@ import { CUSTOM_OUTPUT_STYLE, DEFAULT_OUTPUT_STYLE, outputStyleLabel } from '@sh
 import { usageHistorySettings } from '@shared/usageHistory'
 import { IconFolder, IconLock } from '../icons'
 import { useStore, openGroupOrchestrator, addRepository, newWorkspace, refreshState, reportError, modelLabel } from '../store'
-import { EFFORT_LABEL, EFFORTS, MODELS, PERMISSIONS } from './Composer'
+import { MODEL_GROUPS, modelInfo } from '@shared/models'
+import { EFFORT_LABEL, EFFORTS, PERMISSIONS } from './Composer'
 import { RoleModelPickers } from './RoleModels'
 import { pickFor, roleModels, type RoleModels } from '@shared/roleModels'
 import { findSettingRow, matchCounts, searchSettings, type SettingEntry } from '../settingsSearch'
@@ -27,18 +29,52 @@ import { keyLabel, mod } from '../keys'
 import { ALERT_SOUNDS, isTrainSound, type AlertSound } from '@shared/sounds'
 import { playSound } from '../sounds'
 
-function Shell({ children, onClose, width = 'w-[560px]' }: { children: React.ReactNode; onClose: () => void; width?: string }) {
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+
+function Shell({ children, onClose, width = 'w-[560px]', label = 'Dialog' }: { children: React.ReactNode; onClose: () => void; width?: string; label?: string }) {
+  const dialogRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    const prev = document.activeElement as HTMLElement | null
+    const k = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onClose()
+        return
+      }
+      if (e.key !== 'Tab' || !dialogRef.current) return
+      const focusables = Array.from(dialogRef.current.querySelectorAll<HTMLElement>(FOCUSABLE)).filter((el) => el.offsetParent !== null)
+      if (!focusables.length) return
+      const first = focusables[0]
+      const last = focusables[focusables.length - 1]
+      if (e.shiftKey) {
+        if (document.activeElement === first || !dialogRef.current.contains(document.activeElement)) {
+          e.preventDefault()
+          last.focus()
+        }
+      } else if (document.activeElement === last || !dialogRef.current.contains(document.activeElement)) {
+        e.preventDefault()
+        first.focus()
+      }
+    }
     window.addEventListener('keydown', k)
-    return () => window.removeEventListener('keydown', k)
+    return () => {
+      window.removeEventListener('keydown', k)
+      if (prev && prev.isConnected) prev.focus()
+    }
   }, [onClose])
-  return (
-    <div className="anim-backdrop fixed inset-0 z-40 flex items-start justify-center bg-black/50 pt-[12vh]" onMouseDown={onClose}>
-      <div className={`anim-pop ${width} max-w-[92vw] rounded-xl border border-line bg-panel shadow-2xl`} onMouseDown={(e) => e.stopPropagation()}>
+  return createPortal(
+    <div className="anim-backdrop no-drag fixed inset-0 z-40 flex items-start justify-center bg-black/50 pt-[12vh]" onMouseDown={onClose}>
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label={label}
+        className={`anim-pop ${width} max-w-[92vw] rounded-xl border border-line bg-panel shadow-2xl`}
+        onMouseDown={(e) => e.stopPropagation()}
+      >
         {children}
       </div>
-    </div>
+    </div>,
+    document.body
   )
 }
 
@@ -487,12 +523,16 @@ function SettingsModal({ onClose }: { onClose: () => void }) {
           <ExtrasSection extras={settings.extras} save={(patch) => void save({ extras: { ...settings.extras, ...patch } })} />
         ) : (
           <>
-            <Row label="Default model" hint={modelDetails[settings.defaultModel]?.description}>
+            <Row label="Default model" hint={modelDetails[settings.defaultModel]?.description ?? modelInfo(settings.defaultModel).description}>
               <select className={select} value={settings.defaultModel} onChange={(e) => void save({ defaultModel: e.target.value as Settings['defaultModel'] })}>
-                {MODELS.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {modelLabel(m.id, modelDetails)}
-                  </option>
+                {MODEL_GROUPS.map((g) => (
+                  <optgroup key={g.provider} label={g.label}>
+                    {g.models.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {modelLabel(m.id, modelDetails)}
+                      </option>
+                    ))}
+                  </optgroup>
                 ))}
               </select>
             </Row>
@@ -558,6 +598,12 @@ function SettingsModal({ onClose }: { onClose: () => void }) {
             </Row>
             <Row label="Anthropic API key" hint="Optional. Without one, agents use your own Claude login: run claude in Terminal and type /login to sign in.">
               <input type="password" className={`${select} w-44`} defaultValue={settings.anthropicApiKey} placeholder="sk-ant-…" onBlur={(e) => void save({ anthropicApiKey: e.target.value })} />
+            </Row>
+            <Row label="Gemini API key" hint="Optional. Without one, Gemini and Neon use your Gemini CLI login: run gemini in Terminal to sign in.">
+              <input type="password" className={`${select} w-44`} defaultValue={settings.geminiApiKey ?? ''} placeholder="AIza…" onBlur={(e) => void save({ geminiApiKey: e.target.value })} />
+            </Row>
+            <Row label="OpenAI API key" hint="Optional. Without one, Codex and Astra use your Codex CLI login: run codex login in Terminal to sign in.">
+              <input type="password" className={`${select} w-44`} defaultValue={settings.openaiApiKey ?? ''} placeholder="sk-…" onBlur={(e) => void save({ openaiApiKey: e.target.value })} />
             </Row>
             <Row label="Notifications" hint="Notify when an agent finishes while the app is in the background.">
               <input type="checkbox" checked={settings.notifications} onChange={(e) => void save({ notifications: e.target.checked })} />

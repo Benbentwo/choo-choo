@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { isClaudeModel, modelName } from '@shared/models'
 import type { Chat, ChatItem, Workspace } from '@shared/types'
 import * as store from './store'
 import * as pty from './pty'
@@ -63,7 +64,7 @@ function note(chat: Chat, emit: Emit, kind: 'note' | 'error', text: string) {
 export function openInDesktop(chat: Chat, ws: Workspace, env: Record<string, string>, emit: Emit): Promise<Chat> {
   if (chat.remote?.kind === 'cloud') return Promise.reject(new Error('This chat runs in the cloud. Bring it back first.'))
   if (chat.remote?.kind === 'phone') return Promise.reject(new Error('This chat is continuing on your phone. Bring it back first.'))
-  if (chat.model === 'codex') return Promise.reject(new Error('Claude desktop opens Claude chats, not Codex'))
+  if (!isClaudeModel(chat.model)) return Promise.reject(new Error(`Claude desktop opens Claude chats, not ${modelName(chat.model)}`))
   if (ws.orchestrator) return Promise.reject(new Error("The orchestrator's tools only run inside Choo Choo, so it can't move to Claude desktop"))
   if (agent.isRunning(chat.id)) return Promise.reject(new Error('Wait for the agent to finish, or stop it, first'))
   if (chat.forkAt !== undefined) return Promise.reject(new Error('You reverted this chat. Send a message here first, then open it in Claude desktop.'))
