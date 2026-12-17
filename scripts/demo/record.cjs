@@ -1958,7 +1958,7 @@ const scenes = {
         await d.wait(400)
         await d.click(nit.getByRole('button', { name: 'Delete this comment' }))
         await d.wait(700)
-        const q = d.page.getByTestId('review-draft').filter({ hasText: 'follow-up PR' }).first()
+        const q = d.page.getByTestId('review-draft').filter({ hasText: 'Checkout.tsx:7' }).first()
         await d.moveTo(q)
         await d.wait(400)
         await d.click(q.getByRole('button', { name: 'Edit', exact: true }))
