@@ -1,5 +1,6 @@
 import { lightsGap } from '../platform'
 import { useEffect, useMemo, useState } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import { TitleBarSpacer } from './TitleBarSpacer'
 import type { Chat } from '@shared/types'
 import { KEEP_GOING_PROMPT, PROJECT_CONTINUE_PROMPT, QUEUE_DRAG_TYPE, continueSettings, limitLabel, parseQueueTarget, untilText, type ContinueSettings, type QueueItem, type QueueTarget } from '@shared/continueWork'
@@ -37,19 +38,28 @@ type Row = { item: QueueItem; chat?: Chat; title: string; sub?: string; project?
 
 /** Queue items with their chat, workspace and project names. */
 function useRows(): Row[] {
-  const s = useStore()
+  const { continueQueue, chats, workspaces, repos, groups, experimentalProjects } = useStore(
+    useShallow((s) => ({
+      continueQueue: s.continueQueue,
+      chats: s.chats,
+      workspaces: s.workspaces,
+      repos: s.repos,
+      groups: s.groups,
+      experimentalProjects: s.settings.experimentalProjects
+    }))
+  )
   return useMemo(
     () =>
-      s.continueQueue.map((item) => {
-        const chat = s.chats.find((c) => c.id === item.chatId)
-        const ws = chat && s.workspaces.find((w) => w.id === chat.workspaceId)
-        const repo = ws && s.repos.find((r) => r.id === ws.repoId)
-        const group = ws && (ws.groupId ? s.groups.find((g) => g.id === ws.groupId) : s.settings.experimentalProjects ? s.groups.find((g) => g.repoIds.includes(ws.repoId)) : undefined)
+      continueQueue.map((item) => {
+        const chat = chats.find((c) => c.id === item.chatId)
+        const ws = chat && workspaces.find((w) => w.id === chat.workspaceId)
+        const repo = ws && repos.find((r) => r.id === ws.repoId)
+        const group = ws && (ws.groupId ? groups.find((g) => g.id === ws.groupId) : experimentalProjects ? groups.find((g) => g.repoIds.includes(ws.repoId)) : undefined)
         const title = ws && !ws.orchestrator ? ws.title : (chat?.title ?? 'Chat')
         const sub = ws && !ws.orchestrator && chat && chat.title !== ws.title && chat.title !== 'New chat' ? chat.title : undefined
         return { item, chat, title, sub, project: group?.name ?? repo?.name }
       }),
-    [s.continueQueue, s.chats, s.workspaces, s.repos, s.groups, s.settings.experimentalProjects]
+    [continueQueue, chats, workspaces, repos, groups, experimentalProjects]
   )
 }
 
@@ -204,13 +214,18 @@ function Ring({ percent }: { percent: number }) {
 }
 
 export function ContinueWorkPage() {
-  const s = useStore()
+  const { lim, count, last, sidebarOpen, resetAutomations } = useStore(
+    useShallow((s) => ({
+      lim: s.usageLimit,
+      count: s.continueQueue.length,
+      last: s.resetLog[s.resetLog.length - 1],
+      sidebarOpen: s.sidebarOpen,
+      resetAutomations: s.automations.filter((a) => a.enabled && a.trigger.kind === 'usage_reset').map((a) => a.name).join(', ')
+    }))
+  )
   const drop = useQueueDrop()
   const cs = useContinue()
   const now = useNow()
-  const lim = s.usageLimit
-  const count = s.continueQueue.length
-  const last = s.resetLog[s.resetLog.length - 1]
   const sel = 'no-drag rounded-md border border-line bg-bg px-2 py-1 text-[12px] outline-none'
   return (
     <div className="relative flex min-w-0 flex-1 flex-col" {...drop.props}>
@@ -221,13 +236,13 @@ export function ContinueWorkPage() {
       )}
       <div className="drag flex h-11 shrink-0 items-center gap-2 px-3">
         <TitleBarSpacer />
-        {!s.sidebarOpen && (
-          <button title="Show sidebar" className={`no-drag ${lightsGap()} rounded p-1 text-muted hover:bg-hover`} onClick={() => s.set({ sidebarOpen: true })}>
+        {!sidebarOpen && (
+          <button title="Show sidebar" className={`no-drag ${lightsGap()} rounded p-1 text-muted hover:bg-hover`} onClick={() => useStore.getState().set({ sidebarOpen: true })}>
             <IconSidebar width={16} height={16} />
           </button>
         )}
         <div className="flex-1" />
-        <button className={`${btn} px-3 py-1 text-[12px]`} onClick={() => s.set({ modal: 'settings', settingsTab: 'continue' })}>
+        <button className={`${btn} px-3 py-1 text-[12px]`} onClick={() => useStore.getState().set({ modal: 'settings', settingsTab: 'continue' })}>
           Settings
         </button>
       </div>
@@ -277,14 +292,9 @@ export function ContinueWorkPage() {
               <div className="text-[12px]">When a chat stops on your plan's usage limit it waits here and continues after the reset. To line up more, drag a project, thread or workspace here from the sidebar, right-click one and pick Queue for next window, or use the box on the right.</div>
             </div>
           )}
-          {s.automations.some((a) => a.enabled && a.trigger.kind === 'usage_reset') && (
+          {resetAutomations && (
             <div className="mt-3 text-[12px] text-muted">
-              Also at each reset:{' '}
-              {s.automations
-                .filter((a) => a.enabled && a.trigger.kind === 'usage_reset')
-                .map((a) => a.name)
-                .join(', ')}{' '}
-              (Automations).
+              Also at each reset: {resetAutomations} (Automations).
             </div>
           )}
         </div>
@@ -310,20 +320,22 @@ export function ContinueWorkPage() {
 
 /** Picks a chat and lines up a prompt for it. */
 function AddWork() {
-  const s = useStore()
+  const { workspaces, chats, repos } = useStore(
+    useShallow((s) => ({ workspaces: s.workspaces, chats: s.chats, repos: s.repos }))
+  )
   const options = useMemo(() => {
     const out: { id: string; label: string }[] = []
-    for (const ws of s.workspaces) {
+    for (const ws of workspaces) {
       if (ws.archived) continue
-      const repo = s.repos.find((r) => r.id === ws.repoId)
-      for (const c of s.chats) {
+      const repo = repos.find((r) => r.id === ws.repoId)
+      for (const c of chats) {
         if (c.workspaceId !== ws.id || c.remote || c.review) continue
         const name = ws.orchestrator ? `${repo?.name ?? 'Orchestrator'} › ${c.title}` : `${ws.title}${c.title !== ws.title && c.title !== 'New chat' ? ` › ${c.title}` : ''}`
         out.push({ id: c.id, label: name })
       }
     }
     return out
-  }, [s.workspaces, s.chats, s.repos])
+  }, [workspaces, chats, repos])
   const [chatId, setChatId] = useState('')
   const [text, setText] = useState('')
   const pick = chatId || options[0]?.id || ''
@@ -364,24 +376,26 @@ function AddWork() {
 
 /** Projects (or repos) in priority order: where newly paused chats land. */
 function ProjectPriority() {
-  const s = useStore()
+  const { groups, repos, experimentalProjects } = useStore(
+    useShallow((s) => ({ groups: s.groups, repos: s.repos, experimentalProjects: s.settings.experimentalProjects }))
+  )
   const cs = useContinue()
   const [drag, setDrag] = useState<string | null>(null)
   const all = useMemo(() => {
     const out: { id: string; name: string; kind: 'project' | 'repo' }[] = []
     const grouped = new Set<string>()
-    if (s.settings.experimentalProjects)
-      for (const g of s.groups) {
+    if (experimentalProjects)
+      for (const g of groups) {
         out.push({ id: g.id, name: g.name, kind: 'project' })
         g.repoIds.forEach((r) => grouped.add(r))
       }
-    for (const r of s.repos) if (!r.hidden && !grouped.has(r.id)) out.push({ id: r.id, name: r.name, kind: 'repo' })
+    for (const r of repos) if (!r.hidden && !grouped.has(r.id)) out.push({ id: r.id, name: r.name, kind: 'repo' })
     const rank = (id: string) => {
       const i = cs.projectOrder.indexOf(id)
       return i < 0 ? 1e9 : i
     }
     return out.sort((a, b) => rank(a.id) - rank(b.id))
-  }, [s.groups, s.repos, s.settings.experimentalProjects, cs.projectOrder])
+  }, [groups, repos, experimentalProjects, cs.projectOrder])
   if (!all.length) return null
   const drop = (to: string) => {
     if (!drag || drag === to) return setDrag(null)
@@ -417,12 +431,10 @@ function ProjectPriority() {
 
 /** The Home page card. Shows only while the plan is out of usage for the current window. */
 export function ContinueCard() {
-  const s = useStore()
+  const { lim, count } = useStore(useShallow((s) => ({ lim: s.usageLimit, count: s.continueQueue.length })))
   const cs = useContinue()
   useNow()
-  const lim = s.usageLimit
   if (!lim) return null
-  const count = s.continueQueue.length
   return (
     <div className="mb-6 overflow-hidden rounded-lg border border-line bg-panel">
       <div className="flex items-center gap-2.5 border-b border-line px-3.5 py-2.5">
@@ -435,7 +447,7 @@ export function ContinueCard() {
         <span className="text-[12px] text-muted">
           {cs.maxConcurrent} at a time, stops at {cs.stopAtPercent}%
         </span>
-        <button className={btn} onClick={() => s.set({ selectedWs: null, draftRepo: null, addonPage: null, prsPage: false, automationsPage: false, continuePage: true, usagePage: false, panesShown: false })}>
+        <button className={btn} onClick={() => useStore.getState().set({ selectedWs: null, draftRepo: null, addonPage: null, prsPage: false, automationsPage: false, continuePage: true, usagePage: false, panesShown: false })}>
           {count > 3 ? `See all ${count}` : 'Open Up next'}
         </button>
       </div>
@@ -446,13 +458,16 @@ export function ContinueCard() {
 
 /** Shown under the last message of a chat that stopped on a usage limit. */
 export function PausedBanner({ chat }: { chat: Chat }) {
-  const s = useStore()
+  const { idx, item, limitUntil } = useStore(
+    useShallow((s) => {
+      const idx = s.continueQueue.findIndex((q) => q.chatId === chat.id)
+      return { idx, item: idx >= 0 ? s.continueQueue[idx] : undefined, limitUntil: s.usageLimit?.until }
+    })
+  )
   useNow()
   const p = chat.paused
   if (!p || chat.status === 'running') return null
-  const idx = s.continueQueue.findIndex((q) => q.chatId === chat.id)
-  const item = idx >= 0 ? s.continueQueue[idx] : undefined
-  const until = p.resetsAt ?? s.usageLimit?.until
+  const until = p.resetsAt ?? limitUntil
   return (
     <div className="my-4 flex items-center gap-3 rounded-lg border border-amber-400/35 bg-amber-400/[0.07] px-3.5 py-3">
       <IconPause width={18} height={18} className="shrink-0 text-amber-400" />
@@ -622,14 +637,14 @@ function resolveTarget(s: ReturnType<typeof useStore.getState>, t: QueueTarget):
 
 /** Asks what a dropped or right-clicked row should do when the window resets. */
 export function QueueDialog() {
-  const s = useStore()
-  const t = s.queueTarget
+  const t = useStore((s) => s.queueTarget)
+  const resolved = useStore(useShallow((s) => (t ? { ...resolveTarget(s, t), limited: !!s.usageLimit } : null)))
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
   useEffect(() => setText(''), [t])
-  if (!t) return null
-  const { label, kind, chat } = resolveTarget(s, t)
-  const close = () => s.set({ queueTarget: null })
+  if (!t || !resolved) return null
+  const { label, kind, chat, limited } = resolved
+  const close = () => useStore.getState().set({ queueTarget: null })
   const blankMeans = t.kind === 'project' ? 'Leave empty to have the orchestrator keep going on the project\'s open work.' : 'Leave empty to continue where it left off.'
   const add = async (top: boolean) => {
     setBusy(true)
@@ -649,7 +664,6 @@ export function QueueDialog() {
       setBusy(false)
     }
   }
-  const limited = !!s.usageLimit
   return createPortal(
     <div className="fixed inset-0 z-50 grid place-items-center bg-black/50" onMouseDown={(e) => e.target === e.currentTarget && close()}>
       <div className="w-[480px] rounded-xl border border-line bg-panel p-4 shadow-2xl">
