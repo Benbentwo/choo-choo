@@ -7,7 +7,7 @@ import { discussDraft, findingDraft, stopDiscussing, useDraftDiscussions, useDra
 import { CommentBody, DraftEditor, DraftText, SuggestionDiff, SuggestionEditor } from './DraftComment'
 import { MarkdownInput, type MarkdownInputHandle } from './MarkdownInput'
 import { pairedSegs } from '../wordDiff'
-import { mergeRuns, useDiffHighlight } from '../syntax'
+import { mergeRuns, useDiffHighlight, type Run } from '../syntax'
 import { clampToDiff, getMdView, isMarkdownFile, previewBlocks, saveMdView, type MdView } from '../mdPreview'
 import { MdViewSwitch } from './MarkdownDiff'
 import { MarkdownDiff } from './MarkdownDiff'
@@ -56,7 +56,7 @@ const NO_ROWS: Line[] = []
 
 export const DEST_LABEL: Record<CommentDest, string> = { github: 'GitHub review', agent: 'Agent' }
 const DEST_STYLE: Record<CommentDest, string> = { github: 'bg-sky-400/15 text-sky-400', agent: 'bg-violet-400/15 text-violet-400' }
-const DEST_BUTTON: Record<CommentDest, string> = { github: 'bg-sky-400 text-[#0f1420]', agent: 'bg-violet-400 text-[#16121f]' }
+const DEST_BUTTON: Record<CommentDest, string> = { github: 'bg-sky-400 text-sky-fg', agent: 'bg-violet-400 text-violet-fg' }
 const other = (d: CommentDest): CommentDest => (d === 'github' ? 'agent' : 'github')
 
 export function DestTag({ dest, label }: { dest: CommentDest; label?: string }) {
@@ -94,16 +94,10 @@ export function DiffView({ ws, file, line }: { ws: Workspace; file: string; line
   const threads = open ? [...(review?.info.feedback ?? []), ...(review?.info.pending ?? [])].filter((c) => c.kind === 'inline' && c.path === file) : []
   // Selected rows (indexes into lines) for a new comment: click or drag the line numbers, shift-click to extend.
   const [sel, setSel] = useState<{ a: number; b: number } | null>(null)
-  const [draft, setDraft] = useState('')
-  const [dest, setDest] = useState<CommentDest>(fallback)
   const [dragging, setDragging] = useState(false)
   const [editing, setEditing] = useState<{ id: string; suggest?: boolean } | null>(null)
-  // The composer's suggested change, edited in place of the selected lines; null: none.
-  const [sugg, setSugg] = useState<string | null>(null)
-  // The AI draft whose discussion box is open, and what's typed in it.
+  // The AI draft whose discussion box is open.
   const [discuss, setDiscuss] = useState<string | null>(null)
-  const [note, setNote] = useState('')
-  const input = useRef<MarkdownInputHandle>(null)
 
   // Markdown preview: blocks picked for a comment (indexes into blocks), like sel for code lines.
   const [bsel, setBsel] = useState<{ a: number; b: number } | null>(null)
@@ -117,19 +111,12 @@ export function DiffView({ ws, file, line }: { ws: Workspace; file: string; line
   const clearSel = () => {
     setSel(null)
     setBsel(null)
-    setDraft('')
-    setSugg(null)
   }
 
   useEffect(() => {
     setSel(null)
     setBsel(null)
-    setDraft('')
-    setSugg(null)
   }, [ws.id, file])
-  // A new selection starts on the default for this PR: GitHub on someone else's, the agent on yours.
-  useEffect(() => setDest(fallback), [sel?.a, bsel?.a, fallback])
-  useEffect(() => setSugg(null), [sel?.a, sel?.b, bsel?.a, bsel?.b])
   useEffect(() => {
     const up = () => setDragging(false)
     window.addEventListener('mouseup', up)
@@ -169,6 +156,15 @@ export function DiffView({ ws, file, line }: { ws: Workspace; file: string; line
   const words = useMemo(() => pairedSegs(lines), [lines])
   // Syntax colors, drawn over the green and red rows once the file's language has loaded.
   const syn = useDiffHighlight(file, lines)
+  // Pre-merge syntax tokens + word-diff segments so selection/comment changes don't recompute every line.
+  const lineRuns = useMemo(() => {
+    if (!syn && words.size === 0) return null
+    const m = new Map<number, Run[]>()
+    for (let i = 0; i < lines.length; i++) {
+      if (syn?.has(i) || words.has(i)) m.set(i, mergeRuns(lines[i].text, syn?.get(i), words.get(i)))
+    }
+    return m
+  }, [lines, syn, words])
 
   // The rendered Markdown diff needs the whole file, so it loads its own diff with the file as context.
   // "Since your review" compares two PR commits, which this can't draw, so it shows the code diff.
@@ -215,6 +211,15 @@ export function DiffView({ ws, file, line }: { ws: Workspace; file: string; line
   // Until the whole file is in, the hunk headers say how much is hidden above each hunk.
   const hdrGaps = useMemo(() => headerGaps(lines), [lines])
   const fullSyn = useDiffHighlight(file, gaps ? fullRows : NO_ROWS)
+  const fullLineRuns = useMemo(() => {
+    if (!fullSyn) return null
+    const m = new Map<number, Run[]>()
+    for (const [k, toks] of fullSyn) {
+      const row = fullRows[k]
+      if (row) m.set(k, mergeRuns(row.text, toks, undefined))
+    }
+    return m
+  }, [fullRows, fullSyn])
   const findWatch = useMemo(() => [diff, full, shown], [diff, full, shown])
   const blocks = useMemo(() => previewBlocks(fullRows), [fullRows])
   // PNGs and SVGs show as pictures, before and after. An SVG's source is one click away (Code).
@@ -324,8 +329,7 @@ export function DiffView({ ws, file, line }: { ws: Workspace; file: string; line
   }
   /** The lines a draft's suggestion replaces. AI drafts don't keep their code, so it's read from the diff. */
   const draftLines = (c: CodeComment) => (c.side === 'new' ? (rangeText(c.start, c.end) ?? (replacedLines(c.code).length ? replacedLines(c.code) : undefined)) : undefined)
-  const addComment = (to: CommentDest) => {
-    const text = commentText(draft, sugg)
+  const addComment = (to: CommentDest, text: string) => {
     if (!pending || !text) return
     if (to === 'github' && githubProblem) return
     setCodeComments(ws.id, (list) => [...list, { id: crypto.randomUUID(), ...(to === 'github' && ghPending ? ghPending : pending), text, dest: to, commit: target?.head }])
@@ -339,10 +343,35 @@ export function DiffView({ ws, file, line }: { ws: Workspace; file: string; line
   /** The lines a finding's suggestion replaces, when they're in this diff. */
   const findingLines = (f: TaggedFinding) => (f.line ? rangeText(f.startLine && f.startLine < f.line ? f.startLine : f.line, f.line) : undefined)
   const findingAdded = (f: ReviewFinding) => queuedHere.some((c) => c.fromFinding && c.start === f.line && c.text.startsWith(f.message))
-  /** Queued comments that end on this row. */
-  const queuedAt = (l: Line) => queuedHere.filter((c) => (c.side === 'old' ? l.kind === 'del' && l.oldNo === c.end : l.kind !== 'del' && l.newNo === c.end))
+  /** Pre-indexed findings, threads and queued comments by side+line so the diff table avoids O(N*M) scans. */
+  const findingsByNew = new Map<number, TaggedFinding[]>()
+  for (const f of mine) {
+    if (f.line != null) {
+      const list = findingsByNew.get(f.line)
+      if (list) list.push(f)
+      else findingsByNew.set(f.line, [f])
+    }
+  }
+  const threadsByKey = new Map<string, PrComment[]>()
+  for (const t of placeable) {
+    if (t.line == null) continue
+    const k = `${t.side === 'old' ? 'old' : 'new'}:${t.line}`
+    const list = threadsByKey.get(k)
+    if (list) list.push(t)
+    else threadsByKey.set(k, [t])
+  }
+  const queuedByKey = new Map<string, CodeComment[]>()
+  for (const c of queuedHere) {
+    const k = `${c.side}:${c.end}`
+    const list = queuedByKey.get(k)
+    if (list) list.push(c)
+    else queuedByKey.set(k, [c])
+  }
+  const threadAtRow = (l: Line) => (l.kind === 'del' ? (l.oldNo != null ? threadsByKey.get(`old:${l.oldNo}`) : undefined) : l.newNo != null ? threadsByKey.get(`new:${l.newNo}`) : undefined) ?? []
+  const queuedAt = (l: Line) => (l.kind === 'del' ? (l.oldNo != null ? queuedByKey.get(`old:${l.oldNo}`) : undefined) : l.newNo != null ? queuedByKey.get(`new:${l.newNo}`) : undefined) ?? []
   // Drafts with no row in the code diff (whole-file, or lines the diff doesn't show) go above it, so none is hidden.
-  const unplacedQueued = queuedHere.filter((c) => !lines.some((l) => queuedAt(l).includes(c)))
+  const placedQueued = new Set(lines.flatMap((l) => queuedAt(l)))
+  const unplacedQueued = queuedHere.filter((c) => !placedQueued.has(c))
   const btn = 'rounded-md border border-line px-2 py-0.5 text-[12px] text-muted hover:bg-hover hover:text-fg disabled:opacity-40'
   const Comment = ({ f }: { f: TaggedFinding }) => {
     const problem = f.line ? draftProblem({ file, start: f.startLine && f.startLine < f.line ? f.startLine : f.line, end: f.line, side: 'new', text: '' }, target) : 'This finding has no line.'
@@ -414,7 +443,6 @@ export function DiffView({ ws, file, line }: { ws: Workspace; file: string; line
               title="Talk this comment over with the review agent that wrote it. It can rewrite the comment, and your points feed the project's review lessons."
               onClick={() => {
                 setDiscuss(discuss === c.id ? null : c.id)
-                setNote('')
               }}
             >
               Discuss
@@ -469,38 +497,10 @@ export function DiffView({ ws, file, line }: { ws: Workspace; file: string; line
               </div>
             )}
             {discuss === c.id && !c.discussing && (
-              <div>
-                <textarea
-                  autoFocus
-                  rows={2}
-                  className="w-full resize-y rounded border border-line bg-bg px-2 py-1 outline-none placeholder:text-faint"
-                  placeholder={keyLabel('Push back, ask why, or say how to change it. ⌘↵ to send.')}
-                  value={note}
-                  onChange={(e) => setNote(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
-                      e.preventDefault()
-                      void discussDraft(ws.id, c, note, original).catch(reportError)
-                      setNote('')
-                    } else if (e.key === 'Escape') setDiscuss(null)
-                  }}
-                />
-                <div className="flex justify-end gap-2 text-[12px]">
-                  <button className="text-muted hover:text-fg" onClick={() => setDiscuss(null)}>
-                    Close
-                  </button>
-                  <button
-                    className={`rounded-md px-2 py-0.5 font-medium disabled:opacity-40 ${DEST_BUTTON.agent}`}
-                    disabled={!note.trim()}
-                    onClick={() => {
-                      void discussDraft(ws.id, c, note, original).catch(reportError)
-                      setNote('')
-                    }}
-                  >
-                    Send
-                  </button>
-                </div>
-              </div>
+              <DiffDiscussBox
+                onClose={() => setDiscuss(null)}
+                onSend={(text) => void discussDraft(ws.id, c, text, original).catch(reportError)}
+              />
             )}
           </div>
         )}
@@ -535,132 +535,32 @@ export function DiffView({ ws, file, line }: { ws: Workspace; file: string; line
   /** An unchanged line from outside the diff's hunks, shown by an expand arrow. */
   const contextRow = (k: number) => {
     const l = fullRows[k]
-    const toks = fullSyn?.get(k)
+    const runs = fullLineRuns?.get(k)
     return (
       <tr key={`x${k}`} data-new-line={l.newNo}>
         <td className="w-12 pr-2 text-right text-faint select-none">{l.oldNo}</td>
         <td className="w-12 pr-2 text-right text-faint select-none">{l.newNo}</td>
         <td className="w-4 select-none" />
         <td data-find className="pr-4 whitespace-pre">
-          {toks ? mergeRuns(l.text, toks, undefined).map((r, j) => (r.cls ? <span key={j} className={r.cls}>{r.text}</span> : r.text)) : l.text}
+          {runs ? runs.map((r, j) => (r.cls ? <span key={j} className={r.cls}>{r.text}</span> : r.text)) : l.text}
         </td>
       </tr>
     )
   }
-  const shownPending = dest === 'github' ? ghPending : pending
-  // GitHub's "Suggest change": the selected lines open as code to edit in place; the edit becomes a
-  // ```suggestion block on the comment.
-  // Read for the comment's own range: in the Markdown preview a GitHub comment covers only the block's lines in the PR diff.
-  const suggestFrom = shownPending && shownPending.side === 'new' ? (rangeText(shownPending.start, shownPending.end) ?? []) : []
-  const canSuggest = suggestFrom.length > 0 && sugg === null
-  const insertSuggestion = () => {
-    if (canSuggest) setSugg(suggestFrom.join('\n'))
-  }
-  const hasText = !!commentText(draft, sugg)
+  const composerKey = sel ? `sel:${sel.a}:${sel.b}` : bsel ? `bsel:${bsel.a}:${bsel.b}` : 'none'
   const composer = (
-    <div className="sticky left-0 my-1 mr-4 ml-[6.5rem] w-[calc(100cqw-7.5rem)] max-w-3xl rounded-md border border-accent bg-panel font-sans">
-      <div className="flex items-center gap-2 border-b border-line px-3 py-1.5 text-[12px] text-muted">
-        <span>
-          Comment on {shownPending ? (shownPending.start === shownPending.end ? `line ${shownPending.start}` : `lines ${shownPending.start}–${shownPending.end}`) : 'these lines'}
-        </span>
-        <span className="flex-1" />
-        <span className="text-faint">Send to</span>
-        <span className="flex overflow-hidden rounded-md border border-line">
-          {(['github', 'agent'] as const).map((d) => (
-            <button
-              key={d}
-              disabled={d === 'github' && !!githubProblem}
-              title={d === 'github' ? (githubProblem ?? 'Add to your GitHub review, posted when you submit it') : 'Queue for the agent, sent with your next chat message'}
-              className={`flex items-center gap-1 px-2 py-0.5 disabled:opacity-40 ${dest === d ? DEST_STYLE[d] : 'hover:bg-hover'}`}
-              onClick={() => setDest(d)}
-            >
-              {d === 'github' ? <IconGithub width={11} height={11} /> : <IconBot width={11} height={11} />}
-              {DEST_LABEL[d]}
-            </button>
-          ))}
-        </span>
-      </div>
-      <div className="p-2">
-        <div className="overflow-hidden rounded border border-line bg-bg focus-within:border-accent/60">
-          <div className="flex items-center gap-1 border-b border-line px-1.5 py-0.5 text-[12px]">
-            <button
-              className="flex items-center gap-1 rounded px-1.5 py-0.5 text-muted hover:bg-hover hover:text-fg disabled:opacity-40"
-              disabled={!canSuggest}
-              title={canSuggest ? keyLabel('Edit these lines in place to suggest a change, as a GitHub suggestion (⌘G)') : sugg !== null ? 'Editing the suggestion below' : 'Suggestions replace lines on the new side. Pick added or unchanged lines.'}
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={insertSuggestion}
-            >
-              <span className="font-mono text-[11px]">±</span> Suggest change
-            </button>
-            <span className="flex-1" />
-            <span className="text-[11px] text-faint">{keyLabel('Markdown · ⌘B bold · ⌘E code')}</span>
-          </div>
-          <MarkdownInput
-            ref={input}
-            autoFocus
-            minLines={2}
-            testId="diff-comment-input"
-            className="text-[13px] [&_.cm-content]:!px-2 [&_.cm-content]:!pt-1.5"
-            placeholder={keyLabel(dest === 'github' ? 'Comment for the PR author. Markdown works. ⌘↵ to add to your review.' : 'Comment for the agent. ⌘↵ to queue it.')}
-            value={draft}
-            onChange={(t) => setDraft(t)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
-                e.preventDefault()
-                addComment(e.shiftKey ? other(dest) : dest)
-                return true
-              }
-              if (e.key.toLowerCase() === 'g' && (e.metaKey || e.ctrlKey) && !e.shiftKey) {
-                e.preventDefault()
-                insertSuggestion()
-                return true
-              }
-              if (e.key === 'Escape') {
-                clearSel()
-                return true
-              }
-            }}
-          />
-        </div>
-        {sugg !== null && (
-          <div
-            className="mt-1.5"
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
-                e.preventDefault()
-                addComment(e.shiftKey ? other(dest) : dest)
-              } else if (e.key === 'Escape') {
-                e.preventDefault()
-                setSugg(null)
-                requestAnimationFrame(() => input.current?.focus())
-              }
-            }}
-          >
-            <SuggestionEditor autoFocus value={sugg} onChange={setSugg} original={suggestFrom} onRemove={() => setSugg(null)} />
-          </div>
-        )}
-        <div className="mt-1 flex items-center gap-2 text-[12px]">
-          {[dest, other(dest)].map((d, i) => (
-            <button
-              key={d}
-              disabled={!hasText || (d === 'github' && !!githubProblem)}
-              title={d === 'github' ? (githubProblem ?? undefined) : undefined}
-              className={i === 0 ? `rounded-md px-2.5 py-0.5 font-medium disabled:opacity-40 ${DEST_BUTTON[d]}` : btn}
-              onClick={() => addComment(d)}
-            >
-              {d === 'github' ? 'Add to review' : 'Queue for agent'} <span className="opacity-60">{keyLabel(i === 0 ? '⌘↵' : '⌘⇧↵')}</span>
-            </button>
-          ))}
-          <button className="text-muted hover:text-fg" onClick={clearSel}>
-            Cancel
-          </button>
-          <span className="flex-1" />
-          <span className="truncate text-faint">
-            {dest === 'github' && githubProblem ? githubProblem : theirs ? 'Default here: GitHub, since you are reviewing' : 'Default here: the agent, since you are building'}
-          </span>
-        </div>
-      </div>
-    </div>
+    <DiffCommentComposer
+      key={composerKey}
+      fallback={fallback}
+      pending={pending}
+      ghPending={ghPending}
+      githubProblem={githubProblem}
+      theirs={theirs}
+      btn={btn}
+      rangeText={rangeText}
+      onSubmit={addComment}
+      onCancel={clearSel}
+    />
   )
   return (
     <div ref={box} className={`selectable flex-1 font-mono text-[12px] leading-[20px] [container-type:inline-size] ${preview ? 'overflow-x-hidden overflow-y-auto' : 'overflow-auto'}`}>
@@ -778,8 +678,8 @@ export function DiffView({ ws, file, line }: { ws: Workspace; file: string; line
                 {l.kind === 'add' ? '+' : l.kind === 'del' ? '-' : ''}
               </td>
               <td data-find className="pr-4 whitespace-pre">
-                {syn?.has(i) || words.has(i)
-                  ? mergeRuns(l.text, syn?.get(i), words.get(i)).map((r, k) =>
+                {lineRuns?.has(i)
+                  ? lineRuns.get(i)!.map((r, k) =>
                       r.cls || r.changed ? (
                         <span key={k} className={`${r.cls ?? ''} ${r.changed ? `rounded-[3px] ${l.kind === 'add' ? 'bg-add/35' : 'bg-del/35'}` : ''}`}>
                           {r.text}
@@ -792,8 +692,8 @@ export function DiffView({ ws, file, line }: { ws: Workspace; file: string; line
               </td>
             </tr>]),
             ...gap.slice(hidden).map((k) => contextRow(k)),
-            ...(l.newNo != null && l.kind !== 'del' ? mine.filter((f) => f.line === l.newNo).map((f, j) => row(`c${i}-${j}`, <Comment f={f} />)) : []),
-            ...(review ? threadAt(l).map((t) => row(`t${t.id}`, <Thread ws={ws} c={t} pr={review.pr} theirs={theirs} />)) : []),
+            ...(l.newNo != null && l.kind !== 'del' ? (findingsByNew.get(l.newNo) ?? []).map((f, j) => row(`c${i}-${j}`, <Comment f={f} />)) : []),
+            ...(review ? threadAtRow(l).map((t) => row(`t${t.id}`, <Thread ws={ws} c={t} pr={review.pr} theirs={theirs} />)) : []),
             ...queuedAt(l).map((c) => row(`q${c.id}`, queuedBox(c))),
             ...(sel && i === hi && !dragging ? [row('new-comment', composer)] : [])
             ]
@@ -817,6 +717,190 @@ export function DiffView({ ws, file, line }: { ws: Workspace; file: string; line
           )}
         </tbody>
       </table>}
+    </div>
+  )
+}
+
+/** Inline comment box for selected diff lines/blocks; keeps draft typing state isolated from the diff table. */
+function DiffCommentComposer({
+  fallback,
+  pending,
+  ghPending,
+  githubProblem,
+  theirs,
+  btn,
+  rangeText,
+  onSubmit,
+  onCancel
+}: {
+  fallback: CommentDest
+  pending: Omit<CodeComment, 'id' | 'text'> | null
+  ghPending: Omit<CodeComment, 'id' | 'text'> | null
+  githubProblem: string | null
+  theirs: boolean
+  btn: string
+  rangeText: (start: number, end: number) => string[] | undefined
+  onSubmit: (dest: CommentDest, text: string) => void
+  onCancel: () => void
+}) {
+  const [draft, setDraft] = useState('')
+  const [dest, setDest] = useState<CommentDest>(fallback)
+  const [sugg, setSugg] = useState<string | null>(null)
+  const input = useRef<MarkdownInputHandle>(null)
+  useEffect(() => setDest(fallback), [fallback])
+
+  const shownPending = dest === 'github' ? ghPending : pending
+  const suggestFrom = shownPending && shownPending.side === 'new' ? (rangeText(shownPending.start, shownPending.end) ?? []) : []
+  const canSuggest = suggestFrom.length > 0 && sugg === null
+  const insertSuggestion = () => {
+    if (canSuggest) setSugg(suggestFrom.join('\n'))
+  }
+  const hasText = !!commentText(draft, sugg)
+  const submit = (to: CommentDest) => {
+    const text = commentText(draft, sugg)
+    if (!text) return
+    onSubmit(to, text)
+  }
+
+  return (
+    <div className="sticky left-0 my-1 mr-4 ml-[6.5rem] w-[calc(100cqw-7.5rem)] max-w-3xl rounded-md border border-accent bg-panel font-sans">
+      <div className="flex items-center gap-2 border-b border-line px-3 py-1.5 text-[12px] text-muted">
+        <span>
+          Comment on {shownPending ? (shownPending.start === shownPending.end ? `line ${shownPending.start}` : `lines ${shownPending.start}–${shownPending.end}`) : 'these lines'}
+        </span>
+        <span className="flex-1" />
+        <span className="text-faint">Send to</span>
+        <span className="flex overflow-hidden rounded-md border border-line">
+          {(['github', 'agent'] as const).map((d) => (
+            <button
+              key={d}
+              disabled={d === 'github' && !!githubProblem}
+              title={d === 'github' ? (githubProblem ?? 'Add to your GitHub review, posted when you submit it') : 'Queue for the agent, sent with your next chat message'}
+              className={`flex items-center gap-1 px-2 py-0.5 disabled:opacity-40 ${dest === d ? DEST_STYLE[d] : 'hover:bg-hover'}`}
+              onClick={() => setDest(d)}
+            >
+              {d === 'github' ? <IconGithub width={11} height={11} /> : <IconBot width={11} height={11} />}
+              {DEST_LABEL[d]}
+            </button>
+          ))}
+        </span>
+      </div>
+      <div className="p-2">
+        <div className="overflow-hidden rounded border border-line bg-bg focus-within:border-accent/60">
+          <div className="flex items-center gap-1 border-b border-line px-1.5 py-0.5 text-[12px]">
+            <button
+              className="flex items-center gap-1 rounded px-1.5 py-0.5 text-muted hover:bg-hover hover:text-fg disabled:opacity-40"
+              disabled={!canSuggest}
+              title={canSuggest ? keyLabel('Edit these lines in place to suggest a change, as a GitHub suggestion (⌘G)') : sugg !== null ? 'Editing the suggestion below' : 'Suggestions replace lines on the new side. Pick added or unchanged lines.'}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={insertSuggestion}
+            >
+              <span className="font-mono text-[11px]">±</span> Suggest change
+            </button>
+            <span className="flex-1" />
+            <span className="text-[11px] text-faint">{keyLabel('Markdown · ⌘B bold · ⌘E code')}</span>
+          </div>
+          <MarkdownInput
+            ref={input}
+            autoFocus
+            minLines={2}
+            testId="diff-comment-input"
+            className="text-[13px] [&_.cm-content]:!px-2 [&_.cm-content]:!pt-1.5"
+            placeholder={keyLabel(dest === 'github' ? 'Comment for the PR author. Markdown works. ⌘↵ to add to your review.' : 'Comment for the agent. ⌘↵ to queue it.')}
+            value={draft}
+            onChange={(t) => setDraft(t)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+                e.preventDefault()
+                submit(e.shiftKey ? other(dest) : dest)
+                return true
+              }
+              if (e.key.toLowerCase() === 'g' && (e.metaKey || e.ctrlKey) && !e.shiftKey) {
+                e.preventDefault()
+                insertSuggestion()
+                return true
+              }
+              if (e.key === 'Escape') {
+                onCancel()
+                return true
+              }
+            }}
+          />
+        </div>
+        {sugg !== null && (
+          <div
+            className="mt-1.5"
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+                e.preventDefault()
+                submit(e.shiftKey ? other(dest) : dest)
+              } else if (e.key === 'Escape') {
+                e.preventDefault()
+                setSugg(null)
+                requestAnimationFrame(() => input.current?.focus())
+              }
+            }}
+          >
+            <SuggestionEditor autoFocus value={sugg} onChange={setSugg} original={suggestFrom} onRemove={() => setSugg(null)} />
+          </div>
+        )}
+        <div className="mt-1 flex items-center gap-2 text-[12px]">
+          {[dest, other(dest)].map((d, i) => (
+            <button
+              key={d}
+              disabled={!hasText || (d === 'github' && !!githubProblem)}
+              title={d === 'github' ? (githubProblem ?? undefined) : undefined}
+              className={i === 0 ? `rounded-md px-2.5 py-0.5 font-medium disabled:opacity-40 ${DEST_BUTTON[d]}` : btn}
+              onClick={() => submit(d)}
+            >
+              {d === 'github' ? 'Add to review' : 'Queue for agent'} <span className="opacity-60">{keyLabel(i === 0 ? '⌘↵' : '⌘⇧↵')}</span>
+            </button>
+          ))}
+          <button className="text-muted hover:text-fg" onClick={onCancel}>
+            Cancel
+          </button>
+          <span className="flex-1" />
+          <span className="truncate text-faint">
+            {dest === 'github' && githubProblem ? githubProblem : theirs ? 'Default here: GitHub, since you are reviewing' : 'Default here: the agent, since you are building'}
+          </span>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/** Keeps draft-discussion typing state isolated from the diff table. */
+function DiffDiscussBox({ onClose, onSend }: { onClose: () => void; onSend: (text: string) => void }) {
+  const [note, setNote] = useState('')
+  const send = () => {
+    if (!note.trim()) return
+    onSend(note)
+    setNote('')
+  }
+  return (
+    <div>
+      <textarea
+        autoFocus
+        rows={2}
+        className="w-full resize-y rounded border border-line bg-bg px-2 py-1 outline-none placeholder:text-faint"
+        placeholder={keyLabel('Push back, ask why, or say how to change it. ⌘↵ to send.')}
+        value={note}
+        onChange={(e) => setNote(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+            e.preventDefault()
+            send()
+          } else if (e.key === 'Escape') onClose()
+        }}
+      />
+      <div className="flex justify-end gap-2 text-[12px]">
+        <button className="text-muted hover:text-fg" onClick={onClose}>
+          Close
+        </button>
+        <button className={`rounded-md px-2 py-0.5 font-medium disabled:opacity-40 ${DEST_BUTTON.agent}`} disabled={!note.trim()} onClick={send}>
+          Send
+        </button>
+      </div>
     </div>
   )
 }

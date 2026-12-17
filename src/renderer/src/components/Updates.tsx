@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
-import { createPortal } from 'react-dom'
+import { Dialog } from './Dialog'
 import type { Settings } from '@shared/types'
 import { isNewer, type UpdateStatus } from '@shared/updates'
 import { changeCount, type ReleaseNote } from '@shared/releaseNotes'
@@ -399,16 +399,10 @@ export function WhatsNew({ app: a, close }: { app: UpdateStatus['app']; close: (
       .then(setNotes)
       .catch((e) => setError((e as Error)?.message ?? String(e)))
   }, [a.latest])
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && close()
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [close])
   const action = appAction(a)
   const count = notes ? changeCount(notes) : 0
-  return createPortal(
-    <div className="fixed inset-0 z-50 grid place-items-center bg-black/50" onMouseDown={(e) => e.target === e.currentTarget && close()}>
-      <div role="dialog" aria-label="What’s new" className="flex max-h-[80vh] w-[560px] flex-col rounded-xl border border-line bg-panel shadow-2xl">
+  return (
+    <Dialog onClose={close} label="What’s new" className="flex max-h-[80vh] w-[560px] flex-col bg-panel">
         <div className="border-b border-line px-5 py-4">
           <div className="text-[15px] font-semibold">What’s new in Choo Choo {a.latest}</div>
           <div className="mt-0.5 text-[12px] text-muted">
@@ -465,8 +459,6 @@ export function WhatsNew({ app: a, close }: { app: UpdateStatus['app']; close: (
           <div className="flex-1" />
           {action && <RestartButtons app={a} action={action} />}
         </div>
-      </div>
-    </div>,
-    document.body
+    </Dialog>
   )
 }

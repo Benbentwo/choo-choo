@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { useShallow } from 'zustand/react/shallow'
 import type { PrInfo, Workspace, WorkspacePreview as Preview } from '@shared/types'
 import { useStore, ago, reportError } from '../store'
 import { IconDown, IconPR } from '../icons'
@@ -51,15 +52,21 @@ export function useHoverCard(delay = 350) {
 
 /** The card Conductor shows when you hover a workspace: branch, diff size, status, title, latest message, Create PR and last activity. */
 export function WorkspacePreviewCard({ ws, rect, cardProps, onClose }: { ws: Workspace; rect: DOMRect; cardProps: React.HTMLAttributes<HTMLDivElement>; onClose: () => void }) {
-  const s = useStore()
-  const prVersion = s.prVersion[ws.id] ?? 0
+  const { prVersion, stats, running, asking } = useStore(
+    useShallow((s) => {
+      let running = false
+      let asking = false
+      for (const c of s.chats) {
+        if (c.workspaceId !== ws.id) continue
+        if (c.status === 'running') running = true
+        if ((s.permissions[c.id]?.length ?? 0) > 0) asking = true
+      }
+      return { prVersion: s.prVersion[ws.id] ?? 0, stats: s.stats[ws.id], running, asking }
+    })
+  )
   const [preview, setPreview] = useState<Preview | null>(null)
   const [pr, setPr] = useState<PrInfo | null | undefined>(prCache.get(ws.id)?.pr)
   const [menu, setMenu] = useState(false)
-  const stats = s.stats[ws.id]
-  const chats = s.chats.filter((c) => c.workspaceId === ws.id)
-  const running = chats.some((c) => c.status === 'running')
-  const asking = chats.some((c) => (s.permissions[c.id]?.length ?? 0) > 0)
 
   useEffect(() => {
     let live = true
@@ -83,6 +90,7 @@ export function WorkspacePreviewCard({ ws, rect, cardProps, onClose }: { ws: Wor
     setMenu(false)
     onClose()
     const st = useStore.getState()
+    const chats = st.chats.filter((c) => c.workspaceId === ws.id)
     const chatId = st.activeChat[ws.id] && chats.some((c) => c.id === st.activeChat[ws.id]) ? st.activeChat[ws.id] : chats[0]?.id
     if (!chatId) return
     st.setActiveChat(ws.id, chatId)

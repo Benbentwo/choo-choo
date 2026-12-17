@@ -10,8 +10,8 @@ import { dirname, extname, join, relative } from 'node:path'
 import { z } from 'zod'
 import { MODEL_IDS } from '@shared/models'
 import type { Chat, ChatItem, CheckRun, PrInfo, Repo, RepoGroup, Workspace } from '@shared/types'
-import { ACTIONS_PERMISSION, ADDON_API_VERSION, actionTarget, checkCall, safeRelativePath, type AddonActionContext, type AddonActionPress, type AddonContext, type AddonManifest, type AddonProject, type AddonWorkspace } from '@shared/addons'
-import { listedThreads, ownByThread, owningThread } from '@shared/projects'
+import { ACTIONS_PERMISSION, ADDON_API_VERSION, actionTarget, checkCall, safeRelativePath, type AddonActionContext, type AddonActionPress, type AddonContext, type AddonManifest, type AddonProject, type AddonStartedThread, type AddonWorkspace } from '@shared/addons'
+import { addonMessage, listedThreads, ownByThread, owningThread } from '@shared/projects'
 import { summarizeChecks } from '@shared/prStatus'
 import { withHandoffReport } from '@shared/usageSavings'
 
@@ -35,12 +35,20 @@ export interface AddonHost {
   handoffReports(): boolean
   /** Puts a resolved thread back in the sidebar because it has new work. */
   reopenThread(thread: Chat): void
+  /** Whether projects are on. Off, a project has one orchestrator chat and no threads. */
+  projectsOn(): boolean
+  /** A new, empty thread in a project, as the sidebar makes one. Opens the project's orchestrator first, and unhides it. */
+  createThread(projectId: string, title: string): Promise<Chat>
+  /** Sends a message as if the person typed it: out of usage, it waits in Up next. */
+  sendFromPerson(chat: Chat, text: string): void
   prStatus(ws: Workspace): Promise<{ pr: PrInfo | null; checks: CheckRun[] }>
   /** A pull request of the project by its number, whether or not a workspace is on it. */
   prByNumber(repo: Repo, number: number): Promise<{ pr: PrInfo | null; checks: CheckRun[] }>
   notify(title: string, body: string, workspaceId?: string): void
   /** `beside`: show it next to the add-on page that asked, when that page is open in a pane. */
   openWorkspace(workspaceId: string, beside?: { key: string; viewId: string; repoId?: string }): void
+  /** Shows a project thread; `beside` as for openWorkspace. */
+  openThread(thread: Chat, beside?: { key: string; viewId: string; repoId?: string }): void
   /** Shows a Claude artifact link in the app; `beside` as for openWorkspace. */
   openArtifact(url: string, beside?: { key: string; viewId: string; repoId?: string }): void
   /** Persist state changed by a call and tell the window. */
@@ -60,7 +68,7 @@ export interface Caller {
   granted: string[]
 }
 
-/** A runaway add-on can't start agents without end: at most this many of its workspaces run at once. */
+/** A runaway add-on can't start agents without end: at most this many of its workspaces and threads run at once. */
 export const MAX_RUNNING_PER_ADDON = 8
 export const STORAGE_LIMIT = 1024 * 1024
 
@@ -77,6 +85,11 @@ const schemas = {
   'app.info': z.object({}).optional(),
   'repos.list': z.object({}).optional(),
   'projects.list': z.object({}).optional(),
+  'threads.start': z.object({
+    projectId: z.string(),
+    title: z.string('must be text').trim().min(1, 'is empty').max(80, 'is longer than 80 characters'),
+    message: z.string('must be text').trim().min(1, 'is empty').max(100_000, 'is longer than 100,000 characters')
+  }),
   'workspaces.list': z.object({ repoId: z.string().optional() }).optional(),
   'workspaces.read': z.object({ workspaceId: z.string(), last: z.number().int().min(1).max(200).optional() }),
   'workspaces.start': z.object({ repoId: z.string(), task: z.string().min(1).max(100_000), title: z.string().max(80).optional(), model: z.enum(MODELS).optional(), planFirst: z.boolean().optional(), threadId: z.string().optional() }),
@@ -94,6 +107,7 @@ const schemas = {
   'store.delete': z.object({ key: z.string().min(1).max(128) }),
   'store.keys': z.object({}).optional(),
   'ui.openWorkspace': z.object({ workspaceId: z.string(), beside: z.boolean().optional() }),
+  'ui.openThread': z.object({ threadId: z.string(), beside: z.boolean().optional() }),
   'ui.openArtifact': z.object({ url: z.string().min(1).max(500), beside: z.boolean().optional() }),
   'ui.notify': z.object({ title: z.string().min(1).max(80), body: z.string().max(240).optional(), workspaceId: z.string().optional() })
 } as const
@@ -242,6 +256,15 @@ function findThread(host: AddonHost, threadId: string): { thread: Chat; project:
   return undefined
 }
 
+/** Throws when the add-on already has as many agents running as it may. */
+function checkRunning(host: AddonHost, caller: Caller) {
+  const workspaces = host.workspaces().filter((w) => w.addonId === caller.id && !w.archived && chatsOf(host, w.id).some((c) => c.status === 'running'))
+  // A thread with no messages yet is starting, or waiting in Up next for usage to reset: it counts, or a burst of calls would slip past.
+  const threads = host.chats().filter((c) => c.addonId === caller.id && c.thread && !c.resolved && (c.status === 'running' || !host.chatItems(c.id).length))
+  const running = workspaces.length + threads.length
+  if (running >= MAX_RUNNING_PER_ADDON) throw new Error(`${caller.name} already has ${running} agents running. Wait for one to finish.`)
+}
+
 /**
  * The absolute path for `rel` inside a project's `.choo-choo` folder: the one in its main checkout,
  * or the one in a workspace's worktree when `workspaceId` names a workspace of that project.
@@ -308,6 +331,22 @@ export async function call(host: AddonHost, caller: Caller, method: string, args
     case 'projects.list':
       return host.groups().map((g) => describeProject(host, g))
 
+    case 'threads.start': {
+      // All checked before anything is made. createThread would unhide a hidden orchestrator, which is the person's call.
+      if (!host.projectsOn()) throw new Error('Projects are turned off, so there are no threads. They can be turned on in Settings › Projects.')
+      const project = host.groups().find((g) => g.id === a.projectId)
+      if (!project) throw new Error(`No project ${a.projectId}. It may have been deleted.`)
+      if (!project.repoIds.some((id) => host.repos().some((r) => r.id === id))) throw new Error('This project has no repositories. Add one to it first.')
+      const orchestrators = host.workspaces().filter((w) => w.orchestrator && w.groupId === project.id)
+      if (orchestrators.length && orchestrators.every((w) => w.archived)) throw new Error("This project's orchestrator is hidden, so it has no threads. Click the project in the sidebar to bring it back.")
+      checkRunning(host, caller)
+      const thread = await host.createThread(project.id, a.title.replace(/\s+/g, ' '))
+      thread.addonId = caller.id
+      host.saved()
+      host.sendFromPerson(thread, addonMessage(caller.name, a.message))
+      return { threadId: thread.id, projectId: project.id, title: thread.title } satisfies AddonStartedThread
+    }
+
     case 'workspaces.list':
       return host
         .workspaces()
@@ -327,9 +366,7 @@ export async function call(host: AddonHost, caller: Caller, method: string, args
       const own = a.threadId === undefined ? undefined : findThread(host, a.threadId)
       if (a.threadId !== undefined && !own) throw new Error(`No thread ${a.threadId}. It may have been deleted.`)
       if (own && !visibleRepos(host, own.project).some((r) => r.id === repo.id)) throw new Error(`Repository ${a.repoId} isn't in the project thread ${a.threadId} belongs to`)
-      const mine = host.workspaces().filter((w) => w.addonId === caller.id && !w.archived)
-      const running = mine.filter((w) => chatsOf(host, w.id).some((c) => c.status === 'running')).length
-      if (running >= MAX_RUNNING_PER_ADDON) throw new Error(`${caller.name} already has ${running} agents running. Wait for one to finish.`)
+      checkRunning(host, caller)
       const { workspace, chat } = await host.createWorkspace(repo.id)
       workspace.addonId = caller.id
       if (a.title) {
@@ -470,6 +507,12 @@ export async function call(host: AddonHost, caller: Caller, method: string, args
     case 'ui.openWorkspace':
       host.openWorkspace(findWorkspace(host, a.workspaceId).id, a.beside && _context ? { key: caller.key, viewId: _context.viewId, ...(_context.repoId ? { repoId: _context.repoId } : {}) } : undefined)
       return null
+    case 'ui.openThread': {
+      const found = findThread(host, a.threadId)
+      if (!found) throw new Error(`No thread ${a.threadId}. It may have been deleted.`)
+      host.openThread(found.thread, a.beside && _context ? { key: caller.key, viewId: _context.viewId, ...(_context.repoId ? { repoId: _context.repoId } : {}) } : undefined)
+      return null
+    }
     case 'ui.openArtifact': {
       const link = parseArtifactLink(a.url)
       if (!link) throw new Error('Not a Claude artifact link: use one like https://claude.ai/artifact/… or https://claude.ai/public/artifacts/…')

@@ -343,7 +343,12 @@ export const useStore = create<UI>((set, get) => ({
       else list.push(item)
       return { items: { ...s.items, [chatId]: list } }
     }),
-  setStats: (wsId, st) => set((s) => ({ stats: { ...s.stats, [wsId]: st } })),
+  setStats: (wsId, st) =>
+    set((s) => {
+      const prev = s.stats[wsId]
+      if (prev && prev.additions === st.additions && prev.deletions === st.deletions && prev.files === st.files) return s
+      return { stats: { ...s.stats, [wsId]: st } }
+    }),
   set: (p) => set(p)
 }))
 
@@ -640,12 +645,43 @@ export async function refreshState() {
   useStore.getState().hydrate(await window.api.getState())
 }
 
+const statsInFlight = new Map<string, Promise<void>>()
+const statsTimers = new Map<string, ReturnType<typeof setTimeout>>()
+
+/** Tools that only read files/search/communicate and never change git diff stats. */
+const READ_ONLY_TOOLS = new Set(['Read', 'Glob', 'Grep', 'LS', 'WebFetch', 'WebSearch', 'TodoRead', 'TodoWrite', 'AskUserQuestion', 'Advisor', 'EnterPlanMode', 'ExitPlanMode', 'ListMcpResourcesTool', 'ReadMcpResourceTool'])
+
+export function mayChangeWorktree(toolName: string): boolean {
+  return !READ_ONLY_TOOLS.has(toolName)
+}
+
 export async function refreshStats(wsId: string) {
-  try {
-    useStore.getState().setStats(wsId, await window.api.getDiffStats(wsId))
-  } catch {
-    /* worktree may be gone */
-  }
+  const existing = statsInFlight.get(wsId)
+  if (existing) return existing
+  const run = (async () => {
+    try {
+      useStore.getState().setStats(wsId, await window.api.getDiffStats(wsId))
+    } catch {
+      /* worktree may be gone */
+    } finally {
+      statsInFlight.delete(wsId)
+    }
+  })()
+  statsInFlight.set(wsId, run)
+  return run
+}
+
+/** Coalesces rapid diff-stat refreshes (e.g. bursts of tool calls) per workspace. */
+export function scheduleRefreshStats(wsId: string, delayMs = 350) {
+  const prev = statsTimers.get(wsId)
+  if (prev !== undefined) clearTimeout(prev)
+  statsTimers.set(
+    wsId,
+    setTimeout(() => {
+      statsTimers.delete(wsId)
+      void refreshStats(wsId)
+    }, delayMs)
+  )
 }
 
 export function reportError(e: unknown) {

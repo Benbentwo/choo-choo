@@ -2,6 +2,8 @@ import { ArtifactView, useArtifactTitle } from './ArtifactView'
 import { IconArtifact } from '../icons'
 import { lightsGap } from '../platform'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { useShallow } from 'zustand/react/shallow'
 import { TitleBarSpacer } from './TitleBarSpacer'
 import { keyLabel } from '../keys'
 import * as L from '@shared/layout'
@@ -28,6 +30,7 @@ import { RightPaneToggle, TerminalPaneToggle } from './PaneToggle'
 import { IconAddon, IconFolder, IconGrip, IconMaximize, IconSearch, IconSidebar, IconSingle, IconSplitDown, IconSplitRight, IconX, IconDown, IconPlus } from '../icons'
 import { Center, DotsMenu, MenuItem, StatusDot } from './Center'
 import { AddonFrame, addonViews } from './Addons'
+import { ErrorBoundary } from './ErrorBoundary'
 
 /**
  * The center of the window, split into panes (docs/prd/split-panels.md). Every pane is drawn at
@@ -35,14 +38,13 @@ import { AddonFrame, addonViews } from './Addons'
  * resizing never remounts a pane: chats keep their scroll, add-on pages don't reload.
  */
 export function Panes() {
-  const s = useStore()
-  const layout = s.layout
+  const { layout, drag } = useStore(useShallow((s) => ({ layout: s.layout, drag: s.drag })))
   if (!layout) return null
   const all = L.leaves(layout)
   const multi = all.length > 1
   const max = multi ? layout.maximized : null
   const { leaves: boxes, dividers } = L.boxes(layout.root)
-  const outer = s.drag && s.drag.kind !== 'tab' && s.drag.kind !== 'doc' ? s.drag : null
+  const outer = drag && drag.kind !== 'tab' && drag.kind !== 'doc' ? drag : null
 
   return (
     <div className="flex min-w-0 flex-1 flex-col bg-bg">
@@ -65,7 +67,9 @@ export function Panes() {
                     multi ? `rounded-[9px] border bg-bg ${focused ? 'border-accent/70 shadow-[0_0_0_1px_color-mix(in_srgb,var(--color-accent)_35%,transparent)]' : 'border-line'}` : ''
                   }`}
                 >
-                  <LeafView leaf={l} framed={multi} focused={multi && focused} />
+                  <ErrorBoundary label="Pane" resetKey={`${l.id}:${l.view.kind === 'workspace' ? l.view.wsId : l.view.kind}`}>
+                    <LeafView leaf={l} framed={multi} focused={multi && focused} />
+                  </ErrorBoundary>
                 </div>
               </div>
               {outer && (
@@ -97,12 +101,12 @@ function LeafView({ leaf, framed, focused }: { leaf: L.Leaf; framed: boolean; fo
 
 /** The bar above the panes when there are several: the layout menu, what's open, and split buttons. It's the window's title bar. */
 function PanesTitleBar({ layout }: { layout: L.Layout }) {
-  const s = useStore()
+  const { workspaces, rightWsId, sidebarOpen } = useStore(useShallow((s) => ({ workspaces: s.workspaces, rightWsId: s.rightWs, sidebarOpen: s.sidebarOpen })))
   const all = L.leaves(layout)
   const wsIds = all.flatMap((l) => (l.view.kind === 'workspace' ? [l.view.wsId] : []))
-  const repos = new Set(wsIds.map((id) => s.workspaces.find((w) => w.id === id)?.repoId).filter(Boolean))
+  const repos = new Set(wsIds.map((id) => workspaces.find((w) => w.id === id)?.repoId).filter(Boolean))
   const pages = all.filter((l) => l.view.kind === 'addon' || l.view.kind === 'artifact').length
-  const rightWs = s.workspaces.find((w) => w.id === s.rightWs)
+  const rightWs = workspaces.find((w) => w.id === rightWsId)
   const parts = [
     wsIds.length ? `${wsIds.length} workspace${wsIds.length === 1 ? '' : 's'}` : '',
     repos.size > 1 ? `${repos.size} repos` : '',
@@ -112,8 +116,8 @@ function PanesTitleBar({ layout }: { layout: L.Layout }) {
   return (
     <header className="drag flex h-11 shrink-0 items-center gap-2 border-b border-line px-3">
       <TitleBarSpacer />
-      {!s.sidebarOpen && (
-        <button title="Show sidebar" className={`no-drag ${lightsGap()} rounded p-1 text-muted hover:bg-hover`} onClick={() => s.set({ sidebarOpen: true })}>
+      {!sidebarOpen && (
+        <button title="Show sidebar" className={`no-drag ${lightsGap()} rounded p-1 text-muted hover:bg-hover`} onClick={() => useStore.getState().set({ sidebarOpen: true })}>
           <IconSidebar width={16} height={16} />
         </button>
       )}
@@ -147,32 +151,46 @@ function PanesTitleBar({ layout }: { layout: L.Layout }) {
 
 function LayoutPill({ layout }: { layout: L.Layout }) {
   const name = useStore((s) => s.layoutName)
-  const [open, setOpen] = useState(false)
+  const [at, setAt] = useState<{ top: number; left: number } | null>(null)
+  const open = !!at
   const ref = useRef<HTMLDivElement>(null)
+  const menuRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (!open) return
-    const off = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setOpen(false)
+    const off = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && !menuRef.current?.contains(e.target as Node) && setAt(null)
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setAt(null)
     window.addEventListener('mousedown', off)
-    return () => window.removeEventListener('mousedown', off)
+    window.addEventListener('keydown', esc)
+    return () => {
+      window.removeEventListener('mousedown', off)
+      window.removeEventListener('keydown', esc)
+    }
   }, [open])
+  const toggle = () => {
+    if (open) return setAt(null)
+    const r = ref.current!.getBoundingClientRect()
+    setAt({ top: r.bottom + 4, left: Math.min(r.left, window.innerWidth - 264) })
+  }
   const root = layout.root
   const icon = L.leaves(layout).length === 1 ? <IconSingle width={14} height={14} /> : L.isSplit(root) && root.dir === 'col' ? <IconSplitDown width={14} height={14} /> : <IconSplitRight width={14} height={14} />
   return (
     <div ref={ref} className="no-drag relative">
       <button
         className={`flex items-center gap-1.5 rounded-md border bg-panel px-2.5 py-1 text-[12.5px] text-fg hover:bg-hover ${open ? 'border-accent' : 'border-line'}`}
-        onClick={() => setOpen(!open)}
+        onClick={toggle}
         title="Layouts"
       >
         {icon}
         {name ?? L.layoutLabel(layout)}
         <IconDown width={12} height={12} className="text-faint" />
       </button>
-      {open && (
-        <div className="absolute top-8 left-0 z-40 w-64 rounded-lg border border-line bg-raised p-1 shadow-xl">
-          <LayoutItems close={() => setOpen(false)} />
-        </div>
-      )}
+      {at &&
+        createPortal(
+          <div ref={menuRef} className="no-drag fixed z-50 w-64 rounded-lg border border-line bg-raised p-1 shadow-xl" style={at}>
+            <LayoutItems close={() => setAt(null)} />
+          </div>,
+          document.body
+        )}
     </div>
   )
 }
@@ -207,9 +225,8 @@ const PRESETS: { id: L.Preset; title: string; cells: string }[] = [
 ]
 
 function LayoutItems({ close }: { close: () => void }) {
-  const s = useStore()
-  const layout = s.layout
-  const saved = s.settings.savedLayouts ?? []
+  const { layout, savedLayouts, layoutName } = useStore(useShallow((s) => ({ layout: s.layout, savedLayouts: s.settings.savedLayouts, layoutName: s.layoutName })))
+  const saved = savedLayouts ?? []
   const [naming, setNaming] = useState(false)
   const cur = layout ? L.leaves(layout) : []
   const presetNow = !layout
@@ -251,7 +268,7 @@ function LayoutItems({ close }: { close: () => void }) {
       {saved.map((x) => (
         <div key={x.name} className="group flex items-center rounded hover:bg-hover">
           <button
-            className={`flex-1 truncate px-2 py-1.5 text-left ${s.layoutName === x.name ? 'text-accent' : ''}`}
+            className={`flex-1 truncate px-2 py-1.5 text-left ${layoutName === x.name ? 'text-accent' : ''}`}
             onClick={() => {
               close()
               openSavedLayout(x.name)
@@ -442,32 +459,32 @@ export function Dividers({ dividers, leafId, inner }: { dividers: L.Divider[]; l
 
 /** A pane with nothing in it yet: pick a workspace or page to show. */
 function EmptyPane({ leaf, framed, focused }: { leaf: L.Leaf; framed: boolean; focused: boolean }) {
-  const s = useStore()
+  const { layout, workspaces, repos, addons } = useStore(useShallow((s) => ({ layout: s.layout, workspaces: s.workspaces, repos: s.repos, addons: s.addons })))
   const [q, setQ] = useState('')
   const [sel, setSel] = useState(0)
   const items = useMemo(() => {
-    const open = new Set(s.layout ? L.leaves(s.layout).flatMap((l) => (l.view.kind === 'workspace' ? [l.view.wsId] : [])) : [])
-    const ws = s.workspaces
+    const open = new Set(layout ? L.leaves(layout).flatMap((l) => (l.view.kind === 'workspace' ? [l.view.wsId] : [])) : [])
+    const ws = workspaces
       .filter((w) => !w.archived && !open.has(w.id))
       .sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0))
-      .map((w) => ({ id: w.id, label: w.orchestrator ? 'Orchestrator' : w.title, sub: s.repos.find((r) => r.id === w.repoId)?.name ?? '', ws: w, page: null as null | L.PaneView }))
-    const pages = [...addonViews(s.addons, 'app').map((x) => ({ ...x, repoId: undefined as string | undefined })), ...addonViews(s.addons, 'repo').flatMap((x) => s.repos.map((r) => ({ ...x, repoId: r.id as string | undefined })))].map((x) => ({
+      .map((w) => ({ id: w.id, label: w.orchestrator ? 'Orchestrator' : w.title, sub: repos.find((r) => r.id === w.repoId)?.name ?? '', ws: w, page: null as null | L.PaneView }))
+    const pages = [...addonViews(addons, 'app').map((x) => ({ ...x, repoId: undefined as string | undefined })), ...addonViews(addons, 'repo').flatMap((x) => repos.map((r) => ({ ...x, repoId: r.id as string | undefined })))].map((x) => ({
       id: `${x.addon.key}/${x.view.id}/${x.repoId ?? ''}`,
       label: x.view.title,
-      sub: x.repoId ? `${s.repos.find((r) => r.id === x.repoId)?.name ?? ''} · ${x.addon.name}` : x.addon.name,
+      sub: x.repoId ? `${repos.find((r) => r.id === x.repoId)?.name ?? ''} · ${x.addon.name}` : x.addon.name,
       ws: null,
       page: { kind: 'addon', key: x.addon.key, viewId: x.view.id, ...(x.repoId ? { repoId: x.repoId } : {}) } as L.PaneView
     }))
     const all = [...ws, ...pages]
     const t = q.trim().toLowerCase()
     return t ? all.filter((i) => `${i.label} ${i.sub}`.toLowerCase().includes(t)) : all
-  }, [s.workspaces, s.repos, s.addons, s.layout, q])
+  }, [workspaces, repos, addons, layout, q])
   const pick = (i: (typeof items)[number] | undefined) => {
     if (!i) return
     focusLeaf(leaf.id)
     showView(i.ws ? viewFor(i.ws.id) : i.page!)
   }
-  const repoForNew = s.workspaces.find((w) => !w.archived)?.repoId ?? s.repos[0]?.id
+  const repoForNew = workspaces.find((w) => !w.archived)?.repoId ?? repos[0]?.id
   return (
     <div className="flex h-full flex-col">
       {framed ? (
@@ -537,7 +554,7 @@ function EmptyPane({ leaf, framed, focused }: { leaf: L.Leaf; framed: boolean; f
 
 /** A live Claude artifact in a pane of its own (docs/prd/artifacts.md). */
 function ArtifactPane({ leaf, url, framed, focused }: { leaf: L.Leaf; url: string; framed: boolean; focused: boolean }) {
-  const s = useStore()
+  const sidebarOpen = useStore((s) => s.sidebarOpen)
   const title = useArtifactTitle(url)
   return (
     <div className="flex h-full min-w-0 flex-col bg-bg">
@@ -556,8 +573,8 @@ function ArtifactPane({ leaf, url, framed, focused }: { leaf: L.Leaf; url: strin
       ) : (
         <header className="drag flex h-11 shrink-0 items-center gap-2 border-b border-line px-3">
           <TitleBarSpacer />
-          {!s.sidebarOpen && (
-            <button title="Show sidebar" className={`no-drag ${lightsGap()} rounded p-1 text-muted hover:bg-hover`} onClick={() => s.set({ sidebarOpen: true })}>
+          {!sidebarOpen && (
+            <button title="Show sidebar" className={`no-drag ${lightsGap()} rounded p-1 text-muted hover:bg-hover`} onClick={() => useStore.getState().set({ sidebarOpen: true })}>
               <IconSidebar width={16} height={16} />
             </button>
           )}
@@ -576,11 +593,15 @@ function ArtifactPane({ leaf, url, framed, focused }: { leaf: L.Leaf; url: strin
 
 /** An add-on page in a pane. Its header says it's an add-on, so it never looks like a workspace. */
 function AddonPane({ leaf, view, framed, focused }: { leaf: L.Leaf; view: Extract<L.PaneView, { kind: 'addon' }>; framed: boolean; focused: boolean }) {
-  const s = useStore()
-  const addon = s.addons.find((a) => a.key === view.key && a.state === 'on')
+  const { addon, repo, sidebarOpen } = useStore(
+    useShallow((s) => ({
+      addon: s.addons.find((a) => a.key === view.key && a.state === 'on'),
+      repo: view.repoId ? s.repos.find((r) => r.id === view.repoId) : undefined,
+      sidebarOpen: s.sidebarOpen
+    }))
+  )
   const v = addon?.manifest?.views.find((x) => x.id === view.viewId)
-  const repo = view.repoId ? s.repos.find((r) => r.id === view.repoId) : undefined
-  const manage = () => s.set({ modal: 'settings', settingsTab: 'addons' })
+  const manage = () => useStore.getState().set({ modal: 'settings', settingsTab: 'addons' })
   const chip = addon && (
     <button
       className="flex shrink-0 items-center gap-1.5 rounded-md border border-violet-400/45 bg-violet-400/10 px-2 py-0.5 text-[12px] font-semibold whitespace-nowrap text-violet-200 hover:bg-violet-400/20"
@@ -613,8 +634,8 @@ function AddonPane({ leaf, view, framed, focused }: { leaf: L.Leaf; view: Extrac
       ) : (
         <header className="drag flex h-11 shrink-0 items-center gap-2 border-b border-line px-3">
           <TitleBarSpacer />
-          {!s.sidebarOpen && (
-            <button title="Show sidebar" className={`no-drag ${lightsGap()} rounded p-1 text-muted hover:bg-hover`} onClick={() => s.set({ sidebarOpen: true })}>
+          {!sidebarOpen && (
+            <button title="Show sidebar" className={`no-drag ${lightsGap()} rounded p-1 text-muted hover:bg-hover`} onClick={() => useStore.getState().set({ sidebarOpen: true })}>
               <IconSidebar width={16} height={16} />
             </button>
           )}

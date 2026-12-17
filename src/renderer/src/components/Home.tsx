@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import { TitleBarSpacer } from './TitleBarSpacer'
 import { useStore, addRepository, openOrchestrator } from '../store'
 import { IconAddon, IconEye, IconFolder, IconFolderPlus, IconGear, IconGlobe, IconOrchestrator, IconSidebar, IconTool } from '../icons'
@@ -60,7 +61,12 @@ function MissingToolsCard() {
 }
 
 export function Home() {
-  const s = useStore()
+  const { firstRepoId, sidebarOpen } = useStore(
+    useShallow((s) => ({
+      firstRepoId: s.repos.find((r) => !r.hidden)?.id,
+      sidebarOpen: s.sidebarOpen
+    }))
+  )
   const [hideExplore, setHideExplore] = useState(() => {
     try {
       return localStorage.getItem('home-explore-hidden') === '1'
@@ -68,15 +74,14 @@ export function Home() {
       return false
     }
   })
-  const settings = (tab: 'agents' | 'plugins' | 'addons' | 'mcp' | 'integrations' | 'appearance') => () => s.set({ modal: 'settings', settingsTab: tab })
-  const firstRepo = s.repos.find((r) => !r.hidden)
+  const settings = (tab: 'agents' | 'plugins' | 'addons' | 'mcp' | 'integrations' | 'appearance') => () => useStore.getState().set({ modal: 'settings', settingsTab: tab })
   const explore: { title: string; body: string; icon: React.ReactNode; run: () => void }[] = [
     { title: 'Helper agents', body: 'Scout, reviewer, security reviewer and an advisor that checks each turn (from oh-my-pi).', icon: <IconEye width={16} height={16} />, run: settings('agents') },
     {
       title: 'Orchestrator',
       body: 'Say what you want and it starts and steers workspaces for you.',
       icon: <IconOrchestrator width={16} height={16} />,
-      run: firstRepo ? () => void openOrchestrator(firstRepo.id) : () => s.set({ modal: 'create' })
+      run: firstRepoId ? () => void openOrchestrator(firstRepoId) : () => useStore.getState().set({ modal: 'create' })
     },
     { title: 'Plugins and skills', body: 'Install Claude Code plugins and turn skills on or off.', icon: <IconTool width={16} height={16} />, run: settings('plugins') },
     { title: 'Add-ons', body: 'Add views and tools to Choo Choo, from public sources or your team\'s private repo.', icon: <IconAddon width={16} height={16} />, run: settings('addons') },
@@ -85,20 +90,20 @@ export function Home() {
     { title: 'Themes', body: 'Colors, accent, font size and density.', icon: <IconEye width={16} height={16} />, run: settings('appearance') },
     // Conductor is Mac only, so its import is too.
     ...(isMac()
-      ? [{ title: 'Import from Conductor', body: 'Bring over projects, workspaces and chats.', icon: <IconFolder width={16} height={16} />, run: () => s.set({ modal: 'conductor' }) }]
+      ? [{ title: 'Import from Conductor', body: 'Bring over projects, workspaces and chats.', icon: <IconFolder width={16} height={16} />, run: () => useStore.getState().set({ modal: 'conductor' }) }]
       : [])
   ]
   const actions = [
     { label: 'Open project', icon: <IconFolder width={18} height={18} />, run: () => void addRepository() },
-    { label: 'Open GitHub project', icon: <IconGlobe width={18} height={18} />, run: () => s.set({ modal: 'create' }) },
-    { label: 'Quick start', icon: <IconFolderPlus width={18} height={18} />, run: () => s.set({ modal: 'quickstart' }) }
+    { label: 'Open GitHub project', icon: <IconGlobe width={18} height={18} />, run: () => useStore.getState().set({ modal: 'create' }) },
+    { label: 'Quick start', icon: <IconFolderPlus width={18} height={18} />, run: () => useStore.getState().set({ modal: 'quickstart' }) }
   ]
   return (
     <div className="flex flex-1 flex-col">
       <div className="drag flex h-11 items-center px-3">
         <TitleBarSpacer />
-        {!s.sidebarOpen && (
-          <button title="Show sidebar" className={`no-drag ${lightsGap()} rounded p-1 text-muted hover:bg-hover`} onClick={() => s.set({ sidebarOpen: true })}>
+        {!sidebarOpen && (
+          <button title="Show sidebar" className={`no-drag ${lightsGap()} rounded p-1 text-muted hover:bg-hover`} onClick={() => useStore.getState().set({ sidebarOpen: true })}>
             <IconSidebar width={16} height={16} />
           </button>
         )}
@@ -120,7 +125,7 @@ export function Home() {
             </button>
           ))}
         </div>
-        <button onClick={() => s.set({ modal: 'open-share' })} className="mt-4 text-[12px] text-muted hover:text-fg">
+        <button onClick={() => useStore.getState().set({ modal: 'open-share' })} className="mt-4 text-[12px] text-muted hover:text-fg">
           Open a shared session…
         </button>
         {!hideExplore && (

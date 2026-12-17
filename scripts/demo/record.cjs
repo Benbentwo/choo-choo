@@ -24,6 +24,21 @@ const H = 800
 
 const DEMO_NOW = Date.now()
 
+// Menu items carry role="menuitem" (Menu.tsx), so getByRole('button', …) no longer finds them. Scenes
+// click menu items and buttons alike by name, so a button lookup also matches menu items.
+let menuItemsPatched = false
+function buttonsIncludeMenuItems(page) {
+  if (menuItemsPatched) return
+  menuItemsPatched = true
+  for (const proto of [Object.getPrototypeOf(page), Object.getPrototypeOf(page.locator('body'))]) {
+    const getByRole = proto.getByRole
+    proto.getByRole = function (role, opts) {
+      const found = getByRole.call(this, role, opts)
+      return role === 'button' ? found.or(getByRole.call(this, 'menuitem', opts)) : found
+    }
+  }
+}
+
 async function launch(world, script, video, ghData, update, whatsNew) {
   const env = {
     ...process.env,
@@ -53,6 +68,7 @@ async function launch(world, script, video, ghData, update, whatsNew) {
     ...(video ? { recordVideo: { dir: video, size: { width: W, height: H } } } : {})
   })
   const page = await app.firstWindow()
+  buttonsIncludeMenuItems(page)
   await page.waitForLoadState('domcontentloaded')
   await app.evaluate(({ BrowserWindow }, [w, h]) => {
     const win = BrowserWindow.getAllWindows()[0]
