@@ -3,6 +3,7 @@ import { useShallow } from 'zustand/react/shallow'
 import type { GrepHit, Workspace } from '@shared/types'
 import { addonActions } from '@shared/addons'
 import { ACTION_ICON } from './Addons'
+import { Dialog } from './Dialog'
 import { keyLabel } from '../keys'
 import { useStore, runAddonAction, ago, archiveWorkspace, goToNextUnread, newChatTab, newWorkspace, openDoc, openOrchestrator, openGroupOrchestrator, editGroup, openPalette, restoreWorkspace, reportError, type PaletteMode } from '../store'
 import { rank } from '../autocomplete'
@@ -398,17 +399,10 @@ function FileSearch({ mode, onClose }: { mode: 'files' | 'grep'; onClose: () => 
 }
 
 function PaletteShell({ children, onClose }: { children: React.ReactNode; onClose: () => void }) {
-  useEffect(() => {
-    const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
-    window.addEventListener('keydown', k)
-    return () => window.removeEventListener('keydown', k)
-  }, [onClose])
   return (
-    <div className="anim-backdrop fixed inset-0 z-40 flex items-start justify-center bg-black/50 pt-[10vh]" onMouseDown={onClose}>
-      <div className="anim-pop w-[680px] max-w-[92vw] overflow-hidden rounded-xl border border-line bg-panel shadow-2xl" onMouseDown={(e) => e.stopPropagation()}>
-        {children}
-      </div>
-    </div>
+    <Dialog onClose={onClose} label="Command palette" align="top" topClass="pt-[10vh]" zIndex="z-40" className="w-[680px] overflow-hidden bg-panel">
+      {children}
+    </Dialog>
   )
 }
 

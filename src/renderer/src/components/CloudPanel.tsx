@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { Chat, Workspace } from '@shared/types'
 import { useStore, reportError } from '../store'
 import { TerminalView } from './TerminalView'
+import { Dialog } from './Dialog'
 
 const terminalId = (chat: Chat) => `${chat.workspaceId}:cloud-${chat.id}`
 
@@ -120,32 +121,30 @@ export function RunInCloudDialog({ chat, ws, onClose }: { chat: Chat; ws: Worksp
     }
   }
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40" onClick={onClose}>
-      <div className="w-[480px] rounded-xl border border-line bg-raised p-5 shadow-2xl" onClick={(e) => e.stopPropagation()}>
-        <div className="mb-1 text-[15px] font-medium">Run in the cloud</div>
-        <div className="mb-3 text-[12px] text-muted">
-          Choo Choo commits any uncommitted changes, pushes {ws.branch}, and starts a Claude Code cloud session on it with this chat's conversation so far. It keeps running with your Mac closed. Needs Claude Code
-          signed in with your Claude account and the Claude GitHub app on the repo.
-        </div>
-        <textarea
-          autoFocus
-          className="h-28 w-full resize-none rounded-md border border-line bg-bg p-2 text-[13px] outline-none focus:border-faint"
-          placeholder="What should it do? Leave empty to continue where this chat left off."
-          value={task}
-          onChange={(e) => setTask(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !busy) void start()
-          }}
-        />
-        <div className="mt-3 flex justify-end gap-2">
-          <button className="rounded-md px-3 py-1.5 text-[12px] text-muted hover:bg-hover" onClick={onClose}>
-            Cancel
-          </button>
-          <button className="rounded-md bg-fg px-3 py-1.5 text-[12px] text-bg disabled:opacity-50" disabled={busy} onClick={() => void start()}>
-            {busy ? 'Starting…' : 'Run in cloud'}
-          </button>
-        </div>
+    <Dialog onClose={onClose} label="Run in the cloud" disableClose={busy} className="w-[480px] bg-raised p-5">
+      <div className="mb-1 text-[15px] font-medium">Run in the cloud</div>
+      <div className="mb-3 text-[12px] text-muted">
+        Choo Choo commits any uncommitted changes, pushes {ws.branch}, and starts a Claude Code cloud session on it with this chat's conversation so far. It keeps running with your Mac closed. Needs Claude Code
+        signed in with your Claude account and the Claude GitHub app on the repo.
       </div>
-    </div>
+      <textarea
+        autoFocus
+        className="h-28 w-full resize-none rounded-md border border-line bg-bg p-2 text-[13px] outline-none focus:border-faint"
+        placeholder="What should it do? Leave empty to continue where this chat left off."
+        value={task}
+        onChange={(e) => setTask(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !busy) void start()
+        }}
+      />
+      <div className="mt-3 flex justify-end gap-2">
+        <button className="rounded-md px-3 py-1.5 text-[12px] text-muted hover:bg-hover" onClick={onClose}>
+          Cancel
+        </button>
+        <button className="rounded-md bg-fg px-3 py-1.5 text-[12px] text-bg disabled:opacity-50" disabled={busy} onClick={() => void start()}>
+          {busy ? 'Starting…' : 'Run in cloud'}
+        </button>
+      </div>
+    </Dialog>
   )
 }

@@ -1,20 +1,14 @@
 import { useEffect, useState } from 'react'
 import type { Chat, ShareInfo, ShareStatus, Workspace } from '@shared/types'
 import { useStore, refreshState, reportError, refreshStats } from '../store'
+import { Dialog } from './Dialog'
 
 function Frame({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
-  useEffect(() => {
-    const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
-    window.addEventListener('keydown', k)
-    return () => window.removeEventListener('keydown', k)
-  }, [onClose])
   return (
-    <div className="fixed inset-0 z-40 flex items-start justify-center bg-black/50 pt-[12vh]" onMouseDown={onClose}>
-      <div className="w-[560px] max-w-[92vw] rounded-xl border border-line bg-panel shadow-2xl" onMouseDown={(e) => e.stopPropagation()}>
-        <div className="border-b border-line px-5 py-3 font-medium">{title}</div>
-        <div className="space-y-3 px-5 py-4">{children}</div>
-      </div>
-    </div>
+    <Dialog onClose={onClose} label={title} align="top" zIndex="z-40" className="w-[560px] bg-panel">
+      <div className="border-b border-line px-5 py-3 font-medium">{title}</div>
+      <div className="space-y-3 px-5 py-4">{children}</div>
+    </Dialog>
   )
 }
 
