@@ -238,7 +238,7 @@ export async function prInbox(): Promise<InboxPr[]> {
       search('reviewed').catch(() => undefined),
       search('involved').catch(() => undefined)
     ])
-    return parsePrInbox({ data: { viewer: reviewData?.viewer, review: reviewData?.review, reviewed: reviewedData?.reviewed, involved: involvedData?.involved, mine: mineData?.mine } })
+    return parsePrInbox({ data: { viewer: reviewData?.viewer, review: reviewData?.review, reviewed: reviewedData?.reviewed, involved: involvedData?.involved, assigned: involvedData?.assigned, mine: mineData?.mine } })
   } catch (e) {
     const err = e as { code?: string; stderr?: string; message?: string }
     if (err.code === 'ENOENT') throw new Error('The GitHub CLI (gh) isn\'t installed. Install it with `brew install gh`, then run `gh auth login`.')

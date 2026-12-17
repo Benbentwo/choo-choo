@@ -91,16 +91,24 @@ if (pr && args[0] === 'api' && args.includes('--input') && args.some((a) => /pul
 }
 if (args[0] === 'api' && args[1] === 'graphql') {
   const q = args.find((a) => a.startsWith('query=')) ?? ''
-  const role = /^query=query \{\s*(review|reviewed|mine): search/.exec(q)?.[1]
-  if (role) {
-    const nodes = (data[role] ?? []).map((p) => ({
-      number: p.number, title: p.title, url: `https://github.com/${p.repo}/pull/${p.number}`, isDraft: !!p.draft,
-      headRefName: p.branch ?? `pr-${p.number}`, headRefOid: '0'.repeat(40), baseRefName: 'main', isCrossRepository: false,
-      updatedAt: new Date(Date.now() - (p.ago ?? 60) * 60_000).toISOString(), additions: p.additions ?? 10, deletions: p.deletions ?? 2,
-      reviewDecision: p.review ?? null, author: { login: p.author }, repository: { nameWithOwner: p.repo },
-      commits: { nodes: [{ commit: { statusCheckRollup: p.checks ? { state: p.checks } : null } }] }
-    }))
-    process.stdout.write(JSON.stringify({ data: { [role]: { nodes } } }))
+  // One request can hold several searches (`involved` also asks for `assigned`) and the viewer's login.
+  const roles = [...q.matchAll(/\b(review|reviewed|involved|assigned|mine): search/g)].map((m) => m[1])
+  if (roles.length) {
+    const out = {}
+    if (/viewer \{ login \}/.test(q)) out.viewer = { login: data.viewer ?? 'you' }
+    for (const role of roles) {
+      out[role] = {
+        nodes: (data[role] ?? []).map((p) => ({
+          number: p.number, title: p.title, url: `https://github.com/${p.repo}/pull/${p.number}`, isDraft: !!p.draft,
+          headRefName: p.branch ?? `pr-${p.number}`, headRefOid: '0'.repeat(40), baseRefName: 'main', isCrossRepository: false,
+          updatedAt: new Date(Date.now() - (p.ago ?? 60) * 60_000).toISOString(), additions: p.additions ?? 10, deletions: p.deletions ?? 2,
+          reviewDecision: p.review ?? null, author: { login: p.author }, repository: { nameWithOwner: p.repo },
+          commits: { nodes: [{ commit: { statusCheckRollup: p.checks ? { state: p.checks } : null } }] },
+          ...(role === 'review' ? { reviewRequests: { nodes: (p.requested ?? [data.viewer ?? 'you']).map((r) => ({ requestedReviewer: r.startsWith('@') ? { __typename: 'Team', slug: r.slice(1) } : { __typename: 'User', login: r } })) } } : {})
+        }))
+      }
+    }
+    process.stdout.write(JSON.stringify({ data: out }))
     process.exit(0)
   }
   process.stdout.write('{"data":{}}')

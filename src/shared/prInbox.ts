@@ -73,12 +73,14 @@ const FIELDS = `... on PullRequest {
       }`
 
 const REVIEW_REQUESTS_FIELD = `reviewRequests(first: 10) { nodes { requestedReviewer { __typename ... on User { login } ... on Team { slug name } } } }`
-const ASSIGNEES_FIELD = `assignees(first: 10) { nodes { login } }`
+/** Asked for alongside the `involved` search, in the same request: PRs that list you as an assignee. */
+const ASSIGNED_SEARCH = 'is:open is:pr archived:false assignee:@me -author:@me'
 
 const SEARCH: Record<PrRole, string> = {
   review: 'is:open is:pr archived:false review-requested:@me',
   reviewed: 'is:open is:pr archived:false reviewed-by:@me -author:@me',
-  involved: 'is:open is:pr archived:false involves:@me -author:@me',
+  // Only mentions: `involves:@me` also matches PRs you merely commented on, which would announce your own comment as a mention.
+  involved: 'is:open is:pr archived:false mentions:@me -author:@me',
   mine: 'is:open is:pr archived:false author:@me'
 }
 
@@ -86,13 +88,13 @@ const SEARCH: Record<PrRole, string> = {
  * One search per call, newest first. Both lists of 100 with CI status in one query made GitHub
  * time out (HTTP 502 after about 10 s), so they go as smaller requests. `archived:false`
  * keeps PRs in archived repos out. The `review` search asks for `viewer` and `reviewRequests`
- * so direct vs team review requests can be told apart; `involved` asks for `assignees`.
+ * so direct vs team review requests can be told apart; `involved` (mentions) also runs an `assigned` search.
  */
 export function prInboxQuery(role: PrRole, first: number): string {
-  const extra = role === 'review' ? ` ${REVIEW_REQUESTS_FIELD}` : role === 'involved' ? ` ${ASSIGNEES_FIELD}` : ''
-  const fields = extra ? `${FIELDS.replace(/\}$/, '')}${extra} }` : FIELDS
+  const fields = role === 'review' ? `${FIELDS.replace(/\}$/, '')} ${REVIEW_REQUESTS_FIELD} }` : FIELDS
+  const assigned = role === 'involved' ? `\n  assigned: search(query: "${ASSIGNED_SEARCH} sort:updated-desc", type: ISSUE, first: ${first}) { nodes { ${fields} } }` : ''
   return `query {
-  ${role === 'review' ? 'viewer { login }\n  ' : ''}${role}: search(query: "${SEARCH[role]} sort:updated-desc", type: ISSUE, first: ${first}) { nodes { ${fields} } }
+  ${role === 'review' ? 'viewer { login }\n  ' : ''}${role}: search(query: "${SEARCH[role]} sort:updated-desc", type: ISSUE, first: ${first}) { nodes { ${fields} } }${assigned}
 }`
 }
 
@@ -120,21 +122,19 @@ interface RawPr {
   repository: { nameWithOwner: string }
   commits?: { nodes: ({ commit: { statusCheckRollup: { state: string } | null } } | null)[] | null }
   reviewRequests?: { nodes: ({ requestedReviewer?: RawReviewer | null } | null)[] | null } | null
-  assignees?: { nodes: ({ login?: string } | null)[] | null } | null
 }
 
 type Nodes = { nodes: (RawPr | null)[] | null }
-type Raw = { data?: { viewer?: { login?: string } | null; review?: Nodes; reviewed?: Nodes; involved?: Nodes; mine?: Nodes } }
+type Raw = { data?: { viewer?: { login?: string } | null; review?: Nodes; reviewed?: Nodes; involved?: Nodes; assigned?: Nodes; mine?: Nodes } }
 
 /** Merges the searches into one list, newest activity first, with each PR once. */
 export function parsePrInbox(raw: Raw): InboxPr[] {
   const viewer = raw.data?.viewer?.login?.toLowerCase()
   const byKey = new Map<string, InboxPr>()
-  const add = (nodes: (RawPr | null)[] | null | undefined, role: PrRole) => {
+  const add = (nodes: (RawPr | null)[] | null | undefined, role: PrRole, assigned = false) => {
     for (const n of nodes ?? []) {
       if (!n || typeof n.number !== 'number' || !n.repository) continue
       const key = `${n.repository.nameWithOwner}#${n.number}`
-      const assigned = viewer ? (n.assignees?.nodes ?? []).some((a) => a?.login?.toLowerCase() === viewer) : undefined
       const seen = byKey.get(key)
       if (seen) {
         if (!seen.roles.includes(role)) seen.roles.push(role)
@@ -185,6 +185,7 @@ export function parsePrInbox(raw: Raw): InboxPr[] {
   }
   add(raw.data?.review?.nodes, 'review')
   add(raw.data?.reviewed?.nodes, 'reviewed')
+  add(raw.data?.assigned?.nodes, 'involved', true)
   add(raw.data?.involved?.nodes, 'involved')
   add(raw.data?.mine?.nodes, 'mine')
   return [...byKey.values()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
