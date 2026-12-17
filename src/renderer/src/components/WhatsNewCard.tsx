@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExter
 import { createPortal } from 'react-dom'
 import { highlightHistory, type WhatsNewAction, type WhatsNewEntry } from '@shared/whatsNew'
 import { useStore, reportError } from '../store'
+import { Dialog } from './Dialog'
 
 /** The bundled GIFs by file name (docs/prd/whats-new.md). Vite fingerprints them into the build. */
 const GIFS = Object.fromEntries(
@@ -134,8 +135,6 @@ function WhatsNewCard({
   const many = entries.length > 1
   const last = i === entries.length - 1
   const go = useCallback((d: number) => setI((n) => Math.max(0, Math.min(n + d, entries.length - 1))), [entries.length])
-  // Esc is Skip: closes the card and marks every highlight in it seen.
-  useEscape(onClose)
   // A horizontal trackpad swipe moves one slide. Momentum keeps sending wheel events, so one swipe
   // counts once: the next needs a quiet moment first.
   const swipe = useRef({ dx: 0, locked: false, timer: 0 })
@@ -161,10 +160,9 @@ function WhatsNewCard({
     return () => window.removeEventListener('keydown', k)
   }, [many, go])
   const gif = GIFS[e.gif]
-  return createPortal(
-    <div className="anim-backdrop no-drag fixed inset-0 z-[60] grid place-items-center bg-black/50" onMouseDown={(ev) => ev.target === ev.currentTarget && onClose()}>
-      <div role="dialog" aria-label="What’s new" className="anim-pop w-[600px] max-w-[92vw] overflow-hidden rounded-xl border border-line bg-panel shadow-2xl" data-testid="whats-new-card" onWheel={onWheel}>
-        <div className="border-b border-line bg-bg">
+  return (
+    <Dialog onClose={onClose} label="What’s new" captureEscape zIndex="z-[60]" testId="whats-new-card" onWheel={onWheel} className="w-[600px] overflow-hidden bg-panel">
+      <div className="border-b border-line bg-bg">
           {gif ? <img src={gif} alt="" className="block aspect-video w-full object-contain" /> : <div className="aspect-video w-full" />}
         </div>
         <div className="px-5 pb-4 pt-3.5">
@@ -221,21 +219,17 @@ function WhatsNewCard({
             </button>
           )}
         </div>
-      </div>
-    </div>,
-    document.body
+    </Dialog>
   )
 }
 
 /** Every highlight so far, grouped by release, newest first. Clicking one opens the card at it. */
 function WhatsNewHistory({ entries, onClose, onPick }: { entries: WhatsNewEntry[]; onClose: () => void; onPick: (entries: WhatsNewEntry[], start: number) => void }) {
-  useEscape(onClose)
   // `entries` is already this build's highlights; any current version at or above them groups them all.
   const groups = highlightHistory('9999.0.0', entries)
-  return createPortal(
-    <div className="anim-backdrop no-drag fixed inset-0 z-[60] grid place-items-center bg-black/50" onMouseDown={(ev) => ev.target === ev.currentTarget && onClose()}>
-      <div role="dialog" aria-label="All highlights" className="anim-pop flex max-h-[80vh] w-[600px] max-w-[92vw] flex-col overflow-hidden rounded-xl border border-line bg-panel shadow-2xl" data-testid="whats-new-history">
-        <div className="border-b border-line px-5 py-3.5">
+  return (
+    <Dialog onClose={onClose} label="All highlights" captureEscape zIndex="z-[60]" testId="whats-new-history" className="flex max-h-[80vh] w-[600px] flex-col overflow-hidden bg-panel">
+      <div className="border-b border-line px-5 py-3.5">
           <div className="text-[15px] font-semibold">All highlights</div>
           <div className="mt-0.5 text-[12px] text-muted">Every feature the What’s new card has shown, newest release first.</div>
         </div>
@@ -266,9 +260,7 @@ function WhatsNewHistory({ entries, onClose, onPick }: { entries: WhatsNewEntry[
             Close
           </button>
         </div>
-      </div>
-    </div>,
-    document.body
+    </Dialog>
   )
 }
 

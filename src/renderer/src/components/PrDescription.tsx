@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
-import { createPortal } from 'react-dom'
 import type { PrInfo, Workspace } from '@shared/types'
 import { reportError } from '../store'
 import { keyLabel, mod } from '../keys'
 import { CommentBody } from './DraftComment'
+import { Dialog } from './Dialog'
 
 /**
  * The PR's title and description, to read formatted or edit and save back to GitHub.
@@ -56,17 +56,16 @@ export function PrDescriptionDialog({ ws, pr, readOnly, onClose, onSaved }: { ws
   }
 
   useEffect(() => {
+    if (!editing) return
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') close()
-      else if (e.key === 'Enter' && mod(e) && editing) void save()
+      if (e.key === 'Enter' && mod(e)) void save()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   })
 
-  return createPortal(
-    <div className="no-drag fixed inset-0 z-50 flex items-center justify-center bg-black/40" onMouseDown={(e) => e.target === e.currentTarget && close()}>
-      <div className="flex max-h-[80vh] w-[640px] max-w-[calc(100vw-32px)] flex-col rounded-lg border border-line bg-raised text-fg shadow-xl" data-testid="pr-description">
+  return (
+    <Dialog onClose={close} label={`Description of #${pr.number}`} testId="pr-description" className="flex max-h-[80vh] w-[640px] flex-col bg-raised text-fg">
         <div className="flex items-center gap-2 border-b border-line px-4 py-2.5">
           <span className="flex-1 font-semibold">Description of #{pr.number}</span>
           {orig && !editing && !readOnly && (
@@ -134,8 +133,6 @@ export function PrDescriptionDialog({ ws, pr, readOnly, onClose, onSaved }: { ws
             </button>
           </div>
         )}
-      </div>
-    </div>,
-    document.body
+    </Dialog>
   )
 }

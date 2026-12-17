@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
-import { createPortal } from 'react-dom'
 import { useShallow } from 'zustand/react/shallow'
 import { parseGithubLink } from '@shared/githubLink'
 import { inboxPr, type InboxPr } from '@shared/prInbox'
 import { addPrToProject, refreshPrInbox, useStore } from '../store'
 import { IconPR } from '../icons'
+import { Dialog } from './Dialog'
 
 /**
  * "Add a pull request" (right-click a project or a project thread): paste any PR link, or pick one of
@@ -77,9 +77,8 @@ export function AddPrDialog() {
     .filter((p) => !needle || `${p.repo}#${p.number} ${p.title} ${p.author}`.toLowerCase().includes(needle))
     .sort((a, b) => Number(inProject(b)) - Number(inProject(a)) || b.updatedAt.localeCompare(a.updatedAt))
     .slice(0, 50)
-  return createPortal(
-    <div className="no-drag fixed inset-0 z-50 grid place-items-center bg-black/50" onMouseDown={(e) => e.target === e.currentTarget && close()}>
-      <div className="flex max-h-[70vh] w-[520px] flex-col rounded-xl border border-line bg-panel p-4 shadow-2xl" data-testid="add-pr-dialog">
+  return (
+    <Dialog onClose={close} label="Add a pull request" testId="add-pr-dialog" className="flex max-h-[70vh] w-[520px] flex-col bg-panel p-4">
         <div className="mb-0.5 flex items-center gap-2 font-semibold">
           <IconPR width={15} height={15} /> Add a pull request
         </div>
@@ -139,8 +138,6 @@ export function AddPrDialog() {
             </div>
           </>
         )}
-      </div>
-    </div>,
-    document.body
+    </Dialog>
   )
 }
