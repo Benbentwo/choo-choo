@@ -736,6 +736,40 @@ const scenes = {
       await d.wait(1200)
     }),
 
+  // A project thread opens in a split pane: Split right on a workspace, then pick the thread in the
+  // empty pane's picker. The thread sits beside the work it started.
+  'thread-pane': () =>
+    record('thread-pane', { script: 'projects.json', opts: { fps: 7 } }, async (d) => {
+      await d.wait(400)
+      await d.click(d.side('Trip checkout'))
+      await d.page.getByTestId('close-right').click()
+      await d.click(d.page.getByTestId('composer-input').first())
+      await d.type('Add Apple Pay to checkout: a button in the web app, and an endpoint in the API for the payment intent.', 4)
+      await d.page.keyboard.press('Enter')
+      await d.page.locator('aside').getByText('Apple Pay button', { exact: true }).first().waitFor({ timeout: 30_000 })
+      await d.click(d.side('Apple Pay button'))
+      await d.page.getByText('Want me to open the PRs?').first().waitFor({ timeout: 30_000 }).catch(() => {})
+      d.startGif()
+      await d.wait(1200)
+      await d.shot?.('1-workspace')
+      await d.menu('split-right')
+      await d.wait(1200)
+      await d.shot?.('2-picker')
+      await d.type('apple', 120)
+      await d.wait(900)
+      await d.shot?.('3-picker-filtered')
+      await d.page.keyboard.press('Enter')
+      await d.wait(2500)
+      await d.shot?.('4-thread-beside-work')
+      // In a half-width pane the Threads list opens over the chat, and picking a thread puts it away.
+      await d.click(d.page.getByTestId('toggle-threads').last())
+      await d.wait(1600)
+      await d.shot?.('5-threads-over-chat')
+      await d.click(d.page.getByTestId('threads-panel').getByText('Orchestrator chat', { exact: true }))
+      await d.wait(2500)
+      await d.shot?.('6-orchestrator-chat')
+    }),
+
   // An update's card is dismissed before it downloads; the footer's Update button downloads it, then
   // restarts into it, with the card hidden until the restart.
   'update-dismiss': () =>
