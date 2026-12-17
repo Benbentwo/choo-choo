@@ -241,7 +241,7 @@ function WhatsNewHistory({ entries, onClose, onPick }: { entries: WhatsNewEntry[
               {g.entries.map((e, n) => (
                 <button key={e.id} className="flex w-full items-center gap-3 rounded-lg px-2 py-1.5 text-left hover:bg-hover" onClick={() => onPick(g.entries, n)}>
                   {GIFS[e.gif] ? (
-                    <img src={GIFS[e.gif]} alt="" loading="lazy" className="aspect-video w-[96px] shrink-0 rounded border border-line bg-bg object-cover" />
+                    <img src={GIFS[e.gif]} alt="" loading="lazy" decoding="async" className="aspect-video w-[96px] shrink-0 rounded border border-line bg-bg object-cover" />
                   ) : (
                     <div className="aspect-video w-[96px] shrink-0 rounded border border-line bg-bg" />
                   )}

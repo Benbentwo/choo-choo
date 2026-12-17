@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import { CHAT_MIN, THREADS, threadsWidth } from '@shared/panelWidths'
 import { PanelEdge } from './PanelEdge'
 import { PaneClose } from './PaneToggle'
 import { prMenuItems } from '../prState'
 import { keyLabel, mod } from '../keys'
 import type { Chat, PrInfo, Repo, RepoGroup, Workspace } from '@shared/types'
-import { foldKey, parseAutoUpdate, projectArchived, projectPrs, projectThreads, projectTree, resolvedThreads, routerChat, stripRouted, threadKey, treeWorkspaces, type ThreadNode } from '@shared/projects'
+import { foldKey, parseAutoUpdate, projectArchived, projectPrs, projectThreads, projectTree, resolvedThreads, routerChat, stripAddon, stripRouted, threadKey, treeWorkspaces, type ThreadNode } from '@shared/projects'
 import { useStore, setProjectWorkSort, openGroupOrchestrator, editGroup, setRepoCollapsed, newChatTab, archiveWorkspace, restoreWorkspace, moveWorkspace, resolveThread, renameThread, regenerateThreadName, savePanelWidth, showView, viewFor, ago, reportError } from '../store'
 import { IconArchive, IconBranch, IconCheck, IconCollapse, IconDown, IconExpand, IconPlus, IconPR, IconSearch, IconSort } from '../icons'
 import { Menu, type MenuItem } from './Menu'
@@ -20,16 +21,18 @@ import { askToAddPr } from './AddPrDialog'
  */
 
 export function ProjectsSection() {
-  const s = useStore()
-  const folded = (key: string) => (s.settings.sidebarCollapsed ?? []).includes(key)
+  const { groups, sidebarCollapsed } = useStore(
+    useShallow((s) => ({ groups: s.groups, sidebarCollapsed: s.settings.sidebarCollapsed }))
+  )
+  const folded = (key: string) => (sidebarCollapsed ?? []).includes(key)
   const sectionFolded = folded(foldKey.section)
   // Drag a project row onto another to reorder. The same drag can still be dropped on Up next to queue it.
   const [drag, setDrag] = useState<ProjectDrag | null>(null)
   const move = (id: string, target: string, after: boolean) => {
-    const before = s.groups.map((g) => g.id)
+    const before = groups.map((g) => g.id)
     const ids = moveId(before, id, target, after)
     if (ids.join() === before.join()) return
-    useStore.getState().set({ groups: ids.map((x) => s.groups.find((g) => g.id === x)!) })
+    useStore.getState().set({ groups: ids.map((x) => groups.find((g) => g.id === x)!) })
     void window.api.reorderGroups(ids).catch(reportError)
   }
   return (
@@ -43,13 +46,13 @@ export function ProjectsSection() {
           <IconPlus />
         </button>
       </div>
-      {!sectionFolded && s.groups.length === 0 && (
+      {!sectionFolded && groups.length === 0 && (
         <button className="mx-2 w-[calc(100%-16px)] rounded-md border border-dashed border-line px-3 py-2 text-left text-[12px] text-muted hover:border-faint hover:text-fg" onClick={() => editGroup(null)}>
           New project: one goal across one or more repos
         </button>
       )}
       {!sectionFolded &&
-        s.groups.map((g) => (
+        groups.map((g) => (
           <div
             key={g.id}
             data-testid="project-node"
@@ -79,7 +82,15 @@ export function ProjectsSection() {
 type ProjectDrag = { id: string; over: string | null; after: boolean }
 
 function ProjectNode({ group, folded, onDragStart, onDragEnd }: { group: RepoGroup; folded: (key: string) => boolean; onDragStart?: () => void; onDragEnd?: () => void }) {
-  const s = useStore()
+  const s = useStore(
+    useShallow((st) => ({
+      workspaces: st.workspaces,
+      chats: st.chats,
+      repos: st.repos,
+      selectedWs: st.selectedWs,
+      activeChat: st.activeChat
+    }))
+  )
   const [showArchived, setShowArchived] = useState(false)
   const [showResolved, setShowResolved] = useState(false)
   const archived = projectArchived(group, s.workspaces)
@@ -251,19 +262,22 @@ function ProjectPrsNode({ group, repos, folded }: { group: RepoGroup; repos: { r
 
 /** A thread and the work it owns, by repo. Clicking the thread opens it; work no thread owns sits under "No thread". */
 function ThreadNodeView({ group, node, orchId, folded }: { group: RepoGroup; node: ThreadNode; orchId?: string; folded: (key: string) => boolean }) {
-  const s = useStore()
   const { thread, repos } = node
+  const { active, naming, sort } = useStore(
+    useShallow((s) => ({
+      active: !!thread && !!orchId && s.selectedWs === orchId && s.activeChat[orchId] === thread.id,
+      naming: !!thread && !!s.namingChats[thread.id],
+      sort: s.settings.projectWorkSort ?? 'newest'
+    }))
+  )
   const tKey = foldKey.projectThread(group.id, threadKey(node))
   const isFolded = folded(tKey)
   const count = repos.reduce((n, r) => n + r.workspaces.length, 0)
-  const active = !!thread && !!orchId && s.selectedWs === orchId && s.activeChat[orchId] === thread.id
   const unread = !!thread?.unread && !active
   const toggle = () => setRepoCollapsed(tKey, !isFolded)
   const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null)
   const [sortAt, setSortAt] = useState<{ x: number; y: number } | null>(null)
   const [editing, setEditing] = useState(false)
-  const naming = !!thread && !!s.namingChats[thread.id]
-  const sort = s.settings.projectWorkSort ?? 'newest'
   return (
     <div>
       <div
@@ -455,32 +469,43 @@ function workDot(pr: PrInfo | null, asking: boolean, running: boolean): string {
 
 /** One piece of a project's work: its PR number and title once there is a PR, else the workspace name. */
 function ProjectWorkRow({ ws, pr }: { ws: Workspace; pr: PrInfo | null }) {
-  const s = useStore()
+  const { running, asking, unread, selected } = useStore(
+    useShallow((s) => {
+      let running = false
+      let asking = false
+      let unread = false
+      for (const c of s.chats) {
+        if (c.workspaceId !== ws.id) continue
+        if (c.status === 'running') running = true
+        if ((s.permissions[c.id]?.length ?? 0) > 0) asking = true
+        if (c.unread) unread = true
+      }
+      return { running, asking, unread, selected: s.selectedWs === ws.id }
+    })
+  )
   const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null)
+  const st = menuAt ? useStore.getState() : null
   // The same actions as a workspace row in the plain repo list.
-  const menuItems: MenuItem[] = [
-    { label: 'Open to the side', hint: '⌘-click', onClick: () => showView(viewFor(ws.id), 'right') },
-    { kind: 'sep' },
-    { label: 'Reveal in Finder', onClick: () => void window.api.revealInFinder(ws.path) },
-    { label: 'Copy branch name', onClick: () => void navigator.clipboard.writeText(ws.branch) },
-    { kind: 'sep' },
-    { label: 'Queue for next window…', hint: 'Up next', onClick: () => askToQueue({ kind: 'ws', wsId: ws.id }) },
-    { kind: 'sep' },
-    { label: 'Move to', submenu: moveItems(ws, s.groups, s.workspaces, s.chats) },
-    { kind: 'sep' },
-    { label: 'Archive workspace', onClick: () => void archiveWorkspace(ws.id) }
-  ]
-  const chats = s.chats.filter((c) => c.workspaceId === ws.id)
-  const running = chats.some((c) => c.status === 'running')
-  const asking = chats.some((c) => (s.permissions[c.id]?.length ?? 0) > 0)
-  const unread = chats.some((c) => c.unread)
-  const selected = s.selectedWs === ws.id
+  const menuItems: MenuItem[] = st
+    ? [
+        { label: 'Open to the side', hint: '⌘-click', onClick: () => showView(viewFor(ws.id), 'right') },
+        { kind: 'sep' },
+        { label: 'Reveal in Finder', onClick: () => void window.api.revealInFinder(ws.path) },
+        { label: 'Copy branch name', onClick: () => void navigator.clipboard.writeText(ws.branch) },
+        { kind: 'sep' },
+        { label: 'Queue for next window…', hint: 'Up next', onClick: () => askToQueue({ kind: 'ws', wsId: ws.id }) },
+        { kind: 'sep' },
+        { label: 'Move to', submenu: moveItems(ws, st.groups, st.workspaces, st.chats) },
+        { kind: 'sep' },
+        { label: 'Archive workspace', onClick: () => void archiveWorkspace(ws.id) }
+      ]
+    : []
   return (
     <div
       role="button"
       tabIndex={0}
-      onClick={(e) => (mod(e) ? showView(viewFor(ws.id), 'right') : s.selectWorkspace(ws.id))}
-      onKeyDown={(e) => e.key === 'Enter' && s.selectWorkspace(ws.id)}
+      onClick={(e) => (mod(e) ? showView(viewFor(ws.id), 'right') : useStore.getState().selectWorkspace(ws.id))}
+      onKeyDown={(e) => e.key === 'Enter' && useStore.getState().selectWorkspace(ws.id)}
       draggable
       onDragStart={(e) => {
         e.stopPropagation()
@@ -556,12 +581,18 @@ function moveItems(ws: Workspace, groups: RepoGroup[], workspaces: Workspace[], 
  * in place of the chat and picking a thread puts the chat back.
  */
 export function ThreadsPanel({ ws, activeId, expanded, onClose }: { ws: Workspace; activeId?: string; expanded?: boolean; onClose: () => void }) {
-  const s = useStore()
-  const router = routerChat(s.chats, ws.id)
+  const { chats, group, threadsWidthSetting } = useStore(
+    useShallow((s) => ({
+      chats: s.chats,
+      group: s.groups.find((g) => g.id === ws.groupId),
+      threadsWidthSetting: s.settings.threadsWidth
+    }))
+  )
+  const router = routerChat(chats, ws.id)
   const [showResolved, setShowResolved] = useState(false)
   const [filter, setFilter] = useState('')
-  const threads = projectThreads(s.chats, ws.id, { open: true })
-  const resolved = resolvedThreads(s.chats, ws.id)
+  const threads = projectThreads(chats, ws.id, { open: true })
+  const resolved = resolvedThreads(chats, ws.id)
   // The thread on screen stays listed even once resolved.
   const shown = showResolved ? resolved : resolved.filter((c) => c.id === activeId)
   const q = filter.trim().toLowerCase()
@@ -578,15 +609,14 @@ export function ThreadsPanel({ ws, activeId, expanded, onClose }: { ws: Workspac
   }, [ids])
   useEffect(() => {
     if (!expanded) return
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !e.defaultPrevented && s.set({ threadsExpanded: false })
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !e.defaultPrevented && useStore.getState().set({ threadsExpanded: false })
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [expanded])
   const open = (c: Chat) => {
-    s.setActiveChat(ws.id, c.id)
-    if (expanded) s.set({ threadsExpanded: false })
+    useStore.getState().setActiveChat(ws.id, c.id)
+    if (expanded) useStore.getState().set({ threadsExpanded: false })
   }
-  const group = s.groups.find((g) => g.id === ws.groupId)
   const paneWidth = () => asideRef.current?.parentElement?.getBoundingClientRect().width ?? window.innerWidth
   return (
     <aside
@@ -594,7 +624,7 @@ export function ThreadsPanel({ ws, activeId, expanded, onClose }: { ws: Workspac
       data-testid="threads-panel"
       data-expanded={expanded || undefined}
       className={expanded ? 'flex h-full flex-col bg-bg' : 'relative flex shrink-0 flex-col border-l border-line bg-panel'}
-      style={expanded ? undefined : { width: threadsWidth(s.settings.threadsWidth, Number.POSITIVE_INFINITY), maxWidth: `max(${THREADS.min}px, calc(100% - ${CHAT_MIN}px))` }}
+      style={expanded ? undefined : { width: threadsWidth(threadsWidthSetting, Number.POSITIVE_INFINITY), maxWidth: `max(${THREADS.min}px, calc(100% - ${CHAT_MIN}px))` }}
     >
       {!expanded && (
         <PanelEdge
@@ -617,14 +647,14 @@ export function ThreadsPanel({ ws, activeId, expanded, onClose }: { ws: Workspac
             <input autoFocus value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Find a thread" aria-label="Find a thread" className="min-w-0 flex-1 bg-transparent outline-none" data-testid="threads-filter" />
           </label>
         )}
-        <button className="flex items-center gap-1 rounded-md border border-line px-2 py-0.5 text-[12px] hover:bg-hover" onClick={() => void newChatTab(ws.id).then(() => expanded && s.set({ threadsExpanded: false }))} title="Start a new thread">
+        <button className="flex items-center gap-1 rounded-md border border-line px-2 py-0.5 text-[12px] hover:bg-hover" onClick={() => void newChatTab(ws.id).then(() => expanded && useStore.getState().set({ threadsExpanded: false }))} title="Start a new thread">
           <IconPlus width={12} height={12} /> New
         </button>
         <button
           data-testid="expand-threads"
           className={`shrink-0 rounded p-1 hover:bg-hover hover:text-fg ${expanded ? 'text-fg' : 'text-faint'}`}
           title={expanded ? 'Back to the chat (Esc)' : 'Expand: list threads across the whole pane'}
-          onClick={() => s.set({ threadsExpanded: !expanded })}
+          onClick={() => useStore.getState().set({ threadsExpanded: !expanded })}
         >
           {expanded ? <IconCollapse width={12} height={12} /> : <IconExpand width={12} height={12} />}
         </button>
@@ -784,7 +814,10 @@ function lastLine(items: ReturnType<typeof useStore.getState>['items'][string] |
     if (it.kind === 'assistant' && it.text.trim()) return plain(it.text)
     const auto = it.kind === 'user' ? parseAutoUpdate(it.text) : null
     if (auto) return `Update: ${auto.map((d) => d.title).join(', ') || 'workspaces finished'}`
-    if (it.kind === 'user' && it.text.trim()) return `You: ${plain(stripRouted(it.text).text)}`
+    if (it.kind === 'user' && it.text.trim()) {
+      const { addon, text } = stripAddon(it.text)
+      return `${addon ?? 'You'}: ${plain(stripRouted(text).text)}`
+    }
   }
   return ''
 }
@@ -794,7 +827,6 @@ const plain = (t: string) => t.trim().split('\n')[0].replace(/[*_`#>]/g, '')
 
 /** A send_to_thread call in the orchestrator chat: where the message went, with a way to open it. */
 export function RouteItem({ input, result, wsId }: { input: unknown; result?: string; wsId: string }) {
-  const s = useStore()
   const i = (input ?? {}) as { thread_id?: string; new_thread_title?: string }
   let out: { thread_id?: string; title?: string; created?: boolean } = {}
   try {
@@ -803,7 +835,7 @@ export function RouteItem({ input, result, wsId }: { input: unknown; result?: st
     /* an error message */
   }
   const id = out.thread_id ?? i.thread_id
-  const chat = id ? s.chats.find((c) => c.id === id) : undefined
+  const chat = useStore((s) => (id ? s.chats.find((c) => c.id === id) : undefined))
   const title = chat?.title ?? out.title ?? i.new_thread_title ?? 'a thread'
   const failed = result !== undefined && !out.thread_id
   return (
@@ -812,7 +844,7 @@ export function RouteItem({ input, result, wsId }: { input: unknown; result?: st
       <span className="text-muted">{failed ? 'Could not send to' : result === undefined ? 'Sending to' : out.created ? 'New thread' : 'Sent to'}</span>
       <span className="font-medium"># {title}</span>
       {chat && (
-        <button className="text-sky-400 hover:underline" onClick={() => s.setActiveChat(wsId, chat.id)}>
+        <button className="text-sky-400 hover:underline" onClick={() => useStore.getState().setActiveChat(wsId, chat.id)}>
           Open thread
         </button>
       )}

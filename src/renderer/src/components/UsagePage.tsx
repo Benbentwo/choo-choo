@@ -1,5 +1,6 @@
 import { lightsGap } from '../platform'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import { TitleBarSpacer } from './TitleBarSpacer'
 import { useStore, reportError } from '../store'
 import { IconLeft, IconSidebar } from '../icons'
@@ -511,13 +512,17 @@ function WindowView({ hit, dark, back }: { hit: { key: string; start: number; en
 // ---- Page
 
 export function UsagePage() {
-  const s = useStore()
+  const { enabled, sidebarOpen } = useStore(
+    useShallow((s) => ({
+      enabled: s.settings.usageHistory?.enabled !== false,
+      sidebarOpen: s.sidebarOpen
+    }))
+  )
   const [range, setRange] = useState<Range>('7d')
   const [provider, setProvider] = useState<'claude' | 'codex'>('claude')
   const [data, setData] = useState<UsageDashboard | null>(null)
   const [win, setWin] = useState<{ key: string; start: number; end: number; label: string } | null>(null)
   const dark = isDark()
-  const enabled = s.settings.usageHistory?.enabled !== false
   useEffect(() => {
     let live = true
     const load = () => {
@@ -552,13 +557,13 @@ export function UsagePage() {
     <div className="flex min-w-0 flex-1 flex-col">
       <div className="drag flex h-11 shrink-0 items-center gap-2 px-3">
         <TitleBarSpacer />
-        {!s.sidebarOpen && (
-          <button title="Show sidebar" className={`no-drag ${lightsGap()} rounded p-1 text-muted hover:bg-hover`} onClick={() => s.set({ sidebarOpen: true })}>
+        {!sidebarOpen && (
+          <button title="Show sidebar" className={`no-drag ${lightsGap()} rounded p-1 text-muted hover:bg-hover`} onClick={() => useStore.getState().set({ sidebarOpen: true })}>
             <IconSidebar width={16} height={16} />
           </button>
         )}
         <div className="flex-1" />
-        <button className="no-drag rounded-md border border-line px-3 py-1 text-[12px] text-muted hover:bg-hover hover:text-fg" onClick={() => s.set({ modal: 'settings', settingsTab: 'usage' })}>
+        <button className="no-drag rounded-md border border-line px-3 py-1 text-[12px] text-muted hover:bg-hover hover:text-fg" onClick={() => useStore.getState().set({ modal: 'settings', settingsTab: 'usage' })}>
           Settings
         </button>
       </div>

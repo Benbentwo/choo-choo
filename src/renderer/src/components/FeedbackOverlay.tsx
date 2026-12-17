@@ -5,7 +5,7 @@
 // ask outright, or point at something first with the same picker.
 import { useEffect, useRef, useState } from 'react'
 import ReactMarkdown from 'react-markdown'
-import remarkGfm from 'remark-gfm'
+import { REMARK_PLUGINS } from './CodeBlock'
 import { TARGET_LABELS, buildLabel, defaultCommentProject, showCommentBubble, type CommentInfo, type CommentResult, type CommentSubmit, type CommentTarget } from '@shared/uiComment'
 import type { AskElement, AskRequest } from '@shared/uiAsk'
 import { refreshState, useStore } from '../store'
@@ -448,7 +448,7 @@ export function FeedbackOverlay() {
                 <div key={i} style={{ marginBottom: 10 }}>
                   <div style={{ color: '#f59e0b', fontWeight: 600, marginBottom: 2 }}>{t.question}</div>
                   <div style={{ color: t.failed ? '#f87171' : '#ddd' }}>
-                    <ReactMarkdown remarkPlugins={[remarkGfm]} components={MD}>
+                    <ReactMarkdown remarkPlugins={REMARK_PLUGINS} components={MD}>
                       {t.answer}
                     </ReactMarkdown>
                   </div>

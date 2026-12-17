@@ -174,6 +174,7 @@ const PERMISSIONS: Record<string, PermissionText> = {
   'workspaces:read': { label: 'See workspaces and their status', detail: 'Titles, branches, whether an agent is running or waiting for you, the last thing it said, and the names of the thread and project each workspace belongs to.' },
   'chat:read': { label: 'Read chat transcripts', detail: 'What you and the agents wrote in a workspace, and which tools ran.' },
   'workspaces:start': { label: 'Start workspaces', detail: 'Create a worktree and branch and give its agent a task, or open a pull request in a workspace of its own. It can put the work in one of your project threads, which then gets its updates and may act on them. Agents run with your default permissions.' },
+  'threads:start': { label: 'Start threads in your projects', detail: "Open a new thread in a project and send its first message for you. The project's orchestrator acts on it right away: it can start workspaces and agents in the project's repositories, with your default permissions. The message is marked as coming from this add-on." },
   'workspaces:message': { label: 'Message agents', detail: 'Send a follow-up to the agent in an existing workspace.' },
   'workspaces:stop': { label: 'Stop agents', detail: "Stop a workspace's running agent." },
   'prs:read': { label: 'See pull requests and checks', detail: "Each workspace's pull request, and any pull request of your projects it asks for by number: its state and its CI checks." },
@@ -213,10 +214,12 @@ export function describePermission(p: string): PermissionText {
 export const METHOD_PERMISSION: Record<string, string | null> = {
   'app.info': null,
   'ui.openWorkspace': null,
+  'ui.openThread': null,
   'ui.openArtifact': 'artifacts:open',
   'ui.notify': 'notify',
   'repos.list': 'repos:read',
   'projects.list': 'projects:read',
+  'threads.start': 'threads:start',
   'workspaces.list': 'workspaces:read',
   'workspaces.read': 'chat:read',
   'workspaces.start': 'workspaces:start',
@@ -566,6 +569,13 @@ export interface AddonProject {
   repos: { id: string; name: string; defaultBranch: string }[]
   /** Open threads as the sidebar orders them, then resolved ones. */
   threads: { id: string; title: string; resolved: boolean }[]
+}
+
+/** What `threads.start` returns. `threadId` is the id `projects.list`, `workspaces.start` and `ui.openThread` use. */
+export interface AddonStartedThread {
+  threadId: string
+  projectId: string
+  title: string
 }
 
 /** Something the app tells add-on frames about. `addon` limits it to one add-on's frames. */

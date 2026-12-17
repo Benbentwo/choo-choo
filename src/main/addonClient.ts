@@ -114,6 +114,10 @@ export const HOST_SCRIPT = String.raw`(() => {
       /** The sidebar's projects, each with its repositories and threads. Pass a thread's id to workspaces.start. */
       list: () => call('projects.list')
     },
+    threads: {
+      /** A new thread in a project, with its first message: { projectId, title, message }. The project's orchestrator starts on it right away. */
+      start: (opts) => call('threads.start', opts)
+    },
     workspaces: {
       list: (opts) => call('workspaces.list', opts),
       read: (workspaceId, opts) => call('workspaces.read', { workspaceId, ...(opts || {}) }),
@@ -162,6 +166,7 @@ export const HOST_SCRIPT = String.raw`(() => {
     },
     ui: {
       openWorkspace: (workspaceId, opts) => call('ui.openWorkspace', { workspaceId, ...(opts?.beside ? { beside: true } : {}) }),
+      openThread: (threadId, opts) => call('ui.openThread', { threadId, ...(opts?.beside ? { beside: true } : {}) }),
       openArtifact: (url, opts) => call('ui.openArtifact', { url, ...(opts?.beside ? { beside: true } : {}) }),
       notify: (title, body, workspaceId) => call('ui.notify', { title, body, workspaceId })
     }
