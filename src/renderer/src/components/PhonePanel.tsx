@@ -43,7 +43,7 @@ export function PhonePanel({ chat, ws }: { chat: Chat; ws: Workspace }) {
             </div>
             {url && (
               <div className="mb-3 flex items-center gap-2">
-                <button className="selectable truncate font-mono text-[11px] text-sky-400 hover:underline" onClick={() => void window.api.openExternal(url)}>
+                <button className="selectable truncate font-mono text-[11px] text-info hover:underline" onClick={() => void window.api.openExternal(url)}>
                   {url}
                 </button>
                 <button className="shrink-0 rounded px-1.5 py-0.5 text-[11px] text-muted hover:bg-hover" onClick={() => void navigator.clipboard.writeText(url)}>

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { SubscriptionLimits } from '@shared/types'
 import { expireWindow, graphedWindow, pace, paceText } from '@shared/limitPace'
 import { LimitsChart } from './LimitsChart'
+import { Popover } from './Popover'
 import { useStore, openContinuePage } from '../store'
 
 const ROTATE_MS = 12000
@@ -16,7 +17,7 @@ function resetsIn(ts?: number): string {
   return h < 48 ? `${h}h` : `${Math.round(h / 24)}d`
 }
 
-const barColor = (p: number) => (p >= 90 ? 'bg-del' : p >= 70 ? 'bg-amber-400' : 'bg-accent')
+const barColor = (p: number) => (p >= 90 ? 'bg-del' : p >= 70 ? 'bg-warn' : 'bg-accent')
 
 /**
  * Plan limits for the AI subscriptions in use, in the sidebar footer. With more than one
@@ -64,14 +65,6 @@ export function LimitsFooter() {
     return () => clearInterval(t)
   }, [limits.length])
 
-  // Close the detail card on a click elsewhere.
-  useEffect(() => {
-    if (!detail) return
-    const down = (e: MouseEvent) => box.current && !box.current.contains(e.target as Node) && setDetail(false)
-    window.addEventListener('mousedown', down)
-    return () => window.removeEventListener('mousedown', down)
-  }, [detail])
-
   // Re-read right after the next reset, so the graph doesn't keep showing the old window.
   useEffect(() => {
     const next = Math.min(...limits.flatMap((l) => l.windows.map((w) => w.resetsAt ?? Infinity)).filter((t) => t > Date.now()))
@@ -90,7 +83,7 @@ export function LimitsFooter() {
   const anyGraph = expired.some((l) => graphedWindow(l.windows, now))
   return (
     <div ref={box} className="relative">
-      {detail && <LimitsDetail l={cur} now={now} />}
+      {detail && box.current && <LimitsDetail anchor={box.current} l={cur} now={now} onClose={() => setDetail(false)} />}
       <div
         className="block w-full cursor-pointer px-3 pt-2 pb-1 text-left"
         role="button"
@@ -122,7 +115,7 @@ export function LimitsFooter() {
             <div className="mb-1.5">
               <LimitsChart w={graph.w} p={graph.p} height={40} now={now} />
               <div
-                className={`mt-1 truncate text-[10.5px] ${graph.p.status === 'on-track' ? 'text-faint' : graph.p.status === 'ahead' ? 'text-amber-400' : 'text-del'}`}
+                className={`mt-1 truncate text-[10.5px] ${graph.p.status === 'on-track' ? 'text-faint' : graph.p.status === 'ahead' ? 'text-warn' : 'text-del'}`}
                 title={graph.idle ? RESET_TEXT : paceText(graph.w, graph.p, now)}
               >
                 {graph.w.label}: {graph.idle ? RESET_TEXT : paceText(graph.w, graph.p, now)}
@@ -144,7 +137,7 @@ export function LimitsFooter() {
         </div>
       </div>
       {(queue.length > 0 || limitedUntil !== null) && (
-        <button className="block w-full truncate px-3 pb-1.5 text-left text-[11px] text-amber-400 hover:underline" onClick={openContinuePage} title="Open Up next">
+        <button className="block w-full truncate px-3 pb-1.5 text-left text-[11px] text-warn hover:underline" onClick={openContinuePage} title="Open Up next">
           ❚❚ {[queue.filter((q) => q.source === 'paused').length ? `${queue.filter((q) => q.source === 'paused').length} paused` : '', `${queue.length} up next`].filter(Boolean).join(' · ')}
           {limitedUntil ? ` at ${new Date(limitedUntil + 60_000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : ''}
         </button>
@@ -154,9 +147,9 @@ export function LimitsFooter() {
 }
 
 /** Bigger graphs for every window of one subscription, above the footer. */
-function LimitsDetail({ l, now }: { l: SubscriptionLimits; now: number }) {
+function LimitsDetail({ anchor, l, now, onClose }: { anchor: HTMLElement; l: SubscriptionLimits; now: number; onClose: () => void }) {
   return (
-    <div className="absolute bottom-full left-2 z-40 mb-1 w-[340px] rounded-lg border border-line bg-raised p-3 shadow-2xl">
+    <Popover anchor={anchor} side="top" align="left" offset={4} zIndex="z-40" onClose={onClose} className="w-[340px] p-3 shadow-2xl">
       <div className="mb-2 text-[12px]">
         <span className="font-medium">{l.name}</span> {l.plan && <span className="text-faint capitalize">{l.plan}</span>}
       </div>
@@ -172,7 +165,7 @@ function LimitsDetail({ l, now }: { l: SubscriptionLimits; now: number }) {
             {p ? (
               <>
                 <LimitsChart w={w} p={p} height={88} now={now} labels />
-                <div className={`mt-1 text-[11px] ${p.status === 'on-track' ? 'text-faint' : p.status === 'ahead' ? 'text-amber-400' : 'text-del'}`}>{paceText(w, p, now)}</div>
+                <div className={`mt-1 text-[11px] ${p.status === 'on-track' ? 'text-faint' : p.status === 'ahead' ? 'text-warn' : 'text-del'}`}>{paceText(w, p, now)}</div>
               </>
             ) : (
               <div className="text-[11px] text-faint">{w.windowMs && w.percent === 0 ? RESET_TEXT : "No reset time reported, so there's nothing to graph."}</div>
@@ -183,6 +176,6 @@ function LimitsDetail({ l, now }: { l: SubscriptionLimits; now: number }) {
       <div className="mt-2 border-t border-line pt-2 text-[10.5px] text-faint">
         Dotted diagonal: an even pace. Dashed: where the current rate leads. Red line: the cap. Graph fills in as readings are taken.
       </div>
-    </div>
+    </Popover>
   )
 }
