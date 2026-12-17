@@ -52,7 +52,7 @@ function rangesFor(box: HTMLElement, q: string): Range[] {
  * closes. Matches are painted with the CSS Custom Highlight API, so the code isn't re-rendered.
  * `watch` changes when the pane's content does.
  */
-export function FindBar({ box, watch }: { box: RefObject<HTMLElement | null>; watch: unknown }) {
+export function FindBar({ box, watch, floating }: { box: RefObject<HTMLElement | null>; watch: unknown; floating?: boolean }) {
   const [open, setOpen] = useState(false)
   const [q, setQ] = useState('')
   const [at, setAt] = useState(0)
@@ -109,7 +109,8 @@ export function FindBar({ box, watch }: { box: RefObject<HTMLElement | null>; wa
     setQ('')
   }
   const btn = 'rounded p-0.5 text-faint hover:bg-hover hover:text-fg disabled:opacity-40'
-  if (!open)
+  if (!open) {
+    if (floating) return null
     return (
       <button
         className={btn}
@@ -123,8 +124,9 @@ export function FindBar({ box, watch }: { box: RefObject<HTMLElement | null>; wa
         <IconSearch />
       </button>
     )
+  }
   return (
-    <div className="flex items-center gap-1 font-sans">
+    <div className={floating ? 'absolute top-2 right-6 z-20 flex items-center gap-1 rounded-lg border border-line bg-panel px-2 py-1 font-sans shadow-lg' : 'flex items-center gap-1 font-sans'}>
       <input
         ref={input}
         autoFocus

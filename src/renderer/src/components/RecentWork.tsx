@@ -103,7 +103,7 @@ function Row({ item, first }: { item: RecentItem; first: boolean }) {
               <span className="h-2 w-2 animate-spin rounded-full border border-faint border-t-accent" /> Working
             </span>
           ) : unread ? (
-            <span className={`${chip} bg-[#60a5fa]/15 text-[#60a5fa]`}>New reply</span>
+            <span className={`${chip} bg-sky-400/15 text-sky-400`}>New reply</span>
           ) : null}
           {ws && item.kind === 'workspace' && <PrChip ws={ws} repo={repo} />}
           {threadWork.slice(0, 3).map((w) => (

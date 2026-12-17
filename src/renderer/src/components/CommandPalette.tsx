@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import type { GrepHit, Workspace } from '@shared/types'
 import { addonActions } from '@shared/addons'
 import { ACTION_ICON } from './Addons'
@@ -40,7 +41,20 @@ const RECENT_IN_ALL = 5
 
 /** ⌘K: workspaces (archived ones too), projects, actions and settings, plus the ⌘P file picker and ⌘⇧F search in files. */
 export function CommandPalette({ onClose }: { onClose: () => void }) {
-  const s = useStore()
+  const s = useStore(
+    useShallow((st) => ({
+      paletteMode: st.paletteMode,
+      workspaces: st.workspaces,
+      selectedWs: st.selectedWs,
+      repos: st.repos,
+      groups: st.groups,
+      chats: st.chats,
+      settings: st.settings,
+      addons: st.addons,
+      addonPage: st.addonPage,
+      selectWorkspace: st.selectWorkspace
+    }))
+  )
   const mode = s.paletteMode
   const [q, setQ] = useState('')
   const [tab, setTab] = useState<Tab>('all')

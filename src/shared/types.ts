@@ -311,6 +311,8 @@ export interface Chat {
   status: 'idle' | 'running' | 'error'
   /** Finished a turn the user has not looked at yet. */
   unread?: boolean
+  /** The add-on that started this project thread, by plugin id. */
+  addonId?: string
   permission?: Permission
   /** Tools the user chose "Always allow" for in this chat. */
   alwaysAllow?: string[]
