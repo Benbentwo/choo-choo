@@ -4,8 +4,10 @@ name: Retry runner shortages
 # unbuilt and PRs without their required check until someone re-ran them by hand. This re-runs those jobs, and
 # the Mac jobs alternate between Apple silicon and Intel runners on re-runs (see runs-on in ci.yml and beta.yml).
 #
+# Signing that fails because Apple's timestamp server didn't answer is re-run the same way.
+#
 # It only re-runs: it never checks out or runs the repository's code, and it skips a run when anything other
-# than a runner shortage failed, when newer commits replaced it, or after MAX_ATTEMPTS tries.
+# than those failed, when newer commits replaced it, or after MAX_ATTEMPTS tries.
 on:
   workflow_run:
     workflows: [Beta, CI]
@@ -51,17 +53,21 @@ jobs:
             newer=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$wf_id/runs?head_sha=$sha&event=$event&per_page=50" \
               --jq "[.workflow_runs[] | select(.id > $id)] | length")
             if [ "$newer" != 0 ]; then echo "Run $id: a newer run covers $sha."; continue; fi
-            # Every job that failed or was cancelled must have been a runner shortage.
+            # Every job that failed or was cancelled must have hit a runner shortage, or Apple's timestamp
+            # server not answering while signing ("A timestamp was expected but was not found"; beta 166.2).
             jobs=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/attempts/$attempt/jobs?per_page=100" \
               --jq '.jobs[] | select(.conclusion == "cancelled" or .conclusion == "failure") | .id')
             [ -z "$jobs" ] && continue
-            short=true
+            transient=true
             for job in $jobs; do
-              if ! gh api "repos/$GITHUB_REPOSITORY/check-runs/$job/annotations" --jq '.[].message' \
-                | grep -q 'was not acquired by Runner'; then short=false; break; fi
+              if gh api "repos/$GITHUB_REPOSITORY/check-runs/$job/annotations" --jq '.[].message' \
+                | grep -q 'was not acquired by Runner'; then continue; fi
+              if gh api "repos/$GITHUB_REPOSITORY/actions/jobs/$job/logs" 2>/dev/null \
+                | grep -q 'A timestamp was expected but was not found'; then continue; fi
+              transient=false; break
             done
-            if [ "$short" != true ]; then echo "Run $id: failed for another reason; leaving it."; continue; fi
-            echo "Run $id (attempt $attempt, $branch): no runner was free; re-running."
+            if [ "$transient" != true ]; then echo "Run $id: failed for another reason; leaving it."; continue; fi
+            echo "Run $id (attempt $attempt, $branch): no runner, or Apple's timestamp server didn't answer; re-running."
             gh api -X POST "repos/$GITHUB_REPOSITORY/actions/runs/$id/rerun-failed-jobs" \
               || echo "::warning::Couldn't re-run $id."
           done

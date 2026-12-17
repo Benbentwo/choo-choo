@@ -14,6 +14,7 @@ GitHub's hosted macOS runners ran short in December 2026. A job that waits about
 
 - The Mac jobs in CI, Beta, Release and Preview run on `macos-latest` (Apple silicon) on odd attempts and `macos-15-intel` on even ones. Both build, sign and notarize both CPUs, so either produces the same files. The signing check runs the bundled Claude binary for the runner's own CPU.
 - [Retry runner shortages](../../.github/workflows/runner-retry.yml) re-runs a Beta or CI run when every job that failed or was cancelled carries the "not acquired" annotation, up to 6 attempts. It runs when those workflows finish and every 20 minutes as a safety net.
+- It also re-runs a run whose only failure is signing that got no answer from Apple's timestamp server ("A timestamp was expected but was not found"), which failed beta `0.5.1-beta.166.2`.
 - It never re-runs a run whose branch has newer commits, a run another run of the same commit replaced, a run from a fork, or a run with any other failure. It checks nothing out and runs no repository code; its token can re-run workflows and read checks, nothing else.
 
 ## Consequences
