@@ -222,22 +222,48 @@ export function notification(pr: InboxPr, news: Reason[]): { title: string; body
 /** PRs asking for your review at recent looks: key → last time it was on the list (ms). */
 export type RequestSeen = Record<string, number>
 
-/** A PR asking for your review that you haven't reviewed yet and didn't open. Re-requests after a review are the "asked again" update instead. */
-export const isNewRequestCandidate = (p: Pick<InboxPr, 'roles'>) => p.roles.includes('review') && !p.roles.includes('reviewed') && !p.roles.includes('mine')
+export interface NewRequestOptions {
+  includeDirect?: boolean
+  includeTeam?: boolean
+  includeAssigned?: boolean
+  includeMentioned?: boolean
+  /** Legacy shorthand enabling both assigned and mentioned. */
+  includeInvolved?: boolean
+}
+
+/**
+ * A PR you're newly pulled into that you haven't reviewed yet and didn't open:
+ * direct review request, team review request, assigned to you, or @mentions you — each gated by
+ * its own switch. Re-requests after a review are handled by "asked again" instead.
+ */
+export function isNewRequestCandidate(p: Pick<InboxPr, 'roles' | 'requestedDirectly' | 'assignedToMe'>, opts: boolean | NewRequestOptions = true): boolean {
+  if (p.roles.includes('reviewed') || p.roles.includes('mine')) return false
+  const includeDirect = typeof opts === 'boolean' ? true : (opts.includeDirect ?? true)
+  const includeTeam = typeof opts === 'boolean' ? opts : (opts.includeTeam ?? true)
+  const includeAssigned = typeof opts === 'boolean' ? false : (opts.includeAssigned ?? opts.includeInvolved ?? false)
+  const includeMentioned = typeof opts === 'boolean' ? false : (opts.includeMentioned ?? opts.includeInvolved ?? false)
+  if (p.roles.includes('review')) {
+    if (p.requestedDirectly !== false && includeDirect) return true
+    if (p.requestedDirectly === false && includeTeam) return true
+  }
+  if (p.assignedToMe && includeAssigned) return true
+  if (!p.assignedToMe && p.roles.includes('involved') && includeMentioned) return true
+  return false
+}
 
 /** A request that drops off the list for this long is forgotten, so asking again later notifies again. One bad poll doesn't. */
 export const REQUEST_FORGET_MS = 24 * 3600_000
 
 /**
- * Which review requests are new since the last look. With no earlier look (first launch, or the
- * setting just turned on) nothing is new: the backlog is remembered, not announced.
+ * Which review requests (and assigned/mentioned PRs) are new since the last look. With no earlier look
+ * (first launch, or the setting just turned on) nothing is new: the backlog is remembered, not announced.
  */
-export function newRequests(prev: RequestSeen | undefined, prs: InboxPr[], now: number): { seen: RequestSeen; news: InboxPr[] } {
+export function newRequests(prev: RequestSeen | undefined, prs: InboxPr[], now: number, opts: boolean | NewRequestOptions = true): { seen: RequestSeen; news: InboxPr[] } {
   const seen: RequestSeen = {}
   for (const [k, t] of Object.entries(prev ?? {})) if (now - t < REQUEST_FORGET_MS) seen[k] = t
   const news: InboxPr[] = []
   for (const p of prs) {
-    if (!isNewRequestCandidate(p)) continue
+    if (!isNewRequestCandidate(p, opts)) continue
     const k = prKey(p)
     if (prev && !(k in seen)) news.push(p)
     seen[k] = now
@@ -245,7 +271,86 @@ export function newRequests(prev: RequestSeen | undefined, prs: InboxPr[], now: 
   return { seen, news }
 }
 
-/** The notification for a PR that newly asks for your review. */
+/** The notification for a PR that newly asks for your (or your team's) review, assigns you, or mentions you. */
 export function requestNotification(pr: InboxPr): { title: string; body: string } {
-  return { title: `Review requested: #${pr.number} ${pr.title}`, body: `${pr.author} asked for your review${pr.isDraft ? ' (draft)' : ''}. ${pr.repo}` }
+  const draft = pr.isDraft ? ' (draft)' : ''
+  if (pr.roles.includes('review')) {
+    if (pr.requestedDirectly === false && pr.requestedTeams?.length) {
+      const team = pr.requestedTeams[0]
+      return { title: `Team review requested: #${pr.number} ${pr.title}`, body: `${pr.author} asked @${team} for a review${draft}. ${pr.repo}` }
+    }
+    return { title: `Review requested: #${pr.number} ${pr.title}`, body: `${pr.author} asked for your review${draft}. ${pr.repo}` }
+  }
+  if (pr.assignedToMe) {
+    return { title: `Assigned to PR: #${pr.number} ${pr.title}`, body: `${pr.author} assigned you to a PR${draft}. ${pr.repo}` }
+  }
+  return { title: `Mentioned on PR: #${pr.number} ${pr.title}`, body: `${pr.author} mentioned you on a PR${draft}. ${pr.repo}` }
+}
+
+/** Reviews already seen on one of your own PRs, so each new review notifies once. */
+export interface MyPrReviewEntry {
+  updatedAt: string
+  notified: string[]
+  lastSeen: number
+}
+
+export type MyPrReviewState = Record<string, MyPrReviewEntry>
+
+export interface IncomingPrReview {
+  author: string
+  state: string
+  submittedAt: string
+}
+
+export interface MyPrReviewFilter {
+  approved?: boolean
+  changesRequested?: boolean
+  commented?: boolean
+}
+
+function reviewMatchesFilter(state: string, f?: MyPrReviewFilter): boolean {
+  if (!f) return true
+  if (state === 'APPROVED') return f.approved !== false
+  if (state === 'CHANGES_REQUESTED') return f.changesRequested !== false
+  return f.commented !== false
+}
+
+/**
+ * Checks one of your own open PRs for newly submitted reviews by other people.
+ * First look records existing reviews quietly; later looks return newly arrived reviews matching `filter`.
+ * All submitted reviews are recorded in `notified` so enabling a category later never spams older reviews.
+ */
+export function lookMyPrReviews(args: {
+  pr: InboxPr
+  detail: PrDetail
+  viewer: string
+  prev?: MyPrReviewEntry
+  filter?: MyPrReviewFilter
+  now: number
+}): { entry: MyPrReviewEntry; news: IncomingPrReview[] } {
+  const { pr, detail, viewer, prev, filter, now } = args
+  const me = viewer.toLowerCase()
+  const reviews = detail.reviews
+    .filter((r) => r.author.toLowerCase() !== me && r.state !== 'PENDING' && r.state !== 'DISMISSED' && r.submittedAt)
+    .sort((a, b) => a.submittedAt.localeCompare(b.submittedAt))
+  const keyOf = (r: IncomingPrReview) => `${r.author.toLowerCase()}:${r.state}:${r.submittedAt}`
+  const told = new Set(prev?.notified ?? [])
+  const news = prev ? reviews.filter((r) => !told.has(keyOf(r)) && reviewMatchesFilter(r.state, filter)) : []
+  const notified = [...new Set([...(prev?.notified ?? []), ...reviews.map(keyOf)])].slice(-200)
+  return {
+    entry: { updatedAt: pr.updatedAt, notified, lastSeen: now },
+    news
+  }
+}
+
+/** Drops closed/merged own PRs not seen for two weeks. */
+export function pruneMyPrReviews(state: MyPrReviewState, now: number) {
+  for (const [k, e] of Object.entries(state)) if (now - e.lastSeen > 14 * 24 * 3600_000) delete state[k]
+}
+
+/** The notification when someone submits a review on one of your own PRs. */
+export function myPrReviewNotification(pr: InboxPr, r: IncomingPrReview): { title: string; body: string } {
+  if (r.state === 'APPROVED') return { title: `${r.author} approved #${pr.number}: ${pr.title}`, body: `Approved your PR. ${pr.repo}` }
+  if (r.state === 'CHANGES_REQUESTED') return { title: `${r.author} requested changes on #${pr.number}: ${pr.title}`, body: `Requested changes on your PR. ${pr.repo}` }
+  return { title: `${r.author} reviewed #${pr.number}: ${pr.title}`, body: `Left review comments on your PR. ${pr.repo}` }
 }

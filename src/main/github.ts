@@ -221,7 +221,7 @@ export async function prInbox(): Promise<InboxPr[]> {
     const search = async (role: PrRole) => {
       const run = async (first: number) => {
         const { stdout } = await exec('gh', ['api', 'graphql', '-f', `query=${prInboxQuery(role, first)}`], { maxBuffer: 16 * 1024 * 1024, timeout: 30_000 })
-        return JSON.parse(stdout).data?.[role]
+        return JSON.parse(stdout).data
       }
       try {
         return await run(50)
@@ -231,9 +231,14 @@ export async function prInbox(): Promise<InboxPr[]> {
         return run(20)
       }
     }
-    // PRs you reviewed drop out of "review requested"; a failed third search shouldn't lose the other two.
-    const [review, mine, reviewed] = await Promise.all([search('review'), search('mine'), search('reviewed').catch(() => undefined)])
-    return parsePrInbox({ data: { review, reviewed, mine } })
+    // PRs you reviewed drop out of "review requested"; optional searches failing shouldn't lose the main two.
+    const [reviewData, mineData, reviewedData, involvedData] = await Promise.all([
+      search('review'),
+      search('mine'),
+      search('reviewed').catch(() => undefined),
+      search('involved').catch(() => undefined)
+    ])
+    return parsePrInbox({ data: { viewer: reviewData?.viewer, review: reviewData?.review, reviewed: reviewedData?.reviewed, involved: involvedData?.involved, mine: mineData?.mine } })
   } catch (e) {
     const err = e as { code?: string; stderr?: string; message?: string }
     if (err.code === 'ENOENT') throw new Error('The GitHub CLI (gh) isn\'t installed. Install it with `brew install gh`, then run `gh auth login`.')

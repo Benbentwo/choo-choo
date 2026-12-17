@@ -6,8 +6,26 @@
  */
 
 export interface ReviewSettings {
-  /** A macOS notification when a PR newly asks for my review. Off until turned on. */
+  /** A notification when a new PR asks for your review, assigns you, or mentions you. */
   onNewRequest: boolean
+  /** Notify when someone asks for your review directly. */
+  onDirectRequests: boolean
+  /** Notify when a PR is assigned to one of your GitHub teams for review. */
+  onTeamRequests: boolean
+  /** Notify when a new PR adds you as an assignee. */
+  onAssigned: boolean
+  /** Notify when a new PR @mentions you. */
+  onMentioned: boolean
+  /** Legacy combined switch migrated into onAssigned / onMentioned. */
+  onInvolved?: boolean
+  /** Notify when someone reviews one of your open PRs. */
+  onMyPrReviewed: boolean
+  /** Notify when someone approves one of your open PRs. */
+  onMyPrApproved: boolean
+  /** Notify when someone requests changes on one of your open PRs. */
+  onMyPrChangesRequested: boolean
+  /** Notify when someone leaves a comment-only review on one of your open PRs. */
+  onMyPrCommented: boolean
   /** Tell me when a PR I'm reviewing changes for me. */
   notify: boolean
   /** The PR's own changes moved (non-empty interdiff). */
@@ -55,7 +73,15 @@ export interface ReviewSettings {
 export const DEFAULT_IGNORE_GLOBS = ['*.lock', 'package-lock.json', 'pnpm-lock.yaml', 'go.sum', '**/generated/**', '*.snap']
 
 export const DEFAULT_REVIEW_SETTINGS: ReviewSettings = {
-  onNewRequest: false,
+  onNewRequest: true,
+  onDirectRequests: true,
+  onTeamRequests: true,
+  onAssigned: true,
+  onMentioned: true,
+  onMyPrReviewed: true,
+  onMyPrApproved: true,
+  onMyPrChangesRequested: true,
+  onMyPrCommented: true,
   notify: true,
   onCode: true,
   onReply: true,
@@ -83,6 +109,11 @@ export const DEFAULT_REVIEW_SETTINGS: ReviewSettings = {
 
 export function normalizeReviewSettings(r: Partial<ReviewSettings> | undefined): ReviewSettings {
   const out = { ...DEFAULT_REVIEW_SETTINGS, ...r }
+  // Migrate legacy combined `onInvolved` switch when the split switches haven't been saved yet.
+  if (r && 'onInvolved' in r && r.onInvolved !== undefined) {
+    if (r.onAssigned === undefined) out.onAssigned = r.onInvolved
+    if (r.onMentioned === undefined) out.onMentioned = r.onInvolved
+  }
   out.pollMinutes = clampMinutes(out.pollMinutes)
   out.minLines = Math.max(1, Math.round(Number(out.minLines) || DEFAULT_REVIEW_SETTINGS.minLines))
   if (!Array.isArray(out.ignoreGlobs)) out.ignoreGlobs = DEFAULT_IGNORE_GLOBS

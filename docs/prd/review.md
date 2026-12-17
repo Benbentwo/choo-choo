@@ -5,7 +5,7 @@
 | Status | Shipped (PRs #184, #189) |
 | Owner | Claude |
 | Requested by | Ben, 2026-12-02 |
-| Last updated | 2026-12-02 |
+| Last updated | 2026-12-16 |
 
 ## Problem
 
@@ -31,12 +31,12 @@ The Review tab had "Start review" and "/code-review" side by side with no word o
 
 ## User experience
 
-- **Starting.** With no review yet, the Review tab shows one card per kind, each with a one-line description and a button:
+- **Starting.** With no review yet, the Review tab shows one card per kind, each with a one-line description and a button, plus a "Read the changed files yourself" shortcut to open the first changed file's diff right away (and "Read diff" while an AI review is drafting):
   - **Draft review comments**: "AI drafts line comments, with suggested changes, into your GitHub review. Edit or delete them, then submit the review yourself."
   - **Security review** (when the security reviewer is on): drafts comments for security problems into your review the same way.
   - **Claude Code /code-review**: "Claude Code's built-in bug hunt. Lists findings; add the ones you want to your review."
 - **AI review box.** After a run, the top of the tab has "AI review" with Redraft comments, Security review and /code-review, and one line per review: "Drafting comments…", "Drafted 5 comments into your review." or "No issues found.", with Open chat.
-- **Your GitHub review.** Below it, every draft: the AI's (tagged "AI draft" or "AI security", with severity) and the person's own from the diff. Each shows `file:lines`. An AI draft shows a one-line tl;dr (the AI's, or the comment's first sentence once edited); the person's own show the comment and its suggested change as GitHub shows one. Clicking a draft opens the diff at its line, where the whole comment sits on the code, and marks it as the current draft (highlighted here and in the diff). "Go through in diff" (or "Continue in diff") opens the first or current draft. On hover: Edit, To agent / To review, and delete (×). Edit opens the comment and the suggested change in two boxes; ⌘↵ saves and Esc cancels. Then the summary, Comment, Approve or Request changes (Approve and Request changes only on someone else's PR), Submit review to GitHub and Discard.
+- **Your GitHub review.** Below it, every draft: the AI's (tagged "AI draft" or "AI security", with severity, plus a `± suggestion` tag when it has a suggested change) and the person's own from the diff. Each shows `file:lines`. An unedited AI draft shows a one-line tl;dr; edited or unsaved drafts and the person's own show the live comment text so you always see what will post. Clicking a draft opens the diff at its line, where the whole comment sits on the code, and marks it as the current draft (highlighted here and in the diff). "Go through in diff" (or "Continue in diff") opens the first or current draft. On hover: Edit, To agent / To review, and delete (×). Edit opens the comment and the suggested change in two boxes (with "Reset to AI draft" when changed from the AI's original text); ⌘↵ saves and Esc cancels, and live edits stay in sync across panes and auto-save on Submit ("Save edits & submit review") so an old version is never posted by mistake. Submit waits while any draft is being updated via Discuss. Then the summary, Comment, Approve or Request changes (Approve and Request changes only on someone else's PR), Submit review to GitHub and Discard.
 - **In the diff.** AI drafts sit on their lines like hand-written drafts ("AI draft", severity, "Pending in your GitHub review"), with the suggested change, Edit (the same two boxes), Move to agent and remove. Each draft in your GitHub review also shows "Draft 2 of 5" with Previous and Next, which open the next draft on its code, across files, so the person reads and edits each one in place. The last has Ready to submit, which switches the right panel to the Review tab.
 - **Comment counts.** The Changes list (Tree and Flat) shows a comment count on each file, as a GitHub PR's file list does: drafts plus the PR's open line threads.
 - **Running it again.** Redraft comments replaces the AI drafts from the last run that you haven't edited. Edited ones ("AI draft, edited") and your own comments stay.

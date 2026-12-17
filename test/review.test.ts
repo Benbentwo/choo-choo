@@ -1,6 +1,8 @@
-import { describe, it, expect } from 'vitest'
-import { parseFindings, findingsFromItems, splitFindingsBlock, kindOf, withReviewDrafts, findingDraft, reportedFindings, REVIEW_PROMPT, SECURITY_REVIEW_PROMPT } from '../src/renderer/src/review'
-import { useStore, gist, editCodeComment, commentCounts, reviewOrder } from '../src/renderer/src/store'
+import { describe, it, expect, vi } from 'vitest'
+import { parseFindings, findingsFromItems, splitFindingsBlock, kindOf, withReviewDrafts, findingDraft, reportedFindings, REVIEW_PROMPT, SECURITY_REVIEW_PROMPT, applyDraftDiscussions, discussDraft } from '../src/renderer/src/review'
+import { useStore, gist, editCodeComment, commentCounts, reviewOrder, setDraftEdit, clearDraftEdit, commitDraftEdit, commitAllDraftEdits, removeCodeComment } from '../src/renderer/src/store'
+import { reanchorComments } from '../src/renderer/src/prReview'
+import { discussPrompt } from '../src/shared/draftDiscussion'
 
 describe('review findings', () => {
   it('parses the last json block and normalizes fields', () => {
@@ -142,5 +144,117 @@ describe('withReviewDrafts', () => {
   it('drafts a review chat only once', () => {
     const once = withReviewDrafts([], 'r1', 'code', [f('one')])
     expect(withReviewDrafts(once, 'r1', 'code', [f('one')])).toEqual(once)
+  })
+})
+
+describe('live draft edits and race protection', () => {
+  it('tracks in-progress edits, commits valid ones on demand, and flags blank edits', () => {
+    const c1 = { id: 'c1', file: 'a.ts', start: 1, end: 1, side: 'new' as const, code: '', text: 'old 1', tldr: 'gist 1', reviewChat: 'r1', dest: 'github' as const }
+    const c2 = { id: 'c2', file: 'b.ts', start: 2, end: 2, side: 'new' as const, code: '', text: 'old 2', dest: 'github' as const }
+    useStore.getState().set({ codeComments: { w1: [c1, c2] }, draftEdits: {} })
+
+    // Editing back to the saved text clears the dirty entry.
+    setDraftEdit('w1', 'c1', 'new 1')
+    expect(useStore.getState().draftEdits.w1).toEqual({ c1: 'new 1' })
+    setDraftEdit('w1', 'c1', 'old 1')
+    expect(useStore.getState().draftEdits.w1).toBeUndefined()
+
+    // Blank edit is reported as invalid and does not silently post the old version.
+    setDraftEdit('w1', 'c1', 'revised 1')
+    setDraftEdit('w1', 'c2', '   ')
+    expect(commitDraftEdit('w1', 'c2')).toBe(false)
+    const res = commitAllDraftEdits('w1', ['c1', 'c2'])
+    expect(res).toEqual({ committed: ['c1'], invalid: ['c2'] })
+    expect(useStore.getState().codeComments.w1[0]).toMatchObject({ text: 'revised 1', edited: true })
+    expect(useStore.getState().codeComments.w1[0].tldr).toBeUndefined()
+    expect(useStore.getState().codeComments.w1[1].text).toBe('old 2')
+    expect(useStore.getState().draftEdits.w1).toEqual({ c2: '   ' })
+
+    // Removing or clearing drops the dirty entry.
+    clearDraftEdit('w1', 'c2')
+    expect(useStore.getState().draftEdits.w1).toBeUndefined()
+    setDraftEdit('w1', 'c1', 'temp')
+    removeCodeComment('w1', 'c1')
+    expect(useStore.getState().draftEdits.w1).toBeUndefined()
+  })
+
+  it('reanchorComments preserves edits made while git rangeDiffs is in flight', async () => {
+    const c = { id: 'c1', file: 'a.ts', start: 5, end: 5, side: 'new' as const, code: '', text: 'old text', commit: 'h1', dest: 'github' as const }
+    useStore.getState().set({ codeComments: { w2: [c] }, draftEdits: {} })
+
+    let resolveDiff!: (v: Record<string, string>) => void
+    const prevApi = (globalThis as { window?: { api?: unknown } }).window
+    ;(globalThis as { window?: unknown }).window = {
+      api: {
+        getRangeDiffs: () => new Promise<Record<string, string>>((r) => (resolveDiff = r))
+      }
+    }
+    try {
+      const p = reanchorComments('w2', 'h2')
+      // User edits the comment while git diff is still running.
+      editCodeComment('w2', 'c1', 'edited while syncing')
+      // Two lines inserted at line 1 shift line 5 to line 7.
+      resolveDiff({ 'a.ts': '@@ -1,0 +1,2 @@\n+a\n+b' })
+      await p
+      expect(useStore.getState().codeComments.w2[0]).toMatchObject({
+        text: 'edited while syncing',
+        start: 7,
+        end: 7,
+        commit: 'h2'
+      })
+    } finally {
+      ;(globalThis as { window?: unknown }).window = prevApi
+    }
+  })
+
+  it('applyDraftDiscussions updates drafts globally and clears stale draftEdits', () => {
+    const turn = 't99'
+    const c = { id: 'd1', file: 'a.ts', start: 2, end: 2, side: 'new' as const, code: '', text: 'old ai text', aiText: 'old ai text', tldr: 'old', reviewChat: 'rc1', discussing: turn, dest: 'github' as const }
+    useStore.getState().set({
+      codeComments: { w3: [c] },
+      draftEdits: { w3: { d1: 'stale local edit' } },
+      chats: [{ id: 'rc1', workspaceId: 'w3', title: 'Review', status: 'idle', createdAt: 1, model: 'opus', effort: 'medium', review: true }],
+      items: {
+        rc1: [
+          { id: 'u1', kind: 'user', text: discussPrompt({ id: 'd1', turn, where: 'a.ts:2', text: 'old ai text', note: 'make it softer' }), ts: 1 },
+          { id: 'a1', kind: 'assistant', text: 'Done.\n\n```draft-comment\n{"message": "Consider a softer phrasing."}\n```', ts: 2 }
+        ]
+      }
+    })
+    applyDraftDiscussions('w3')
+    const updated = useStore.getState().codeComments.w3[0]
+    expect(updated.text).toBe('Consider a softer phrasing.')
+    expect(updated.discussing).toBeUndefined()
+    expect(updated.edited).toBe(true)
+    expect(updated.tldr).toBeUndefined()
+    expect(useStore.getState().draftEdits.w3).toBeUndefined()
+  })
+
+  it('discussDraft commits unsaved edits before sending and rejects if the review chat is running', async () => {
+    const c = { id: 'd2', file: 'a.ts', start: 3, end: 3, side: 'new' as const, code: '', text: 'old text', reviewChat: 'rc2', dest: 'github' as const }
+    useStore.getState().set({
+      codeComments: { w4: [c] },
+      draftEdits: { w4: { d2: 'fresh unsaved text' } },
+      chats: [{ id: 'rc2', workspaceId: 'w4', title: 'Review', status: 'running', createdAt: 1, model: 'opus', effort: 'medium', review: true }],
+      items: { rc2: [] }
+    })
+    const sendMessage = vi.fn().mockResolvedValue(undefined)
+    const prevApi = (globalThis as { window?: { api?: unknown } }).window
+    ;(globalThis as { window?: unknown }).window = { api: { sendMessage, getChatItems: vi.fn().mockResolvedValue([]) } }
+    try {
+      await expect(discussDraft('w4', c, 'please check')).rejects.toThrow(/busy/)
+      expect(sendMessage).not.toHaveBeenCalled()
+
+      useStore.getState().set({
+        chats: [{ id: 'rc2', workspaceId: 'w4', title: 'Review', status: 'idle', createdAt: 1, model: 'opus', effort: 'medium', review: true }]
+      })
+      await discussDraft('w4', c, 'please check')
+      expect(sendMessage).toHaveBeenCalledTimes(1)
+      expect(sendMessage.mock.calls[0][1]).toContain('fresh unsaved text')
+      expect(sendMessage.mock.calls[0][1]).not.toContain('old text')
+      expect(useStore.getState().codeComments.w4[0].text).toBe('fresh unsaved text')
+    } finally {
+      ;(globalThis as { window?: unknown }).window = prevApi
+    }
   })
 })

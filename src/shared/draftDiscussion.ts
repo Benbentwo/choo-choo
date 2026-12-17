@@ -41,18 +41,25 @@ export function discussPrompt(d: { id: string; turn: string; where: string; text
   ].join('\n')
 }
 
+/** Matches a fenced ```draft-comment block with 3+ backticks and a matching closing fence. */
+const DRAFT_BLOCK = /(^|\r?\n)(`{3,})draft-comment[ \t]*\r?\n([\s\S]*?)(?:\r?\n\2[ \t]*(?=\r?\n|$)|$)/g
+
 /** A reply split into what it says to the person and the comment it rewrote, if any. */
 export function parseDraftReply(text: string): { reply: string; update?: { message: string; suggestion?: string } } {
-  const at = text.lastIndexOf('```draft-comment')
-  if (at < 0) return { reply: text.trim() }
-  const reply = text.slice(0, at).trim()
-  const rest = text.slice(at + '```draft-comment'.length)
-  const end = rest.lastIndexOf('```')
+  const matches = [...text.matchAll(DRAFT_BLOCK)]
+  const last = matches.at(-1)
+  if (!last || last.index === undefined) return { reply: text.trim() }
+  const start = last.index + last[1].length
+  const end = last.index + last[0].length
+  const before = text.slice(0, start).trim()
+  const after = text.slice(end).trim()
+  const reply = [before, after].filter(Boolean).join('\n\n')
   try {
-    const data = JSON.parse(end >= 0 ? rest.slice(0, end) : rest)
-    const message = typeof data?.message === 'string' ? data.message.trim() : ''
-    if (!message) return { reply: reply || text.trim() }
-    const suggestion = typeof data.suggestion === 'string' && data.suggestion.trim() ? data.suggestion.replace(/\n+$/, '') : undefined
+    const data = JSON.parse(last[3])
+    const rawMsg = typeof data?.message === 'string' ? data.message : typeof data?.body === 'string' ? data.body : ''
+    const message = rawMsg.trim()
+    const suggestion = typeof data?.suggestion === 'string' && data.suggestion.trim() ? data.suggestion.replace(/\n+$/, '') : undefined
+    if (!message && suggestion === undefined) return { reply: reply || text.trim() }
     return { reply, update: { message, ...(suggestion !== undefined ? { suggestion } : {}) } }
   } catch {
     return { reply: text.trim() }
@@ -61,18 +68,24 @@ export function parseDraftReply(text: string): { reply: string; update?: { messa
 
 /**
  * Where the review chat is with one discussion turn: its message not in the chat yet (`sent` false), and
- * once it is, the last assistant text after it (null: none yet) and whether anything at all followed it.
+ * once it is, the assistant text after it (null: none yet) and whether anything at all followed it.
+ * Combines multi-part assistant replies in the same turn so a ```draft-comment block emitted before a
+ * closing note is never lost.
  */
 export function discussionReply(items: ChatItem[], id: string, turn: string): { sent: boolean; text: string | null; followed: boolean } {
   const t = tag(id, turn)
   const from = items.findIndex((it) => it.kind === 'user' && it.text.startsWith(t))
   if (from < 0) return { sent: false, text: null, followed: false }
-  let last: string | null = null
+  const parts: string[] = []
   let i = from + 1
   for (; i < items.length; i++) {
     const it = items[i]
     if (it.kind === 'user') break
-    if (it.kind === 'assistant' && it.text.trim()) last = it.text
+    if (it.kind === 'assistant' && it.text.trim()) parts.push(it.text.trim())
   }
-  return { sent: true, text: last, followed: i > from + 1 }
+  if (!parts.length) return { sent: true, text: null, followed: i > from + 1 }
+  // Keep every assistant message in the turn when an earlier one holds a ```draft-comment block;
+  // otherwise use the final assistant message as before.
+  const hasEarlierBlock = parts.slice(0, -1).some((p) => p.includes('draft-comment'))
+  return { sent: true, text: hasEarlierBlock ? parts.join('\n\n') : parts.at(-1)!, followed: i > from + 1 }
 }

@@ -1,8 +1,8 @@
 import { exec } from './exec'
 import * as store from './store'
-import type { InboxPr, PrInbox } from '@shared/prInbox'
+import { visiblePrs, type InboxPr, type PrInbox } from '@shared/prInbox'
 import { activeGlobs, comparePatches, normalizeReviewSettings, type FilePatch, type ReviewSettings } from '@shared/reviewUpdates'
-import { inHours, look, markSeen, newRequests, notification, prKey, prune, requestNotification, toUpdate, type PatchDelta, type PrDetail, type Reason } from '@shared/reviewWatch'
+import { inHours, look, lookMyPrReviews, markSeen, myPrReviewNotification, newRequests, notification, prKey, prune, pruneMyPrReviews, requestNotification, toUpdate, type IncomingPrReview, type PatchDelta, type PrDetail, type Reason } from '@shared/reviewWatch'
 
 
 /**
@@ -152,7 +152,9 @@ async function run(d: ReviewWatchDeps): Promise<PrInbox> {
   const s = settings()
   const state = watchState()
   const now = Date.now()
-  const reviewing = inbox.prs.filter((p) => (p.roles.includes('review') || p.roles.includes('reviewed')) && !p.roles.includes('mine'))
+  const all = store.get()
+  const watched = visiblePrs(inbox.prs, all.settings.prsHidden)
+  const reviewing = watched.filter((p) => (p.roles.includes('review') || p.roles.includes('reviewed')) && !p.roles.includes('mine'))
   const moved = s.notify ? reviewing.filter((p) => state[prKey(p)]?.updatedAt !== p.updatedAt) : []
   const updates: { pr: InboxPr; reasons: Reason[] }[] = []
   if (moved.length) {
@@ -177,14 +179,42 @@ async function run(d: ReviewWatchDeps): Promise<PrInbox> {
   }
   prune(state, now)
 
-  // New review requests: remembered from the first look on, told about only when they appear later.
-  const all = store.get()
+  // New review requests & PRs that assign or mention you: remembered from the first look on, told about only when they appear later.
   let asked: InboxPr[] = []
   if (s.onNewRequest) {
-    const { seen, news } = newRequests(all.reviewRequests, inbox.prs, now)
+    const { seen, news } = newRequests(all.reviewRequests, watched, now, {
+      includeDirect: s.onDirectRequests,
+      includeTeam: s.onTeamRequests,
+      includeAssigned: s.onAssigned,
+      includeMentioned: s.onMentioned
+    })
     all.reviewRequests = seen
     asked = news
   } else delete all.reviewRequests
+
+  // Reviews submitted on your own open PRs.
+  const myReviewed: { pr: InboxPr; review: IncomingPrReview }[] = []
+  if (s.onMyPrReviewed) {
+    const myState = (all.myPrReviews ??= {})
+    const mine = watched.filter((p) => p.roles.includes('mine'))
+    const movedMine = mine.filter((p) => myState[prKey(p)]?.updatedAt !== p.updatedAt)
+    if (movedMine.length) {
+      const { viewer, details } = await loadDetails(movedMine)
+      const filter = { approved: s.onMyPrApproved, changesRequested: s.onMyPrChangesRequested, commented: s.onMyPrCommented }
+      for (const pr of movedMine) {
+        const detail = details.get(prKey(pr))
+        if (!detail || !viewer) continue
+        const { entry, news } = lookMyPrReviews({ pr, detail, viewer, prev: myState[prKey(pr)], filter, now })
+        myState[prKey(pr)] = entry
+        for (const review of news) myReviewed.push({ pr, review })
+      }
+    }
+    for (const p of mine) {
+      const e = myState[prKey(p)]
+      if (e) e.lastSeen = now
+    }
+    pruneMyPrReviews(myState, now)
+  } else delete all.myPrReviews
   store.save()
 
   for (const p of inbox.prs) {
@@ -196,6 +226,10 @@ async function run(d: ReviewWatchDeps): Promise<PrInbox> {
     for (const pr of asked) {
       const n = requestNotification(pr)
       d.notify(pr, n.title, n.body)
+    }
+    for (const item of myReviewed) {
+      const n = myPrReviewNotification(item.pr, item.review)
+      d.notify(item.pr, n.title, n.body)
     }
   }
   if (updates.length) {

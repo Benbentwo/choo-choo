@@ -108,6 +108,8 @@ interface UI {
   editingFiles: Record<string, true>
   /** Comments on diff lines, per workspace: queued for the agent, or drafts in the person's GitHub review. */
   codeComments: Record<string, CodeComment[]>
+  /** Unsaved in-progress edits to draft comments, per workspace (draft id -> live text). Kept across tab/file switches and flushed on submit. */
+  draftEdits: Record<string, Record<string, string>>
   /** PR review feedback queued in a workspace's composer, sent with the next message. */
   prQueue: Record<string, PrComment[]>
   /** The GitHub review draft being gone through, per workspace: highlighted in the Review tab and the diff. */
@@ -226,6 +228,7 @@ export const useStore = create<UI>((set, get) => ({
   activeChat: {},
   openDoc: {},
   codeComments: loadCodeComments(),
+  draftEdits: {},
   prQueue: loadPrQueue(),
   currentDraft: {},
   draftNav: 0,
@@ -802,6 +805,7 @@ export async function openPrWorkspace(pr: InboxPr, groupId?: string) {
   now.setActiveChat(workspace.id, chat.id)
   now.set({ rightOpen: true, rightTab: 'review' })
   now.selectWorkspace(workspace.id)
+  void refreshStats(workspace.id)
   void refreshPrInbox()
 }
 
@@ -1137,6 +1141,7 @@ export function setDroppedDrafts(wsId: string, fn: (list: DroppedDraft[]) => Dro
 /** Deletes a draft comment. An AI draft in the GitHub review is remembered, so submitting can learn from it. */
 export function removeCodeComment(wsId: string, id: string) {
   const c = (useStore.getState().codeComments[wsId] ?? []).find((x) => x.id === id)
+  clearDraftEdit(wsId, id)
   setCodeComments(wsId, (list) => list.filter((x) => x.id !== id))
   if (c?.aiText && destOf(c) === 'github') setDroppedDrafts(wsId, (list) => [...list, { file: c.file, start: c.start, end: c.end, text: c.aiText! }])
 }
@@ -1150,7 +1155,74 @@ export function goToDraft(wsId: string, c: CodeComment) {
 
 /** Saves an edit to a draft's text. A changed AI draft is marked edited and loses its tl;dr, which no longer fits. */
 export function editCodeComment(wsId: string, id: string, text: string) {
+  clearDraftEdit(wsId, id)
   setCodeComments(wsId, (list) => list.map((x) => (x.id !== id || x.text === text ? x : { ...x, text, tldr: undefined, ...(x.reviewChat ? { edited: true } : {}) })))
+}
+
+/** Records an in-progress edit to a draft comment so navigating, switching files or submitting never drops it or posts the old version. */
+export function setDraftEdit(wsId: string, id: string, text: string) {
+  const st = useStore.getState()
+  const saved = (st.codeComments[wsId] ?? []).find((x) => x.id === id)
+  const wsEdits = { ...(st.draftEdits[wsId] ?? {}) }
+  if (saved && saved.text === text) delete wsEdits[id]
+  else wsEdits[id] = text
+  const all = { ...st.draftEdits }
+  if (Object.keys(wsEdits).length) all[wsId] = wsEdits
+  else delete all[wsId]
+  st.set({ draftEdits: all })
+}
+
+/** Clears an in-progress edit for one draft (or every draft in the workspace when `id` is omitted). */
+export function clearDraftEdit(wsId: string, id?: string) {
+  const st = useStore.getState()
+  const wsEdits = st.draftEdits[wsId]
+  if (!wsEdits) return
+  if (id === undefined) {
+    const all = { ...st.draftEdits }
+    delete all[wsId]
+    st.set({ draftEdits: all })
+    return
+  }
+  if (!(id in wsEdits)) return
+  const next = { ...wsEdits }
+  delete next[id]
+  const all = { ...st.draftEdits }
+  if (Object.keys(next).length) all[wsId] = next
+  else delete all[wsId]
+  st.set({ draftEdits: all })
+}
+
+/** Commits one draft's in-progress edit into `codeComments`. Returns false only when the edit is blank. */
+export function commitDraftEdit(wsId: string, id: string): boolean {
+  const st = useStore.getState()
+  const edits = st.draftEdits[wsId]
+  if (!edits || !(id in edits)) return true
+  const text = edits[id]
+  if (!text.trim()) return false
+  editCodeComment(wsId, id, text)
+  return true
+}
+
+/**
+ * Commits all valid in-progress edits for a workspace (optionally restricted to `ids`). Blank edits
+ * stay open and are returned in `invalid` so submit can stop rather than post an old version.
+ */
+export function commitAllDraftEdits(wsId: string, ids?: string[]): { committed: string[]; invalid: string[] } {
+  const edits = useStore.getState().draftEdits[wsId]
+  if (!edits) return { committed: [], invalid: [] }
+  const filter = ids ? new Set(ids) : null
+  const committed: string[] = []
+  const invalid: string[] = []
+  for (const [id, text] of Object.entries(edits)) {
+    if (filter && !filter.has(id)) continue
+    if (!text.trim()) {
+      invalid.push(id)
+      continue
+    }
+    editCodeComment(wsId, id, text)
+    committed.push(id)
+  }
+  return { committed, invalid }
 }
 
 /** Your GitHub review's drafts in reading order (file, then line), as the Review tab numbers them and Next goes through them. */

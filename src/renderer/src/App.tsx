@@ -22,10 +22,12 @@ import { appendDraft } from './components/Composer'
 import { keyLabel } from './keys'
 import { toggleTerminal } from './components/PaneToggle'
 import { playSound } from './sounds'
+import { useAllDraftDiscussions } from './review'
 
 export function App() {
   const s = useStore()
   useAppearance()
+  useAllDraftDiscussions()
   const ws = s.workspaces.find((w) => w.id === s.selectedWs && !w.archived) ?? null
   // While an add-on page or empty pane has focus, the right panel keeps showing the last workspace, so the panes don't jump.
   const rightWs = s.workspaces.find((w) => w.id === s.rightWs && !w.archived) ?? null
