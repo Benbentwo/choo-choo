@@ -99,7 +99,7 @@ export function FilesTab({ ws, filter }: { ws: Workspace; filter: string }) {
 const BUCKET: Record<CheckRun['bucket'], [string, string]> = {
   pass: ['●', 'text-add'],
   fail: ['●', 'text-del'],
-  pending: ['◌', 'text-yellow-400'],
+  pending: ['◌', 'text-caution'],
   skipping: ['○', 'text-faint'],
   cancel: ['○', 'text-faint']
 }
@@ -157,8 +157,8 @@ export function ChecksTab({ ws }: { ws: Workspace }) {
 
 export const SEVERITY_STYLE: Record<ReviewFinding['severity'], string> = {
   high: 'text-del',
-  medium: 'text-amber-400',
-  low: 'text-sky-400'
+  medium: 'text-warn',
+  low: 'text-info'
 }
 
 export async function sendFix(ws: Workspace, f: ReviewFinding) {

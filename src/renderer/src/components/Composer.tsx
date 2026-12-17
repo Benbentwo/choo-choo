@@ -14,6 +14,7 @@ import { INLINE_IMAGE, addAttachedFiles, fileName, withAttachedFiles } from '@sh
 import { MarkdownInput, type MarkdownInputHandle } from './MarkdownInput'
 import { shownSuggestion } from '@shared/promptSuggestion'
 import { ContextRing } from './ContextRing'
+import { Popover } from './Popover'
 
 export const MODELS: { id: ModelId; label: string; description?: string }[] = MODEL_LIST.map(({ id, label, description }) => ({ id, label, description }))
 export const EFFORTS: Effort[] = ['low', 'medium', 'high', 'xhigh', 'max']
@@ -115,6 +116,7 @@ export function Composer({ chat, ws }: { chat: Chat; ws: Workspace }) {
   const { mode } = useWorkspaceMode(ws)
   const [text, setTextState] = useState(drafts[chat.id] ?? '')
   const [picker, setPicker] = useState(false)
+  const pickerBtn = useRef<HTMLButtonElement>(null)
   const [trigger, setTrigger] = useState<Trigger | null>(null)
   const [sel, setSel] = useState(0)
   const [files, setFiles] = useState<string[] | null>(null)
@@ -504,16 +506,16 @@ export function Composer({ chat, ws }: { chat: Chat; ws: Workspace }) {
         {inCode && <div className="px-4 pt-1 text-[11px] text-faint">{keyLabel('Code block · Enter adds a line · close it with ``` or press ⌘Enter to send')}</div>}
         <div className="flex items-center gap-2 px-3 pb-2.5">
           <div className="relative">
-            <button className="flex items-center gap-1.5 rounded px-1.5 py-1 hover:bg-hover" onClick={() => setPicker(!picker)}>
+            <button ref={pickerBtn} className="flex items-center gap-1.5 rounded px-1.5 py-1 hover:bg-hover" onClick={() => setPicker(!picker)}>
               <span>{model}</span>
               <span className="text-muted">{EFFORT_LABEL[chat.effort] ?? chat.effort}</span>
-              {claude && chat.fast && <span className="text-amber-400">· fast</span>}
-              {claude && chat.permission === 'auto' && <span className="text-sky-400">· auto</span>}
-              {claude && chat.permission && chat.permission !== 'full' && chat.permission !== 'auto' && <span className="text-sky-400">· asks</span>}
+              {claude && chat.fast && <span className="text-warn">· fast</span>}
+              {claude && chat.permission === 'auto' && <span className="text-info">· auto</span>}
+              {claude && chat.permission && chat.permission !== 'full' && chat.permission !== 'auto' && <span className="text-info">· asks</span>}
               <IconDown className="text-faint" />
             </button>
-            {picker && (
-              <div className="absolute bottom-8 left-0 z-20 max-h-[70vh] w-60 overflow-y-auto rounded-lg border border-line bg-raised p-1 shadow-xl" onMouseLeave={() => setPicker(false)}>
+            {picker && pickerBtn.current && (
+              <Popover anchor={pickerBtn.current} side="top" align="left" onClose={() => setPicker(false)} className="max-h-[70vh] w-60 overflow-y-auto p-1">
                 {MODEL_GROUPS.map((g, gi) => (
                   <div key={g.provider}>
                     <div className={`${gi > 0 ? 'mt-1 border-t border-line pt-2 ' : ''}px-2 py-1 text-[11px] text-faint`}>{g.label}</div>
@@ -584,11 +586,11 @@ export function Composer({ chat, ws }: { chat: Chat; ws: Workspace }) {
                     ))}
                   </>
                 )}
-              </div>
+              </Popover>
             )}
           </div>
           <button
-            className={`rounded px-1.5 py-1 ${chat.planMode ? 'bg-amber-500/15 text-amber-400' : 'text-faint hover:bg-hover hover:text-fg'}`}
+            className={`rounded px-1.5 py-1 ${chat.planMode ? 'bg-warn/15 text-warn' : 'text-faint hover:bg-hover hover:text-fg'}`}
             title={keyLabel('Plan mode: the agent proposes a plan before editing (⇧Tab)')}
             onClick={() => void update({ planMode: !chat.planMode })}
           >

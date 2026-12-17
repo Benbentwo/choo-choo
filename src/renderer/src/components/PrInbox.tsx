@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { TitleBarSpacer } from './TitleBarSpacer'
 import { defaultProjectFor, withDefaultProject, groupByRepo, isReviewing, matchesFilter, orgsAndRepos, visiblePrs, type InboxPr, type PrFilter } from '@shared/prInbox'
-import { createPortal } from 'react-dom'
+import { Popover } from './Popover'
 import { DEFAULT_SORT, NO_FILTERS, REVIEW, SORTS, STATUS, UPDATED, activeCount, applyPrFilters, buttonLabel, sortPrs, toggleValue, valuesWithCounts, type Option, type PrFilters } from '@shared/prFilters'
 import { useStore, refreshPrInbox, openPrWorkspace, reportError, setPrReposCollapsed } from '../store'
 import { IconDown, IconGear, IconGithub, IconPR, IconRight, IconSidebar } from '../icons'
@@ -272,7 +272,7 @@ function PrRow({ pr, selected, opening, onSelect, onOpen, onAuthor }: { pr: Inbo
         {u && (u.reasons.length > 0 || u.quiet) && (
           <div className="mt-1 flex flex-wrap gap-1.5">
             {u.reasons.map((r) => (
-              <span key={r.kind} className={`rounded-full px-2 text-[11px] leading-[18px] ${r.kind === 'reply' ? 'bg-sky-400/15 text-sky-400' : 'bg-accent/15 text-accent'}`}>
+              <span key={r.kind} className={`rounded-full px-2 text-[11px] leading-[18px] ${r.kind === 'reply' ? 'bg-info/15 text-info' : 'bg-accent/15 text-accent'}`}>
                 {r.label}
               </span>
             ))}
@@ -386,7 +386,7 @@ async function markSeen(prs: InboxPr[]) {
 
 function Checks({ state }: { state: string | null }) {
   if (!state) return null
-  const [cls, label] = state === 'SUCCESS' ? ['bg-add', 'Checks passed'] : state === 'FAILURE' || state === 'ERROR' ? ['bg-del', 'Checks failed'] : ['bg-amber-400', 'Checks running']
+  const [cls, label] = state === 'SUCCESS' ? ['bg-add', 'Checks passed'] : state === 'FAILURE' || state === 'ERROR' ? ['bg-del', 'Checks failed'] : ['bg-warn', 'Checks running']
   return (
     <span className="flex items-center gap-1" title={label}>
       <span>·</span>
@@ -464,34 +464,6 @@ function RepoFilter({ prs, hidden }: { prs: InboxPr[]; hidden: string[] }) {
   )
 }
 
-
-/** A menu drawn on top of everything, under its button, closed by a click outside or Escape. */
-function Popover({ anchor, align = 'left', onClose, children }: { anchor: HTMLElement; align?: 'left' | 'right'; onClose: () => void; children: React.ReactNode }) {
-  const box = useRef<HTMLDivElement>(null)
-  const r = anchor.getBoundingClientRect()
-  useEffect(() => {
-    const down = (e: MouseEvent) => {
-      if (!box.current?.contains(e.target as Node) && !anchor.contains(e.target as Node)) onClose()
-    }
-    const key = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
-    window.addEventListener('mousedown', down)
-    window.addEventListener('keydown', key)
-    return () => {
-      window.removeEventListener('mousedown', down)
-      window.removeEventListener('keydown', key)
-    }
-  }, [anchor, onClose])
-  return createPortal(
-    <div
-      ref={box}
-      className="no-drag fixed z-50 rounded-lg border border-line bg-raised shadow-xl"
-      style={{ top: r.bottom + 4, ...(align === 'right' ? { right: window.innerWidth - r.right } : { left: r.left }) }}
-    >
-      {children}
-    </div>,
-    document.body
-  )
-}
 
 /** The cogwheel at the top right: which orgs and repos this computer watches (Settings.prsHidden). */
 function WatchSettings({ prs, hidden }: { prs: InboxPr[]; hidden: string[] }) {

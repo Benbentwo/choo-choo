@@ -699,8 +699,8 @@ const scenes = {
       await d.wait(600)
       await d.click(neon)
       await d.wait(700)
-      // The menu closes once the pointer leaves it.
-      await d.moveTo(d.page.getByText('Three requests run one after another', { exact: false }).first())
+      // Escape closes the menu, which covers the message box.
+      await d.page.keyboard.press('Escape')
       await d.wait(500)
       await d.click(d.page.getByTestId('composer-input').first())
       await d.type('Can any of them start before the trip loads?', 28)
