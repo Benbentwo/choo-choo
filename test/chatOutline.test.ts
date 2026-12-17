@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { ChatItem } from '../src/shared/types'
 import { buttonAction, chatOutline } from '../src/renderer/src/chatOutline'
-import { AUTO_UPDATE_PREFIX } from '../src/shared/projects'
+import { addonMessage, AUTO_UPDATE_PREFIX } from '../src/shared/projects'
 
 const user = (id: string, text: string, extra: Partial<ChatItem> = {}): ChatItem => ({ id, kind: 'user', text, ts: 0, ...extra }) as ChatItem
 const text = (id: string): ChatItem => ({ id, kind: 'assistant', text: id, ts: 0 }) as ChatItem
@@ -28,6 +28,10 @@ describe('chatOutline', () => {
       user('u2', 'Now add tests')
     ]
     expect(chatOutline(items).map((e) => e.id)).toEqual(['u1', 'u2'])
+  })
+
+  it("labels an add-on's message by its own first line", () => {
+    expect(chatOutline([user('u1', addonMessage('Board', 'Build the signup form'))])).toEqual([{ id: 'u1', label: 'Build the signup form' }])
   })
 
   it('labels button prompts by the button', () => {
