@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import {
+  contrastFg,
   DEFAULT_APPEARANCE,
   DENSITY_SPACING,
   monoFontStack,
@@ -24,7 +25,9 @@ const LIGHT_OVERRIDES: Record<string, string> = {
   '--color-sky-500': STATUS_LIGHT.info,
   '--color-yellow-400': STATUS_LIGHT.caution,
   '--color-amber-400': STATUS_LIGHT.warn,
-  '--color-violet-400': STATUS_LIGHT.merged
+  '--color-violet-400': STATUS_LIGHT.merged,
+  '--color-sky-fg': '#ffffff',
+  '--color-violet-fg': '#ffffff'
 }
 
 export function resolved(a: AppearanceSettings) {
@@ -51,6 +54,7 @@ export function applyAppearance(a: AppearanceSettings, animate = true, quiet = f
   const vars: Record<string, string> = {
     ...Object.fromEntries(Object.entries(theme.tokens).map(([k, v]) => [`--color-${k}`, v])),
     '--color-accent': accent,
+    '--color-accent-fg': contrastFg(accent),
     ...Object.fromEntries(Object.entries(theme.dark ? STATUS_DARK : STATUS_LIGHT).map(([k, v]) => [`--color-${k}`, v])),
     ...Object.fromEntries(Object.entries(theme.dark ? SYNTAX_DARK : SYNTAX_LIGHT).map(([k, v]) => [`--syn-${k}`, v])),
     '--font-sans': uiFontStack(a.uiFont),

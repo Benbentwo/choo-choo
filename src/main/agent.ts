@@ -501,6 +501,32 @@ export async function send(
 
   // Streaming text for the current assistant message, keyed by content-block index.
   let streamItem: Extract<ChatItem, { kind: 'assistant' }> | null = null
+  let streamTimer: ReturnType<typeof setTimeout> | undefined
+  let lastStreamEmit = 0
+  const STREAM_THROTTLE_MS = 33
+  const cancelStreamEmit = () => {
+    if (streamTimer !== undefined) {
+      clearTimeout(streamTimer)
+      streamTimer = undefined
+    }
+  }
+  const scheduleStreamEmit = () => {
+    if (!streamItem) return
+    const now = Date.now()
+    const wait = STREAM_THROTTLE_MS - (now - lastStreamEmit)
+    if (wait <= 0) {
+      cancelStreamEmit()
+      lastStreamEmit = now
+      emit(chat.id, { item: { ...streamItem } })
+    } else if (streamTimer === undefined) {
+      streamTimer = setTimeout(() => {
+        streamTimer = undefined
+        if (!streamItem) return
+        lastStreamEmit = Date.now()
+        emit(chat.id, { item: { ...streamItem } })
+      }, wait)
+    }
+  }
   let lastUuid: string | undefined
   // After a revert, fork the session at the kept point (or start fresh if nothing was kept).
   const forkAt = chat.forkAt
@@ -738,7 +764,7 @@ export async function send(
               streamItem = { id: randomUUID(), kind: 'assistant', text: '', streaming: true, ts: Date.now() }
             }
             streamItem.text += ev.delta.text
-            emit(chat.id, { item: { ...streamItem } })
+            scheduleStreamEmit()
           }
           break
         }
@@ -751,12 +777,14 @@ export async function send(
           for (const block of msg.message?.content ?? []) {
             if (block.type === 'text' && block.text) {
               if (parentId) continue
+              cancelStreamEmit()
               const item: ChatItem = streamItem
                 ? { ...streamItem, text: block.text, streaming: false }
                 : { id: randomUUID(), kind: 'assistant', text: block.text, ts: Date.now() }
               streamItem = null
               put(item)
             } else if (block.type === 'tool_use') {
+              cancelStreamEmit()
               streamItem = null
               const item: Extract<ChatItem, { kind: 'tool' }> = {
                 id: block.id,
@@ -770,6 +798,7 @@ export async function send(
               put(item)
             } else if (block.type === 'server_tool_use' && block.name === 'advisor') {
               // Claude Code's advisor runs on Anthropic's side; show the consultation as a card.
+              cancelStreamEmit()
               streamItem = null
               const item: Extract<ChatItem, { kind: 'tool' }> = {
                 id: block.id,
@@ -909,6 +938,7 @@ export async function send(
     emit(chat.id, { tasks: [] })
     if (compactingSince.delete(chat.id)) emit(chat.id, { compacting: null })
     for (const [id, p] of pending) if (p.req.chatId === chat.id) respondPermission(id, 'deny')
+    cancelStreamEmit()
     if (streamItem) put({ ...streamItem, streaming: false })
     // Tool calls the stop cut off (a subagent's too) would otherwise spin forever.
     if (abort.signal.aborted || stopped) for (const t of tools.values()) if (t.result === undefined) put({ ...t, result: quitting && !stopped ? 'Cut off by the restart' : 'Stopped', isError: true })

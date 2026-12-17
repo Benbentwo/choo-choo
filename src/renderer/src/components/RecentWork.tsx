@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import type { Repo, RepoGroup, Workspace } from '@shared/types'
 import { mentionThreadPrompt, recentWork, type ChatActivity, type Mention, type MentionsResult, type RecentItem } from '@shared/homeRecent'
 import { useStore, ago, newWorkspace, refreshState, reportError } from '../store'
@@ -65,16 +66,30 @@ function PrChip({ ws, repo, compact }: { ws: Workspace; repo: Repo | undefined; 
 }
 
 function Row({ item, first }: { item: RecentItem; first: boolean }) {
-  const s = useStore()
-  const ws = s.workspaces.find((w) => w.id === item.workspaceId)
-  const repo = ws && s.repos.find((r) => r.id === ws.repoId)
-  // A thread's row stands for its workspaces too: their PRs, and whether any of them is working or needs you.
-  const threadWork = item.kind === 'thread' ? s.workspaces.filter((w) => w.threadId === item.chatId && !w.archived) : []
-  const own = new Set(item.kind === 'thread' ? threadWork.map((w) => w.id) : [item.workspaceId])
-  const chats = s.chats.filter((c) => c.id === item.chatId || (own.has(c.workspaceId) && !c.review))
-  const asking = chats.some((c) => (s.permissions[c.id]?.length ?? 0) > 0)
-  const working = chats.some((c) => c.status === 'running')
-  const unread = chats.some((c) => c.unread)
+  // useShallow compares only top-level values: return store arrays as they are, never a list built here,
+  // or every call looks new and React re-renders forever (error 185).
+  const { ws, repo, workspaces, repos, asking, working, unread } = useStore(
+    useShallow((s) => {
+      const ws = s.workspaces.find((w) => w.id === item.workspaceId)
+      const repo = ws && s.repos.find((r) => r.id === ws.repoId)
+      const threadWork = item.kind === 'thread' ? s.workspaces.filter((w) => w.threadId === item.chatId && !w.archived) : []
+      const own = new Set(item.kind === 'thread' ? threadWork.map((w) => w.id) : [item.workspaceId])
+      let asking = false
+      let working = false
+      let unread = false
+      for (const c of s.chats) {
+        if (c.id !== item.chatId && !(own.has(c.workspaceId) && !c.review)) continue
+        if ((s.permissions[c.id]?.length ?? 0) > 0) asking = true
+        if (c.status === 'running') working = true
+        if (c.unread) unread = true
+      }
+      return { ws, repo, workspaces: s.workspaces, repos: s.repos, asking, working, unread }
+    })
+  )
+  const threadWork = useMemo(
+    () => (item.kind === 'thread' ? workspaces.filter((w) => w.threadId === item.chatId && !w.archived) : []),
+    [workspaces, item.kind, item.chatId]
+  )
   return (
     <button data-testid="recent-row" onClick={() => open(item)} className={`group flex w-full items-start gap-3 px-3.5 py-2.5 text-left hover:bg-hover ${first ? '' : 'border-t border-line'}`}>
       <span className="mt-0.5 text-muted">{item.kind === 'thread' ? <IconOrchestrator width={15} height={15} /> : <IconBranch width={15} height={15} />}</span>
@@ -88,11 +103,11 @@ function Row({ item, first }: { item: RecentItem; first: boolean }) {
               <span className="h-2 w-2 animate-spin rounded-full border border-faint border-t-accent" /> Working
             </span>
           ) : unread ? (
-            <span className={`${chip} bg-[#60a5fa]/15 text-[#60a5fa]`}>New reply</span>
+            <span className={`${chip} bg-sky-400/15 text-sky-400`}>New reply</span>
           ) : null}
           {ws && item.kind === 'workspace' && <PrChip ws={ws} repo={repo} />}
           {threadWork.slice(0, 3).map((w) => (
-            <PrChip key={w.id} ws={w} repo={s.repos.find((r) => r.id === w.repoId)} compact />
+            <PrChip key={w.id} ws={w} repo={repos.find((r) => r.id === w.repoId)} compact />
           ))}
           <span className="flex-1" />
           {item.where && <span className={`${chip} bg-raised text-muted`}>{item.where}</span>}
@@ -110,15 +125,24 @@ function Row({ item, first }: { item: RecentItem; first: boolean }) {
 
 /** Recent threads and workspaces, newest first. Hidden when there are none. */
 export function RecentWork() {
-  const s = useStore()
+  const { workspaces, chats, repos, groups, homeRecent, homeMentions } = useStore(
+    useShallow((s) => ({
+      workspaces: s.workspaces,
+      chats: s.chats,
+      repos: s.repos,
+      groups: s.groups,
+      homeRecent: s.settings.homeRecent,
+      homeMentions: s.settings.homeMentions
+    }))
+  )
   const activity = useChatActivity()
   const [more, setMore] = useState(false)
   const items = useMemo(
-    () => (activity ? recentWork({ workspaces: s.workspaces, chats: s.chats, repos: s.repos, groups: s.groups, activity }, Date.now(), { limit: 10 }) : []),
-    [activity, s.workspaces, s.chats, s.repos, s.groups]
+    () => (activity ? recentWork({ workspaces, chats, repos, groups, activity }, Date.now(), { limit: 10 }) : []),
+    [activity, workspaces, chats, repos, groups]
   )
-  if (s.settings.homeRecent === false) return null
-  if (!items.length && !s.settings.homeMentions) return null
+  if (homeRecent === false) return null
+  if (!items.length && !homeMentions) return null
   const shown = more ? items : items.slice(0, 5)
   return (
     <div className="mb-6" data-testid="recent-work">
@@ -203,8 +227,13 @@ function ProjectButton({ m, groups }: { m: Mention; groups: RepoGroup[] }) {
 
 /** The Slack and Notion row: off until turned on here or in Settings › General. */
 function Mentions() {
-  const s = useStore()
-  const on = !!s.settings.homeMentions
+  const { on, experimentalProjects, groups } = useStore(
+    useShallow((s) => ({
+      on: !!s.settings.homeMentions,
+      experimentalProjects: !!s.settings.experimentalProjects,
+      groups: s.groups
+    }))
+  )
   const [res, setRes] = useState<MentionsResult | null>(null)
   const [loading, setLoading] = useState(false)
   const load = (force: boolean) => {
@@ -226,7 +255,7 @@ function Mentions() {
     )
   }
   const items = res?.items ?? []
-  const projects = s.settings.experimentalProjects ? s.groups : []
+  const projects = experimentalProjects ? groups : []
   return (
     <div className="mt-3 overflow-hidden rounded-lg border border-line bg-panel" data-testid="mentions">
       <div className="flex items-center gap-2.5 border-b border-line px-3.5 py-2.5">

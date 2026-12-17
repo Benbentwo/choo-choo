@@ -44,8 +44,32 @@ const EXAMPLE = `{
   }
 }`
 
+function BottomTabBtn(p: {
+  id: string
+  label: string
+  active: boolean
+  closable?: boolean
+  live?: boolean
+  onSelect: () => void
+  onClose?: () => void
+}) {
+  return (
+    <div className={`group flex h-9 shrink-0 items-center gap-1 border-b-2 px-2.5 whitespace-nowrap ${p.active ? 'border-fg text-fg' : 'border-transparent text-muted hover:text-fg'}`}>
+      <button onClick={p.onSelect}>
+        {p.live && <span className="mr-1.5 inline-block h-1.5 w-1.5 animate-pulse rounded-full bg-add align-middle" />}
+        {p.label}
+      </button>
+      {p.closable && p.onClose && (
+        <button title="Close terminal" className="invisible text-faint group-hover:visible hover:text-fg" onClick={p.onClose}>
+          <IconX width={11} height={11} />
+        </button>
+      )}
+    </div>
+  )
+}
+
 export function BottomPanel({ ws }: { ws: Workspace }) {
-  const s = useStore()
+  const bottomOpen = useStore((s) => s.bottomOpen)
   const terms = termsOf(ws.id)
   const [, force] = useState(0)
   const [scripts, setScripts] = useState<Scripts>({})
@@ -112,7 +136,7 @@ export function BottomPanel({ ws }: { ws: Workspace }) {
   const addTerm = () => {
     const t = newTerm(ws.id)
     setCur(t.id)
-    s.set({ bottomOpen: true })
+    useStore.getState().set({ bottomOpen: true })
   }
   const closeTerm = (id: string) => {
     window.api.ptyKill(id)
@@ -121,40 +145,34 @@ export function BottomPanel({ ws }: { ws: Workspace }) {
     else force((x) => x + 1)
   }
 
-  const TabBtn = (p: { id: string; label: string; closable?: boolean; live?: boolean }) => (
-    <div className={`group flex h-9 shrink-0 items-center gap-1 border-b-2 px-2.5 whitespace-nowrap ${cur === p.id ? 'border-fg text-fg' : 'border-transparent text-muted hover:text-fg'}`}>
-      <button
-        onClick={() => {
-          setCur(p.id)
-          s.set({ bottomOpen: true })
-        }}
-      >
-        {p.live && <span className="mr-1.5 inline-block h-1.5 w-1.5 animate-pulse rounded-full bg-add align-middle" />}
-        {p.label}
-      </button>
-      {p.closable && (
-        <button title="Close terminal" className="invisible text-faint group-hover:visible hover:text-fg" onClick={() => closeTerm(p.id)}>
-          <IconX width={11} height={11} />
-        </button>
-      )}
-    </div>
-  )
+  const selectTab = (id: string) => {
+    setCur(id)
+    useStore.getState().set({ bottomOpen: true })
+  }
 
   const scriptTab = cur === 'setup' || cur === 'run' ? (cur as ScriptKind) : null
   const termTab = scriptTab ? null : (terms.find((t) => t.id === cur) ?? terms[0])
 
   return (
-    <div className={`flex min-h-0 flex-col border-t border-line ${s.bottomOpen ? 'flex-[1_1_50%]' : ''}`}>
+    <div className={`flex min-h-0 flex-col border-t border-line ${bottomOpen ? 'flex-[1_1_50%]' : ''}`}>
       <div className="flex h-9 shrink-0 items-center gap-0.5 px-1">
-        <button className="shrink-0 rounded p-1 text-muted hover:text-fg" onClick={() => s.set({ bottomOpen: !s.bottomOpen })}>
-          {s.bottomOpen ? <IconDown /> : <IconRight />}
+        <button className="shrink-0 rounded p-1 text-muted hover:text-fg" onClick={() => useStore.getState().set({ bottomOpen: !bottomOpen })}>
+          {bottomOpen ? <IconDown /> : <IconRight />}
         </button>
         {/* Tabs scroll sideways instead of wrapping when there are many terminals. */}
         <div className="no-scrollbar flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto">
-          <TabBtn id="setup" label="Setup" live={running[`${ws.id}:setup`]} />
-          <TabBtn id="run" label="Run" live={isRunning} />
+          <BottomTabBtn id="setup" label="Setup" active={cur === 'setup'} live={running[`${ws.id}:setup`]} onSelect={() => selectTab('setup')} />
+          <BottomTabBtn id="run" label="Run" active={cur === 'run'} live={isRunning} onSelect={() => selectTab('run')} />
           {terms.map((tt) => (
-            <TabBtn key={tt.id} id={tt.id} label={terms.length > 1 ? `Terminal ${tt.n}` : 'Terminal'} closable={terms.length > 1} />
+            <BottomTabBtn
+              key={tt.id}
+              id={tt.id}
+              label={terms.length > 1 ? `Terminal ${tt.n}` : 'Terminal'}
+              active={cur === tt.id}
+              closable={terms.length > 1}
+              onSelect={() => selectTab(tt.id)}
+              onClose={() => closeTerm(tt.id)}
+            />
           ))}
           <button className="shrink-0 rounded p-1 text-muted hover:text-fg" onClick={addTerm} title="New terminal">
             <IconPlus />
@@ -173,7 +191,7 @@ export function BottomPanel({ ws }: { ws: Workspace }) {
           </button>
         </div>
       </div>
-      {s.bottomOpen && (
+      {bottomOpen && (
         <div className="min-h-0 flex-1 bg-bg">
           {termTab ? (
             <TerminalView key={termTab.id} id={termTab.id} workspaceId={ws.id} />

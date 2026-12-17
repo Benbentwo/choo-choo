@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import type { StackLayerStatus, StackStatus, Workspace } from '@shared/types'
 import { githubLinked, mergeThroughLabel, mergeThroughPrs, restackConflictPrompt } from '@shared/stack'
 import { useStore, reportError, loadStack } from '../store'
@@ -165,16 +166,22 @@ function checksLine(l: StackLayerStatus) {
 
 /** The Stack tab in the right panel: every PR bottom to top, with what to do next. */
 export function StackTab({ ws }: { ws: Workspace }) {
-  const s = useStore()
+  const { chatId, agentBusy } = useStore(
+    useShallow((s) => {
+      const chats = s.chats.filter((c) => c.workspaceId === ws.id)
+      const active = s.activeChat[ws.id]
+      return {
+        chatId: active && chats.some((c) => c.id === active) ? active : chats[0]?.id,
+        agentBusy: chats.some((c) => c.status === 'running')
+      }
+    })
+  )
   const status = useStackStatus(ws)
   const [busy, setBusy] = useState<string | null>(null)
   const [feedback, setFeedback] = useState<string[] | null>(null)
   /** The branch whose "Merge through" is waiting for a second click, and the last merge's outcome. */
   const [confirmMerge, setConfirmMerge] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
-  const chats = s.chats.filter((c) => c.workspaceId === ws.id)
-  const chatId = s.activeChat[ws.id] && chats.some((c) => c.id === s.activeChat[ws.id]) ? s.activeChat[ws.id] : chats[0]?.id
-  const agentBusy = chats.some((c) => c.status === 'running')
   if (!ws.stack) return null
   if (!status) return <div className="p-6 text-center text-faint">{status === null ? 'Not a stack' : 'Loading the stack…'}</div>
 
@@ -187,7 +194,7 @@ export function StackTab({ ws }: { ws: Workspace }) {
   const send = (text: string) =>
     run(async () => {
       if (!chatId) return
-      s.setActiveChat(ws.id, chatId)
+      useStore.getState().setActiveChat(ws.id, chatId)
       await window.api.sendMessage(chatId, text)
     })
   const withFeedback = status.layers.filter((l) => l.comments > 0)
@@ -290,7 +297,7 @@ export function StackTab({ ws }: { ws: Workspace }) {
             {(job.error || job.paused) && <div className={`px-3 py-1.5 text-[12px] ${job.error ? 'text-del' : 'text-muted'}`}>{job.error ?? 'Paused. Check the fix, then continue with the next PR.'}</div>}
             <div className="flex gap-2 border-t border-line px-3 py-2">
               {(job.error || job.paused) && (
-                <button className="rounded-md bg-accent px-2.5 py-1 font-semibold text-[#1a1b20] hover:opacity-90" onClick={() => void run(() => window.api.stackContinue(ws.id))}>
+                <button className="rounded-md bg-accent px-2.5 py-1 font-semibold text-accent-fg hover:opacity-90" onClick={() => void run(() => window.api.stackContinue(ws.id))}>
                   Continue
                 </button>
               )}
@@ -329,7 +336,7 @@ export function StackTab({ ws }: { ws: Workspace }) {
             disabled={agentBusy || !chatId}
             onStart={async (opts) => {
               if (!chatId) return
-              s.setActiveChat(ws.id, chatId)
+              useStore.getState().setActiveChat(ws.id, chatId)
               await run(() => window.api.stackAddressFeedback(ws.id, chatId, opts))
               setFeedback(null)
             }}
@@ -384,7 +391,7 @@ export function StackTab({ ws }: { ws: Workspace }) {
                       Merge {merge.prs.map((n) => `#${n}`).join(', ')} into {base} together? If one can't merge, none do.
                     </div>
                     <div className="flex gap-1.5 text-[11.5px]">
-                      <button className="rounded bg-accent px-2 py-0.5 font-semibold text-[#1a1b20] hover:opacity-90" onClick={mergeThrough(l.branch, merge.prs)}>
+                      <button className="rounded bg-accent px-2 py-0.5 font-semibold text-accent-fg hover:opacity-90" onClick={mergeThrough(l.branch, merge.prs)}>
                         {mergeThroughLabel(merge.prs)}
                       </button>
                       <button className="rounded border border-line px-2 py-0.5 text-muted hover:bg-hover" onClick={() => setConfirmMerge(null)}>
@@ -435,7 +442,7 @@ export function StackTab({ ws }: { ws: Workspace }) {
         {totalComments > 0 && (
           <button
             disabled={!!job || agentBusy}
-            className="flex items-center gap-1.5 rounded-md bg-accent px-2.5 py-1 font-semibold text-[#1a1b20] hover:opacity-90 disabled:opacity-40"
+            className="flex items-center gap-1.5 rounded-md bg-accent px-2.5 py-1 font-semibold text-accent-fg hover:opacity-90 disabled:opacity-40"
             onClick={() => setFeedback(withFeedback.map((l) => l.branch))}
           >
             <IconComment /> Address all feedback ({totalComments})
@@ -517,7 +524,7 @@ function FeedbackPanel(p: {
         </button>
         <button
           disabled={p.disabled || !n || starting}
-          className="rounded-md bg-accent px-2.5 py-1 font-semibold text-[#1a1b20] hover:opacity-90 disabled:opacity-40"
+          className="rounded-md bg-accent px-2.5 py-1 font-semibold text-accent-fg hover:opacity-90 disabled:opacity-40"
           onClick={async () => {
             setStarting(true)
             await p.onStart({ branches: p.selected, askEach, reply })

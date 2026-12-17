@@ -352,15 +352,31 @@ export const TOKEN_LABELS: { key: keyof ThemeTokens; label: string }[] = [
 
 export const CUSTOM_THEME_ID = 'custom'
 
-/** Whether a #rrggbb color is dark (relative luminance under the midpoint). */
-export function isDarkColor(hex: string): boolean {
+/** WCAG 2.x relative luminance in [0, 1] for a #rrggbb hex color, or null if malformed. */
+function relativeLuminance(hex: string): number | null {
   const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex)
-  if (!m) return true
+  if (!m) return null
   const [r, g, b] = m.slice(1).map((h) => {
     const c = parseInt(h, 16) / 255
     return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
   })
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b < 0.18
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+
+/** Whether a #rrggbb color is dark (relative luminance under the midpoint). */
+export function isDarkColor(hex: string): boolean {
+  const lum = relativeLuminance(hex)
+  return lum === null ? true : lum < 0.18
+}
+
+/** Readable text color on top of a #rrggbb fill, picking whichever of light or dark text has higher WCAG contrast. */
+export function contrastFg(bgHex: string): string {
+  const lum = relativeLuminance(bgHex)
+  if (lum === null) return '#ffffff'
+  const darkLum = relativeLuminance('#1a1b20')!
+  const whiteContrast = (1 + 0.05) / (lum + 0.05)
+  const darkContrast = (lum + 0.05) / (darkLum + 0.05)
+  return whiteContrast >= darkContrast ? '#ffffff' : '#1a1b20'
 }
 
 /**

@@ -1,5 +1,6 @@
 import { lightsGap } from '../platform'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import { TitleBarSpacer } from './TitleBarSpacer'
 import { defaultProjectFor, withDefaultProject, groupByRepo, isReviewing, matchesFilter, orgsAndRepos, visiblePrs, type InboxPr, type PrFilter } from '@shared/prInbox'
 import { Popover } from './Popover'
@@ -8,6 +9,9 @@ import { useStore, refreshPrInbox, openPrWorkspace, reportError, setPrReposColla
 import { IconDown, IconGear, IconGithub, IconPR, IconRight, IconSidebar } from '../icons'
 import { Menu, type MenuItem } from './Menu'
 import { ProjectIcon } from './ProjectIcon'
+import type { RepoGroup } from '@shared/types'
+
+const EMPTY_GROUPS: RepoGroup[] = []
 
 const FILTER_KEY = 'prs-filter'
 const SORT_KEY = 'prs-sort'
@@ -20,7 +24,17 @@ const FILTERS: { id: PrFilter; label: string }[] = [
 
 /** Live list of PRs waiting on the person's review, or opened by them, grouped by repo. Like Arc's GitHub live folder. */
 export function PrInboxPage() {
-  const s = useStore()
+  const { prInbox, prInboxLoading, prInboxError, prsHidden, prsFilters, prsCollapsed, sidebarOpen } = useStore(
+    useShallow((s) => ({
+      prInbox: s.prInbox,
+      prInboxLoading: s.prInboxLoading,
+      prInboxError: s.prInboxError,
+      prsHidden: s.settings.prsHidden,
+      prsFilters: s.prsFilters,
+      prsCollapsed: s.settings.prsCollapsed,
+      sidebarOpen: s.sidebarOpen
+    }))
+  )
   const [filter, setFilter] = useState<PrFilter>(() => {
     try {
       return (localStorage.getItem(FILTER_KEY) as PrFilter) || 'review'
@@ -37,15 +51,15 @@ export function PrInboxPage() {
   })
   const [selected, setSelected] = useState<string | null>(null)
   const [opening, setOpening] = useState<string | null>(null)
-  const allPrs = s.prInbox?.prs ?? []
-  const hidden = s.settings.prsHidden ?? []
+  const allPrs = prInbox?.prs ?? []
+  const hidden = prsHidden ?? []
   const shown = useMemo(() => visiblePrs(allPrs, hidden), [allPrs, hidden])
-  const filters = s.prsFilters
+  const filters = prsFilters
   const prs = useMemo(() => applyPrFilters(shown, filters), [shown, filters])
-  const setFilters = (next: Partial<PrFilters>) => s.set({ prsFilters: { ...useStore.getState().prsFilters, ...next } })
+  const setFilters = (next: Partial<PrFilters>) => useStore.getState().set({ prsFilters: { ...useStore.getState().prsFilters, ...next } })
   const filtering = activeCount(filters) > 0
   const groups = useMemo(() => groupByRepo(sortPrs(prs, sort), filter), [prs, filter, sort])
-  const collapsed = s.settings.prsCollapsed ?? []
+  const collapsed = prsCollapsed ?? []
   const flat = groups.filter((g) => !collapsed.includes(g.repo)).flatMap((g) => g.prs)
   const folded = (repo: string) => collapsed.includes(repo)
   const key = (p: InboxPr) => `${p.repo}#${p.number}`
@@ -111,8 +125,8 @@ export function PrInboxPage() {
     <div className="flex min-w-0 flex-1 flex-col">
       <div className="drag flex h-11 shrink-0 items-center gap-2 px-3">
         <TitleBarSpacer />
-        {!s.sidebarOpen && (
-          <button title="Show sidebar" className={`no-drag ${lightsGap()} rounded p-1 text-muted hover:bg-hover`} onClick={() => s.set({ sidebarOpen: true })}>
+        {!sidebarOpen && (
+          <button title="Show sidebar" className={`no-drag ${lightsGap()} rounded p-1 text-muted hover:bg-hover`} onClick={() => useStore.getState().set({ sidebarOpen: true })}>
             <IconSidebar width={16} height={16} />
           </button>
         )}
@@ -133,29 +147,29 @@ export function PrInboxPage() {
               Mark all seen
             </button>
           )}
-          <button className="rounded-md border border-line px-2.5 py-1 text-[12px] text-muted hover:bg-hover hover:text-fg disabled:opacity-50" disabled={s.prInboxLoading} onClick={() => void refreshPrInbox()} title="Reload from GitHub">
-            {s.prInboxLoading ? 'Loading…' : 'Refresh'}
+          <button className="rounded-md border border-line px-2.5 py-1 text-[12px] text-muted hover:bg-hover hover:text-fg disabled:opacity-50" disabled={prInboxLoading} onClick={() => void refreshPrInbox()} title="Reload from GitHub">
+            {prInboxLoading ? 'Loading…' : 'Refresh'}
           </button>
           <WatchSettings prs={allPrs} hidden={hidden} />
         </div>
         <FilterRow prs={shown} filters={filters} setFilters={setFilters} sort={sort} setSort={pickSort} />
-        {s.prInboxError && (
+        {prInboxError && (
           <div className="selectable mb-3 rounded-lg border border-del/40 px-3 py-2 text-[12px] text-muted">
-            {s.prInboxError}
-            {s.prInbox && <div className="mt-0.5 text-faint">Showing the list from {new Date(s.prInbox.fetchedAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}.</div>}
+            {prInboxError}
+            {prInbox && <div className="mt-0.5 text-faint">Showing the list from {new Date(prInbox.fetchedAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}.</div>}
           </div>
         )}
         <div className="-mx-2 min-h-0 flex-1 overflow-y-auto px-2 pb-8 outline-none" tabIndex={0} onKeyDown={onKey}>
-          {!s.prInbox && s.prInboxLoading && <div className="py-10 text-center text-muted">Loading pull requests…</div>}
-          {s.prInbox && groups.length === 0 && filtering && (
+          {!prInbox && prInboxLoading && <div className="py-10 text-center text-muted">Loading pull requests…</div>}
+          {prInbox && groups.length === 0 && filtering && (
             <div className="py-10 text-center text-muted">
               No pull requests match these filters.{' '}
-              <button className="text-accent hover:underline" onClick={() => s.set({ prsFilters: NO_FILTERS })}>
+              <button className="text-accent hover:underline" onClick={() => useStore.getState().set({ prsFilters: NO_FILTERS })}>
                 Reset filters
               </button>
             </div>
           )}
-          {s.prInbox && groups.length === 0 && !filtering && (
+          {prInbox && groups.length === 0 && !filtering && (
             <div className="py-10 text-center text-muted">{filter === 'review' ? 'Nothing waiting on your review.' : filter === 'updated' ? 'Nothing changed for you since you last looked.' : filter === 'mine' ? 'You have no open pull requests.' : 'No open pull requests.'}</div>
           )}
           {groups.map((g) => (
@@ -191,7 +205,7 @@ export function PrInboxPage() {
 
 function PrRow({ pr, selected, opening, onSelect, onOpen, onAuthor }: { pr: InboxPr; selected: boolean; opening: boolean; onSelect: () => void; onOpen: (groupId?: string) => void; onAuthor: () => void }) {
   const ws = useStore((s) => (pr.workspaceId ? s.workspaces.find((w) => w.id === pr.workspaceId) : undefined))
-  const groups = useStore((s) => (s.settings.experimentalProjects ? s.groups : []))
+  const groups = useStore((s) => (s.settings.experimentalProjects ? s.groups : EMPTY_GROUPS))
   const [menu, setMenu] = useState<{ x: number; y: number } | 'button' | null>(null)
   const more = useRef<HTMLButtonElement>(null)
   // Opening a PR in a project lets its AI review follow the project's memory (docs/prd/review-memory.md).
@@ -314,7 +328,7 @@ function PrRow({ pr, selected, opening, onSelect, onOpen, onAuthor }: { pr: Inbo
  * (docs/prd/review-memory.md). Shown only when there are projects; until one is set, only on hover.
  */
 function RepoDefaultProject({ repo }: { repo: string }) {
-  const groups = useStore((s) => (s.settings.experimentalProjects ? s.groups : []))
+  const groups = useStore((s) => (s.settings.experimentalProjects ? s.groups : EMPTY_GROUPS))
   const defaults = useStore((s) => s.settings.prsDefaultProject)
   const [open, setOpen] = useState(false)
   const btn = useRef<HTMLButtonElement>(null)

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ACCENTS, DEFAULT_APPEARANCE, STATUS_DARK, STATUS_LIGHT, THEMES, TOKEN_LABELS, isDarkColor, resolveAccent, resolveTheme } from '../src/shared/themes'
+import { ACCENTS, DEFAULT_APPEARANCE, STATUS_DARK, STATUS_LIGHT, THEMES, TOKEN_LABELS, contrastFg, isDarkColor, resolveAccent, resolveTheme } from '../src/shared/themes'
 
 describe('themes', () => {
   it('gives every theme the same set of color tokens', () => {
@@ -73,5 +73,13 @@ describe('themes', () => {
       // Light-mode tokens must be darker than dark-mode tokens so contrast holds on light surfaces.
       expect(lum(lightHex)).toBeLessThan(lum(darkHex))
     }
+  })
+
+  it('picks readable foreground text for light and dark accent fills', () => {
+    expect(contrastFg('#f4773d')).toBe('#1a1b20')
+    expect(contrastFg('#9c431a')).toBe('#ffffff')
+    expect(contrastFg('#7c3aed')).toBe('#ffffff')
+    expect(contrastFg('#2563eb')).toBe('#ffffff')
+    expect(contrastFg('#38bdf8')).toBe('#1a1b20')
   })
 })

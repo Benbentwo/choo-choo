@@ -1,7 +1,8 @@
 import { ArtifactView, useArtifactTitle } from './ArtifactView'
 import { IconArtifact } from '../icons'
 import { lightsGap } from '../platform'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import { TitleBarSpacer } from './TitleBarSpacer'
 import { keyLabel } from '../keys'
 import { createPortal } from 'react-dom'
@@ -59,9 +60,16 @@ import { usePrReview, useWorkspaceMode, type WsMode } from '../prReview'
  * repo and workspace plainly.
  */
 export function Center({ ws, leaf, framed, focused }: { ws: Workspace; leaf: L.Leaf; framed: boolean; focused: boolean }) {
-  const s = useStore()
-  const chats = s.chats.filter((c) => c.workspaceId === ws.id)
-  const active = chats.find((c) => c.id === s.activeChat[ws.id]) ?? chats[0]
+  const { active, chatCount, threadsExpandedStore } = useStore(
+    useShallow((s) => {
+      const chats = s.chats.filter((c) => c.workspaceId === ws.id)
+      return {
+        active: chats.find((c) => c.id === s.activeChat[ws.id]) ?? chats[0],
+        chatCount: chats.length,
+        threadsExpandedStore: s.threadsExpanded
+      }
+    })
+  )
   const [reflecting, setReflecting] = useState(false)
   const [cloudDialog, setCloudDialog] = useState(false)
   const view = leaf.view.kind === 'workspace' ? leaf.view : null
@@ -69,10 +77,10 @@ export function Center({ ws, leaf, framed, focused }: { ws: Workspace; leaf: L.L
   const project = isProject(ws)
   const [threadsOpen, setThreadsOpen] = useState(() => localStorage.getItem('threads-panel') !== 'closed')
   // Expanded, the Threads panel takes the pane's body in place of the chat.
-  const threadsExpanded = project && threadsOpen && s.threadsExpanded
+  const threadsExpanded = project && threadsOpen && threadsExpandedStore
   const toggleThreads = (open: boolean) => {
     setThreadsOpen(open)
-    if (!open) s.set({ threadsExpanded: false })
+    if (!open) useStore.getState().set({ threadsExpanded: false })
     try {
       localStorage.setItem('threads-panel', open ? 'open' : 'closed')
     } catch {
@@ -81,8 +89,8 @@ export function Center({ ws, leaf, framed, focused }: { ws: Workspace; leaf: L.L
   }
 
   useEffect(() => {
-    if (chats.length === 0) void newChatTab(ws.id)
-  }, [ws.id, chats.length])
+    if (chatCount === 0) void newChatTab(ws.id)
+  }, [ws.id, chatCount])
 
   if (!view) return null
   const groups = L.leavesOf(view.inner)
@@ -141,18 +149,21 @@ const isProject = (ws: Workspace) => !!ws.orchestrator && !!ws.groupId && !!useS
 
 /** A project orchestrator names the chat in view; other workspaces name their branch. */
 function useTitles(ws: Workspace) {
-  const s = useStore()
-  const project = !!ws.orchestrator && !!ws.groupId && !!s.settings.experimentalProjects
-  const chats = s.chats.filter((c) => c.workspaceId === ws.id)
-  const active = chats.find((c) => c.id === s.activeChat[ws.id]) ?? chats[0]
-  const isRouter = project && active?.id === routerChat(s.chats, ws.id)?.id
-  // A workspace a project started shows the project before its repo.
-  const partOf = s.settings.experimentalProjects && !ws.orchestrator ? s.groups.find((g) => g.id === ws.orchestratorId) : undefined
-  // …and the thread that owns it.
-  const orchId = partOf ? s.workspaces.find((w) => w.orchestrator && w.groupId === partOf.id && !w.archived)?.id : undefined
-  const ownerThread = partOf ? workspaceThread(ws, s.chats, orchId) : undefined
-  const sub =project ? (isRouter ? 'Orchestrator chat' : `# ${active?.title ?? ''}`) : ws.orchestrator ? (ws.groupId ? `Orchestrator · ${ws.title}` : 'Orchestrator') : ws.branch
-  return { project, partOf, ownerThread, sub, threadCount: chats.filter((c) => c.thread && !c.resolved).length }
+  return useStore(
+    useShallow((s) => {
+      const project = !!ws.orchestrator && !!ws.groupId && !!s.settings.experimentalProjects
+      const chats = s.chats.filter((c) => c.workspaceId === ws.id)
+      const active = chats.find((c) => c.id === s.activeChat[ws.id]) ?? chats[0]
+      const isRouter = project && active?.id === routerChat(s.chats, ws.id)?.id
+      // A workspace a project started shows the project before its repo.
+      const partOf = s.settings.experimentalProjects && !ws.orchestrator ? s.groups.find((g) => g.id === ws.orchestratorId) : undefined
+      // …and the thread that owns it.
+      const orchId = partOf ? s.workspaces.find((w) => w.orchestrator && w.groupId === partOf.id && !w.archived)?.id : undefined
+      const ownerThread = partOf ? workspaceThread(ws, s.chats, orchId) : undefined
+      const sub = project ? (isRouter ? 'Orchestrator chat' : `# ${active?.title ?? ''}`) : ws.orchestrator ? (ws.groupId ? `Orchestrator · ${ws.title}` : 'Orchestrator') : ws.branch
+      return { project, partOf, ownerThread, sub, threadCount: chats.filter((c) => c.thread && !c.resolved).length }
+    })
+  )
 }
 
 function PartOf({ ws }: { ws: Workspace }) {
@@ -189,21 +200,20 @@ function ThreadsButton({ ws, threads }: { ws: Workspace; threads?: ThreadsToggle
 
 /** The header the center always had: breadcrumb, workspace menu, and the right panel toggle. It's the window's title bar, so it drags the window. */
 function ClassicHeader({ ws, menu, threads }: { ws: Workspace; menu: (close: () => void) => ReactNode; threads?: ThreadsToggle }) {
-  const s = useStore()
-  const repo = s.repos.find((r) => r.id === ws.repoId)
+  const { repoName, sidebarOpen } = useStore(useShallow((s) => ({ repoName: s.repos.find((r) => r.id === ws.repoId)?.name, sidebarOpen: s.sidebarOpen })))
   const { project, sub } = useTitles(ws)
   return (
     <header className="drag flex h-11 shrink-0 items-center gap-2 border-b border-line px-3">
       <TitleBarSpacer />
       {/* Everything left of the pane toggles gives way first, so the toggles never slide under the right panel. */}
       <div className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden whitespace-nowrap">
-        {!s.sidebarOpen && (
-          <button title="Show sidebar" className={`no-drag ${lightsGap()} shrink-0 rounded p-1 text-muted hover:bg-hover`} onClick={() => s.set({ sidebarOpen: true })}>
+        {!sidebarOpen && (
+          <button title="Show sidebar" className={`no-drag ${lightsGap()} shrink-0 rounded p-1 text-muted hover:bg-hover`} onClick={() => useStore.getState().set({ sidebarOpen: true })}>
             <IconSidebar width={16} height={16} />
           </button>
         )}
         <PartOf ws={ws} />
-        <span className="text-muted">{project ? ws.title : repo?.name}</span>
+        <span className="text-muted">{project ? ws.title : repoName}</span>
         <IconRight className="text-faint" />
         {ws.stack ? (
           <>
@@ -227,8 +237,7 @@ function ClassicHeader({ ws, menu, threads }: { ws: Workspace; menu: (close: () 
 
 /** A workspace pane's header beside other panes: repo chip / workspace name, then its branch, which gives way first when space is short. */
 function WorkspacePaneHeader({ ws, leaf, focused, menu, threads }: { ws: Workspace; leaf: L.Leaf; focused: boolean; menu: (close: () => void) => ReactNode; threads?: ThreadsToggle }) {
-  const s = useStore()
-  const repo = s.repos.find((r) => r.id === ws.repoId)
+  const { repoName, stats } = useStore(useShallow((s) => ({ repoName: s.repos.find((r) => r.id === ws.repoId)?.name, stats: s.stats[ws.id] })))
   const { project, sub } = useTitles(ws)
   const name = project ? sub : ws.orchestrator ? (ws.groupId ? `Orchestrator · ${ws.title}` : 'Orchestrator') : ws.title
   const showBranch = !ws.orchestrator && ws.branch && ws.branch !== ws.title
@@ -236,7 +245,7 @@ function WorkspacePaneHeader({ ws, leaf, focused, menu, threads }: { ws: Workspa
     <header className={`flex h-[42px] shrink-0 items-center gap-2 border-b border-line pr-1.5 pl-1 ${focused ? 'bg-accent/[0.07]' : 'bg-panel'}`}>
       <PaneGrip leafId={leaf.id} />
       <PartOf ws={ws} />
-      {project ? <RepoChip name={ws.title} /> : repo && <RepoChip name={repo.name} />}
+      {project ? <RepoChip name={ws.title} /> : repoName && <RepoChip name={repoName} />}
       <span className="shrink-0 text-[15px] text-faint">/</span>
       <StatusDot ws={ws} />
       <span className="shrink-0 text-[15px] font-bold whitespace-nowrap text-fg" title={name}>
@@ -255,7 +264,7 @@ function WorkspacePaneHeader({ ws, leaf, focused, menu, threads }: { ws: Workspa
       <ThreadsButton ws={ws} threads={threads} />
       {!ws.orchestrator && (
         <span className="shrink-0">
-          <Stats stats={s.stats[ws.id]} />
+          <Stats stats={stats} />
         </span>
       )}
       <DotsMenu menu={menu} align="right" />
@@ -268,22 +277,30 @@ function WorkspacePaneHeader({ ws, leaf, focused, menu, threads }: { ws: Workspa
 
 /** Green while an agent runs, amber when one needs you, blue with unread replies. */
 export function StatusDot({ ws }: { ws: Workspace }) {
-  const s = useStore()
-  const chats = s.chats.filter((c) => c.workspaceId === ws.id)
-  const running = chats.some((c) => c.status === 'running')
-  const asking = chats.some((c) => (s.permissions[c.id]?.length ?? 0) > 0)
-  const unread = chats.some((c) => c.unread)
+  const { running, asking, unread } = useStore(
+    useShallow((s) => {
+      let running = false
+      let asking = false
+      let unread = false
+      for (const c of s.chats) {
+        if (c.workspaceId !== ws.id) continue
+        if (c.status === 'running') running = true
+        if ((s.permissions[c.id]?.length ?? 0) > 0) asking = true
+        if (c.unread) unread = true
+      }
+      return { running, asking, unread }
+    })
+  )
   const cls = asking ? 'bg-amber-400' : running ? 'animate-pulse bg-add' : unread ? 'bg-sky-400' : 'bg-faint'
   return <span className={`h-2 w-2 shrink-0 rounded-full ${cls}`} title={asking ? 'Needs you' : running ? 'Running' : unread ? 'Unread' : 'Idle'} />
 }
 
 function ShareBadges({ ws }: { ws: Workspace }) {
-  const s = useStore()
   return (
     <>
       {ws.importedShare && <span className="shrink-0 text-[12px] text-faint">Shared by {ws.importedShare.sharedBy}</span>}
       {ws.share && (
-        <button className="no-drag shrink-0 rounded px-1.5 py-0.5 text-[12px] text-add hover:bg-hover" onClick={() => s.set({ modal: 'share' })} title="Shared with coworkers">
+        <button className="no-drag shrink-0 rounded px-1.5 py-0.5 text-[12px] text-add hover:bg-hover" onClick={() => useStore.getState().set({ modal: 'share' })} title="Shared with coworkers">
           Shared
         </button>
       )}
@@ -338,14 +355,13 @@ export function DotsMenu({ menu, title = 'Workspace actions', align = 'left' }: 
 
 function WorkspaceMenu(p: { ws: Workspace; leaf: L.Leaf; framed: boolean; multiGroup: boolean; close: () => void; onReflect: () => void; onCloud: () => void }) {
   const { ws, close } = p
-  const s = useStore()
-  const active = s.chats.find((c) => c.id === s.activeChat[ws.id]) ?? s.chats.find((c) => c.workspaceId === ws.id)
+  const active = useStore((s) => s.chats.find((c) => c.id === s.activeChat[ws.id]) ?? s.chats.find((c) => c.workspaceId === ws.id))
   const archive = async () => {
     close()
     try {
       await window.api.archiveWorkspace(ws.id)
       await refreshState()
-      if (useStore.getState().selectedWs === ws.id) s.selectWorkspace(null)
+      if (useStore.getState().selectedWs === ws.id) useStore.getState().selectWorkspace(null)
     } catch (e) {
       reportError(e)
     }
@@ -366,9 +382,9 @@ function WorkspaceMenu(p: { ws: Workspace; leaf: L.Leaf; framed: boolean; multiG
           onClick={run(() => void navigator.clipboard.writeText(`cd '${ws.path.replace(/'/g, `'\\''`)}' && claude --resume ${active.sdkSessionId}`))}
         />
       )}
-      {active && active.model !== 'codex' && <MenuItem label="Usage and context" onClick={run(() => s.set({ modal: 'usage', usageChat: active.id }))} />}
+      {active && active.model !== 'codex' && <MenuItem label="Usage and context" onClick={run(() => useStore.getState().set({ modal: 'usage', usageChat: active.id }))} />}
       <MenuItem label="Reflect on this session…" onClick={run(p.onReflect)} />
-      <MenuItem label={ws.share ? 'Sharing with coworkers…' : 'Share with coworkers…'} onClick={run(() => s.set({ modal: 'share' }))} />
+      <MenuItem label={ws.share ? 'Sharing with coworkers…' : 'Share with coworkers…'} onClick={run(() => useStore.getState().set({ modal: 'share' }))} />
       {active && active.model !== 'codex' && !ws.orchestrator && !active.remote && active.sdkSessionId && active.status !== 'running' && (
         <MenuItem label="Continue on phone" onClick={run(() => void continueOnPhone(active.id))} />
       )}
@@ -388,22 +404,39 @@ function WorkspaceMenu(p: { ws: Workspace; leaf: L.Leaf; framed: boolean; multiG
 
 /** One group of tabs inside a workspace pane: chat and terminal tabs, plus a diff, file or Reflect shown in place of the chat. */
 function GroupView({ ws, leaf, group, focused, accent }: { ws: Workspace; leaf: L.Leaf; group: L.Group; focused: boolean; accent: boolean }) {
-  const s = useStore()
-  const chats = group.chats.map((id) => s.chats.find((c) => c.id === id)).filter((c): c is NonNullable<typeof c> => !!c)
+  // useShallow compares only the top-level values, so the selector returns the store's own chats array
+  // and the group's chats are worked out below. A list built inside the selector is new on every call,
+  // which never compares equal and re-renders forever (React error 185).
+  const { allChats, reflect, drag, hasNextUnread } = useStore(
+    useShallow((s) => {
+      const cur = s.selectedWs ? s.activeChat[s.selectedWs] : null
+      const live = new Set(s.workspaces.filter((w) => !w.archived).map((w) => w.id))
+      const unreadExists = focused && s.chats.some((c) => c.unread && c.id !== cur && live.has(c.workspaceId))
+      return {
+        allChats: s.chats,
+        reflect: s.reflects[ws.id],
+        drag: s.drag,
+        hasNextUnread: unreadExists
+      }
+    })
+  )
+  const { chats, totalWsChats } = useMemo(() => {
+    const wsChats = allChats.filter((c) => c.workspaceId === ws.id)
+    const byId = new Map(wsChats.map((c) => [c.id, c]))
+    return { chats: group.chats.map((id) => byId.get(id)).filter((c): c is NonNullable<typeof c> => !!c), totalWsChats: wsChats.length }
+  }, [allChats, ws.id, group.chats])
   const activeTerm = group.active && group.terms.includes(group.active) ? group.active : null
   const active = activeTerm ? undefined : (chats.find((c) => c.id === group.active) ?? chats[0])
   const doc = group.doc
-  const reflect = s.reflects[ws.id]
   const groups = leaf.view.kind === 'workspace' ? L.leavesOf(leaf.view.inner) : [group]
   const showReflectTab = reflect && (doc?.kind === 'reflect' || (!groups.some((g) => g.doc?.kind === 'reflect') && groups[0].id === group.id))
-  const drag = s.drag
   const tabDrag = (drag?.kind === 'tab' || drag?.kind === 'doc') && drag.leafId === leaf.id ? drag : null
   // Right-click menu of a diff or file tab.
   const [docMenu, setDocMenu] = useState<{ doc: L.Doc; x: number; y: number } | null>(null)
   const project = isProject(ws)
 
   useEffect(() => {
-    if (active && !s.items[active.id]) {
+    if (active && !useStore.getState().items[active.id]) {
       void window.api.getChatItems(active.id).then((items) => useStore.getState().setItems(active.id, items))
     }
   }, [active?.id])
@@ -415,12 +448,11 @@ function GroupView({ ws, leaf, group, focused, accent }: { ws: Workspace; leaf: 
     }
   }, [active?.id, active?.unread, doc])
 
-  const hasNextUnread = focused && !!nextUnread()
   const underline = accent ? 'border-accent' : 'border-fg'
   const startTabDrag = (tabId: string) => (e: React.DragEvent) => {
     e.dataTransfer.effectAllowed = 'move'
     e.dataTransfer.setData('text/plain', tabId)
-    s.set({ drag: { kind: 'tab', leafId: leaf.id, tabId } satisfies DragItem })
+    useStore.getState().set({ drag: { kind: 'tab', leafId: leaf.id, tabId } satisfies DragItem })
   }
   const endDrag = () => useStore.getState().set({ drag: null })
 
@@ -442,7 +474,7 @@ function GroupView({ ws, leaf, group, focused, accent }: { ws: Workspace; leaf: 
                 {c.status !== 'running' && c.unread && c.id !== active?.id && <span className="mr-1.5 inline-block h-1.5 w-1.5 rounded-full bg-sky-400 align-middle" />}
                 {project && !c.thread ? 'Orchestrator chat' : c.title}
               </button>
-              {s.chats.filter((x) => x.workspaceId === ws.id).length > 1 && !project && (
+              {totalWsChats > 1 && !project && (
                 <button title="Close chat" className="invisible rounded text-faint group-hover:visible hover:text-fg" onClick={() => void closeChatTab(c.id)}>
                   <IconX width={12} height={12} />
                 </button>
@@ -493,7 +525,7 @@ function GroupView({ ws, leaf, group, focused, accent }: { ws: Workspace; leaf: 
               onDragStart={(e) => {
                 e.dataTransfer.effectAllowed = 'move'
                 if (d.kind !== 'plan') e.dataTransfer.setData('text/plain', d.path)
-                s.set({ drag: { kind: 'doc', leafId: leaf.id, groupId: group.id, doc: d } satisfies DragItem })
+                useStore.getState().set({ drag: { kind: 'doc', leafId: leaf.id, groupId: group.id, doc: d } satisfies DragItem })
               }}
               onDragEnd={endDrag}
               onContextMenu={(e) => {

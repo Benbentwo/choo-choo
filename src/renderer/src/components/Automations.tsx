@@ -1,5 +1,6 @@
 import { lightsGap } from '../platform'
 import { useMemo, useState } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import { TitleBarSpacer } from './TitleBarSpacer'
 import { DAYS, DEFAULT_MAX_FINDINGS, GITHUB_EVENTS, describeTrigger, isRepoEvent, type Automation, type AutomationRun, type AutomationTarget, type AutomationTrigger, type GithubEvent } from '@shared/automations'
 import { useStore, refreshState, reportError } from '../store'
@@ -10,21 +11,23 @@ import { IconPlay, IconPlus, IconSidebar } from '../icons'
  * a workspace per finding. Each one sends its results to a project thread or to a repo.
  */
 export function AutomationsPage() {
-  const s = useStore()
+  const { automations, automationRuns, sidebarOpen } = useStore(
+    useShallow((s) => ({ automations: s.automations, automationRuns: s.automationRuns, sidebarOpen: s.sidebarOpen }))
+  )
   const [editing, setEditing] = useState<Automation | 'new' | null>(null)
   const lastRun = useMemo(() => {
     const m = new Map<string, AutomationRun>()
-    for (const r of s.automationRuns) m.set(r.automationId, r)
+    for (const r of automationRuns) m.set(r.automationId, r)
     return m
-  }, [s.automationRuns])
-  const recent = [...s.automationRuns].reverse().slice(0, 25)
+  }, [automationRuns])
+  const recent = [...automationRuns].reverse().slice(0, 25)
 
   return (
     <div className="flex min-w-0 flex-1 flex-col">
       <div className="drag flex h-11 shrink-0 items-center gap-2 px-3">
         <TitleBarSpacer />
-        {!s.sidebarOpen && (
-          <button title="Show sidebar" className={`no-drag ${lightsGap()} rounded p-1 text-muted hover:bg-hover`} onClick={() => s.set({ sidebarOpen: true })}>
+        {!sidebarOpen && (
+          <button title="Show sidebar" className={`no-drag ${lightsGap()} rounded p-1 text-muted hover:bg-hover`} onClick={() => useStore.getState().set({ sidebarOpen: true })}>
             <IconSidebar width={16} height={16} />
           </button>
         )}
@@ -42,7 +45,7 @@ export function AutomationsPage() {
 
         {editing && <Editor initial={editing === 'new' ? null : editing} onDone={() => setEditing(null)} />}
 
-        {s.automations.length ? (
+        {automations.length ? (
           // shrink-0: overflow-hidden drops the flex item's min-height, so a long run list squashed the table to its border.
           <div className="shrink-0 overflow-hidden rounded-lg border border-line">
             <div className="grid grid-cols-[44px_1.5fr_1.1fr_1.3fr_1.5fr_80px] gap-3 border-b border-line px-3 py-2 text-[11px] font-medium tracking-wide text-faint uppercase">
@@ -53,7 +56,7 @@ export function AutomationsPage() {
               <span>Last run</span>
               <span />
             </div>
-            {s.automations.map((a) => (
+            {automations.map((a) => (
               <Row key={a.id} a={a} run={lastRun.get(a.id)} onEdit={() => setEditing(a)} />
             ))}
           </div>
@@ -107,10 +110,10 @@ function runSummary(r: AutomationRun): string {
 }
 
 function useTargetName() {
-  const s = useStore()
+  const { groups, repos } = useStore(useShallow((s) => ({ groups: s.groups, repos: s.repos })))
   return (t: AutomationTarget): { name: string; kind: string } => {
-    if (t.kind === 'project') return { name: s.groups.find((g) => g.id === t.groupId)?.name ?? 'Deleted project', kind: 'project thread' }
-    return { name: s.repos.find((r) => r.id === t.repoId)?.name ?? 'Removed repo', kind: 'repo' }
+    if (t.kind === 'project') return { name: groups.find((g) => g.id === t.groupId)?.name ?? 'Deleted project', kind: 'project thread' }
+    return { name: repos.find((r) => r.id === t.repoId)?.name ?? 'Removed repo', kind: 'repo' }
   }
 }
 
@@ -181,18 +184,22 @@ function Row({ a, run, onEdit }: { a: Automation; run?: AutomationRun; onEdit: (
 }
 
 function RunRow({ r }: { r: AutomationRun }) {
-  const s = useStore()
-  const a = s.automations.find((x) => x.id === r.automationId)
+  const { automationName, hasChat } = useStore(
+    useShallow((s) => ({
+      automationName: s.automations.find((x) => x.id === r.automationId)?.name,
+      hasChat: !!r.chatId && s.chats.some((c) => c.id === r.chatId)
+    }))
+  )
   return (
     <div className="px-3 py-2 text-[12px]">
       <div className="flex items-center gap-2">
         <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${r.status === 'running' ? 'bg-accent' : r.status === 'error' ? 'bg-del' : r.status === 'skipped' ? 'bg-faint' : 'bg-add'}`} />
         <span className="w-24 shrink-0 text-faint">{when(r.startedAt)}</span>
-        <span className="truncate font-medium">{a?.name ?? 'Deleted automation'}</span>
+        <span className="truncate font-medium">{automationName ?? 'Deleted automation'}</span>
         <span className="truncate text-muted">{r.reason}</span>
         <span className="flex-1" />
         <span className="shrink-0 text-muted">{runSummary(r)}</span>
-        {r.chatId && s.chats.some((c) => c.id === r.chatId) && (
+        {hasChat && (
           <button className="shrink-0 rounded px-1.5 text-muted hover:bg-hover hover:text-fg" onClick={() => openChat(r.chatId)}>
             Open
           </button>
@@ -205,7 +212,10 @@ function RunRow({ r }: { r: AutomationRun }) {
               key={f.workspaceId}
               className="rounded border border-line px-1.5 py-0.5 text-muted hover:bg-hover hover:text-fg"
               title={f.id}
-              onClick={() => s.workspaces.some((w) => w.id === f.workspaceId) && s.selectWorkspace(f.workspaceId)}
+              onClick={() => {
+                const st = useStore.getState()
+                if (st.workspaces.some((w) => w.id === f.workspaceId)) st.selectWorkspace(f.workspaceId)
+              }}
             >
               {f.title || f.id}
             </button>
@@ -228,7 +238,7 @@ const input = 'w-full rounded-md border border-line bg-bg px-2.5 py-1.5 outline-
 const select = 'rounded-md border border-line bg-bg px-2 py-1.5 outline-none'
 
 function Editor({ initial, onDone }: { initial: Automation | null; onDone: () => void }) {
-  const s = useStore()
+  const { groups, repos } = useStore(useShallow((s) => ({ groups: s.groups, repos: s.repos })))
   const [name, setName] = useState(initial?.name ?? '')
   const [prompt, setPrompt] = useState(initial?.prompt ?? '')
   const t = initial?.trigger
@@ -238,7 +248,7 @@ function Editor({ initial, onDone }: { initial: Automation | null; onDone: () =>
   const [day, setDay] = useState(t?.kind === 'weekly' ? t.day : 1)
   const [event, setEvent] = useState<GithubEvent>(t?.kind === 'github' ? t.event : 'review_requested')
   const [label, setLabel] = useState(t?.kind === 'github' ? (t.label ?? '') : '')
-  const firstTarget = (): string => (s.groups[0] ? `project:${s.groups[0].id}` : s.repos[0] ? `repo:${s.repos[0].id}` : '')
+  const firstTarget = (): string => (groups[0] ? `project:${groups[0].id}` : repos[0] ? `repo:${repos[0].id}` : '')
   const [target, setTarget] = useState(initial ? `${initial.target.kind}:${initial.target.kind === 'project' ? initial.target.groupId : initial.target.repoId}` : firstTarget())
   const [max, setMax] = useState(initial?.maxFindings ?? DEFAULT_MAX_FINDINGS)
   const [saving, setSaving] = useState(false)
@@ -351,9 +361,9 @@ function Editor({ initial, onDone }: { initial: Automation | null; onDone: () =>
       <div className="flex flex-wrap items-center gap-2 text-[13px]">
         <span className="w-28 text-muted">Results go to</span>
         <select className={select} value={target} onChange={(e) => setTarget(e.target.value)}>
-          {s.groups.length > 0 && (
+          {groups.length > 0 && (
             <optgroup label="Projects">
-              {s.groups.map((g) => (
+              {groups.map((g) => (
                 <option key={g.id} value={`project:${g.id}`}>
                   {g.name}
                 </option>
@@ -361,7 +371,7 @@ function Editor({ initial, onDone }: { initial: Automation | null; onDone: () =>
             </optgroup>
           )}
           <optgroup label="Repos">
-            {s.repos
+            {repos
               .filter((r) => !r.hidden)
               .map((r) => (
                 <option key={r.id} value={`repo:${r.id}`}>

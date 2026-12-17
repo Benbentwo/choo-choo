@@ -1,4 +1,5 @@
-import { Fragment, useEffect, useRef, useState } from 'react'
+import { Fragment, memo, useEffect, useRef, useState } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import type { Repo, Workspace } from '@shared/types'
 import { visiblePrs } from '@shared/prInbox'
 import { moveId, sortWorkspaces, type WorkspaceSort } from '@shared/sidebarOrder'
@@ -26,7 +27,34 @@ import { foldKey, inProject } from '@shared/projects'
 import { buildLabel, sidebarVersion, type BuildInfo } from '@shared/uiComment'
 
 export function Sidebar() {
-  const s = useStore()
+  const s = useStore(
+    useShallow((st) => ({
+      repos: st.repos,
+      workspaces: st.workspaces,
+      chats: st.chats,
+      permissions: st.permissions,
+      groups: st.groups,
+      addons: st.addons,
+      addonPage: st.addonPage,
+      selectedWs: st.selectedWs,
+      panesShown: st.panesShown,
+      draftRepo: st.draftRepo,
+      prsPage: st.prsPage,
+      automationsPage: st.automationsPage,
+      continuePage: st.continuePage,
+      usagePage: st.usagePage,
+      continueQueueLen: st.continueQueue.length,
+      automations: st.automations,
+      prInbox: st.prInbox,
+      historyIndex: st.historyIndex,
+      historyLen: st.history.length,
+      sidebarWidth: st.settings.sidebarWidth,
+      sidebarHidden: st.settings.sidebarHidden,
+      sidebarCollapsed: st.settings.sidebarCollapsed,
+      prsHidden: st.settings.prsHidden,
+      experimentalProjects: st.settings.experimentalProjects
+    }))
+  )
   const queueDrop = useQueueDrop()
   const [showHidden, setShowHidden] = useState(false)
   const [showArchived, setShowArchived] = useState<Record<string, boolean>>({})
@@ -35,9 +63,9 @@ export function Sidebar() {
   const [repoMenu, setRepoMenu] = useState<{ id: string; el: HTMLElement } | null>(null)
   // Right-click menu on an Orchestrator or add-on row.
   const [rowMenu, setRowMenu] = useState<{ x: number; y: number; key: string } | null>(null)
-  const hiddenRows = s.settings.sidebarHidden ?? []
+  const hiddenRows = s.sidebarHidden ?? []
   // With projects on, a project's workspaces list under the project, not under their repo.
-  const projectsOn = !!s.settings.experimentalProjects
+  const projectsOn = !!s.experimentalProjects
   const plain = (w: Workspace) => !projectsOn || !inProject(w, s.groups)
   const rowHidden = (key: string) => hiddenRows.includes(key)
   const hideMenu = (key: string) => (e: React.MouseEvent) => {
@@ -66,9 +94,9 @@ export function Sidebar() {
       onClick: () => void window.api.setRepoHidden(repo.id, !repo.hidden).then(() => useStore.getState().set({ repos: s.repos.map((r) => (r.id === repo.id ? { ...r, hidden: !r.hidden } : r)) }))
     },
     { label: 'Reveal in Finder', onClick: () => void window.api.revealInFinder(repo.path) },
-    { label: 'Manage workspaces…', onClick: () => s.set({ modal: 'settings', settingsTab: 'projects' }) },
+    { label: 'Manage workspaces…', onClick: () => useStore.getState().set({ modal: 'settings', settingsTab: 'projects' }) },
     { kind: 'sep' },
-    { label: 'Remove project…', onClick: () => s.set({ modal: 'remove-repo', removeRepoId: repo.id }) }
+    { label: 'Remove project…', onClick: () => useStore.getState().set({ modal: 'remove-repo', removeRepoId: repo.id }) }
   ]
   const [drag, setDrag] = useState<{ id: string; over: string | null; after: boolean } | null>(null)
   const moveRepo = (id: string, target: string, after: boolean) => {
@@ -80,7 +108,7 @@ export function Sidebar() {
   }
   const headerRef = useRef<HTMLDivElement>(null)
   // The whole list under the Repos header folds, like the Projects section above it.
-  const reposFolded = (s.settings.sidebarCollapsed ?? []).includes(foldKey.repos)
+  const reposFolded = (s.sidebarCollapsed ?? []).includes(foldKey.repos)
   const reposWaiting = s.chats.some((c) => (c.unread || (s.permissions[c.id]?.length ?? 0) > 0) && s.workspaces.some((w) => w.id === c.workspaceId && !w.archived))
   const updateView = (p: Partial<View>) => {
     const v = { ...view, ...p }
@@ -163,7 +191,7 @@ export function Sidebar() {
     { label: 'New project group…', icon: <IconOrchestrator />, onClick: () => editGroup(null) }
   ]
   const hiddenCount = s.repos.filter((r) => r.hidden).length
-  const shownPrs = visiblePrs(s.prInbox?.prs ?? [], s.settings.prsHidden)
+  const shownPrs = visiblePrs(s.prInbox?.prs ?? [], s.prsHidden)
   const toReview = shownPrs.filter((p) => p.roles.includes('review')).length
   // PRs you review that changed for you since you last looked.
   const freshPrs = shownPrs.filter((p) => p.update?.fresh).length
@@ -172,7 +200,7 @@ export function Sidebar() {
   const repoViews = addonViews(s.addons, 'repo')
 
   return (
-    <aside className="relative flex shrink-0 flex-col border-r border-line bg-sidebar" style={{ width: sidebarWidth(s.settings.sidebarWidth) }} data-testid="sidebar">
+    <aside className="relative flex shrink-0 flex-col border-r border-line bg-sidebar" style={{ width: sidebarWidth(s.sidebarWidth) }} data-testid="sidebar">
       <PanelEdge
         side="right"
         min={SIDEBAR.min}
@@ -180,25 +208,25 @@ export function Sidebar() {
         hint={keyLabel('drag far left to hide (⌘B)')}
         onCommit={(w) => savePanelWidth('sidebarWidth', w)}
         onReset={() => savePanelWidth('sidebarWidth', SIDEBAR.def)}
-        onClose={() => s.set({ sidebarOpen: false })}
+        onClose={() => useStore.getState().set({ sidebarOpen: false })}
       />
       {/* macOS draws its window buttons over the first 84px; Linux has a native title bar instead. */}
       <div className={`drag flex h-11 items-center gap-1 pr-2 ${isMac() ? 'pl-[84px]' : 'pl-3'}`}>
-        <button className="no-drag rounded p-1 text-muted hover:bg-hover hover:text-fg" onClick={() => s.set({ sidebarOpen: false })} title={keyLabel('Hide sidebar (⌘B)')}>
+        <button className="no-drag rounded p-1 text-muted hover:bg-hover hover:text-fg" onClick={() => useStore.getState().set({ sidebarOpen: false })} title={keyLabel('Hide sidebar (⌘B)')}>
           <IconSidebar width={16} height={16} />
         </button>
         <div className="flex-1" />
-        <button title={keyLabel('Back (⌘[)')} className="no-drag rounded p-1 text-muted hover:bg-hover hover:text-fg disabled:opacity-30" disabled={s.historyIndex <= 0} onClick={s.back}>
+        <button title={keyLabel('Back (⌘[)')} className="no-drag rounded p-1 text-muted hover:bg-hover hover:text-fg disabled:opacity-30" disabled={s.historyIndex <= 0} onClick={() => useStore.getState().back()}>
           <IconLeft width={16} height={16} />
         </button>
-        <button title={keyLabel('Forward (⌘])')} className="no-drag rounded p-1 text-muted hover:bg-hover hover:text-fg disabled:opacity-30" disabled={s.historyIndex >= s.history.length - 1} onClick={s.forward}>
+        <button title={keyLabel('Forward (⌘])')} className="no-drag rounded p-1 text-muted hover:bg-hover hover:text-fg disabled:opacity-30" disabled={s.historyIndex >= s.historyLen - 1} onClick={() => useStore.getState().forward()}>
           <IconRight width={16} height={16} />
         </button>
       </div>
 
       <nav className="px-2 pb-3">
-        <NavItem icon={<IconHome />} label="Home" active={!s.panesShown && !s.draftRepo && !s.prsPage && !s.automationsPage && !s.continuePage && !s.usagePage} onClick={() => s.selectWorkspace(null)} />
-        <NavItem icon={<IconPlus />} label="Create" onClick={() => s.set({ modal: 'create' })} />
+        <NavItem icon={<IconHome />} label="Home" active={!s.panesShown && !s.draftRepo && !s.prsPage && !s.automationsPage && !s.continuePage && !s.usagePage} onClick={() => useStore.getState().selectWorkspace(null)} />
+        <NavItem icon={<IconPlus />} label="Create" onClick={() => useStore.getState().set({ modal: 'create' })} />
         <NavItem icon={<IconSearch />} label="Search" onClick={() => openPalette()} hint="⌘K" />
         <NavItem
           icon={<IconPR />}
@@ -207,7 +235,7 @@ export function Sidebar() {
           active={s.prsPage && !s.selectedWs}
           onClick={openPrsPage}
           badge={toReview || undefined}
-          actions={freshPrs ? <span className="rounded-full bg-accent px-1.5 text-[11px] font-semibold text-[#1a1b20]" title="PRs you review that changed for you">{freshPrs} new</span> : undefined}
+          actions={freshPrs ? <span className="rounded-full bg-accent px-1.5 text-[11px] font-semibold text-accent-fg" title="PRs you review that changed for you">{freshPrs} new</span> : undefined}
         />
         <NavItem
           icon={<IconUpNext />}
@@ -215,7 +243,7 @@ export function Sidebar() {
           title="Continue work: what starts when your usage window resets"
           active={s.continuePage && !s.selectedWs}
           onClick={openContinuePage}
-          badge={s.continueQueue.length || undefined}
+          badge={s.continueQueueLen || undefined}
           drop={queueDrop}
         />
         <NavItem icon={<IconUsage />} label="Usage" title="Your plan usage over time: windows, limit hits, and where it went" active={s.usagePage && !s.selectedWs} onClick={openUsagePage} />
@@ -303,7 +331,7 @@ export function Sidebar() {
           </div>
         )}
         {visible.length === 0 && (
-          <button onClick={() => s.set({ modal: 'create' })} className="mx-2 mt-2 w-[calc(100%-16px)] rounded-lg border border-dashed border-line px-3 py-4 text-left text-muted hover:border-faint hover:text-fg">
+          <button onClick={() => useStore.getState().set({ modal: 'create' })} className="mx-2 mt-2 w-[calc(100%-16px)] rounded-lg border border-dashed border-line px-3 py-4 text-left text-muted hover:border-faint hover:text-fg">
             Add a repository to get started
           </button>
         )}
@@ -321,7 +349,7 @@ export function Sidebar() {
           const wss = sortWs(s.workspaces.filter((w) => w.repoId === repo.id && !w.archived && !w.groupId && plain(w) && showWs(w))).sort((a, b) => Number(!!b.orchestrator) - Number(!!a.orchestrator))
           const archived = s.workspaces.filter((w) => w.repoId === repo.id && w.archived && !w.orchestrator && plain(w)).sort((a, b) => (b.archivedAt ?? 0) - (a.archivedAt ?? 0))
           const wsIds = wss.filter((w) => !w.orchestrator).map((w) => w.id)
-          const collapsed = (s.settings.sidebarCollapsed ?? []).includes(repo.id)
+          const collapsed = (s.sidebarCollapsed ?? []).includes(repo.id)
           const childIds = new Set(s.workspaces.filter((w) => w.repoId === repo.id && !w.archived && !w.groupId && plain(w)).map((w) => w.id))
           const childCount = wss.filter((w) => !w.orchestrator).length
           const childNeedsYou = collapsed && s.chats.some((c) => childIds.has(c.workspaceId) && (c.unread || (s.permissions[c.id]?.length ?? 0) > 0))
@@ -446,7 +474,7 @@ export function Sidebar() {
         )}
       </div>
 
-      <UpdateBanners openSettings={() => s.set({ modal: 'settings', settingsTab: 'updates' })} />
+      <UpdateBanners openSettings={() => useStore.getState().set({ modal: 'settings', settingsTab: 'updates' })} />
       <div className="border-t border-line">
         <LimitsFooter />
       </div>
@@ -455,7 +483,7 @@ export function Sidebar() {
         <span className="text-[11px]">Choo Choo</span>
         <AppVersion />
         <FooterUpdateButton />
-        <button className="rounded p-1 hover:bg-hover hover:text-fg" title={keyLabel('Settings (⌘,)')} onClick={() => s.set({ modal: 'settings' })}>
+        <button className="rounded p-1 hover:bg-hover hover:text-fg" title={keyLabel('Settings (⌘,)')} onClick={() => useStore.getState().set({ modal: 'settings' })}>
           <IconGear />
         </button>
       </div>
@@ -553,8 +581,34 @@ function PaneSlotIcon({ slot }: { slot: { focused: boolean; side: 'left' | 'righ
 type WsDrag = { id: string; list: string; over: string | null; after: boolean }
 type WsDragProps = { drag: WsDrag | null; start: () => void; over: (after: boolean) => boolean; drop: () => void; end: () => void }
 
-function WsRow({ w, repoName, dnd }: { w: Workspace; repoName?: string; dnd?: WsDragProps }) {
-  const s = useStore()
+const WsRow = memo(function WsRow({ w, repoName, dnd }: { w: Workspace; repoName?: string; dnd?: WsDragProps }) {
+  const { running, unread, asking, blocker, queuedAt, queuedSource, repo, selected, stats } = useStore(
+    useShallow((s) => {
+      let running = false
+      let unread = false
+      let asking = false
+      let blocker = false
+      for (const c of s.chats) {
+        if (c.workspaceId !== w.id) continue
+        if (c.status === 'running') running = true
+        if (c.unread) unread = true
+        if ((s.permissions[c.id]?.length ?? 0) > 0) asking = true
+        if (c.advisorBlocker) blocker = true
+      }
+      const queuedAt = s.continueQueue.findIndex((q) => s.chats.some((c) => c.id === q.chatId && c.workspaceId === w.id))
+      return {
+        running,
+        unread,
+        asking,
+        blocker,
+        queuedAt,
+        queuedSource: queuedAt >= 0 ? s.continueQueue[queuedAt]?.source : undefined,
+        repo: s.repos.find((r) => r.id === w.repoId),
+        selected: s.selectedWs === w.id && s.panesShown,
+        stats: s.stats[w.id]
+      }
+    })
+  )
   const hover = useHoverCard()
   const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null)
   const [editing, setEditing] = useState(false)
@@ -594,14 +648,7 @@ function WsRow({ w, repoName, dnd }: { w: Workspace; repoName?: string; dnd?: Ws
         { label: 'Archive workspace', onClick: () => void archiveWorkspace(w.id) }
       ]
   const dropLine = dnd?.drag?.over === w.id ? (dnd.drag.after ? 'shadow-[0_2px_0_var(--color-accent)]' : 'shadow-[0_-2px_0_var(--color-accent)]') : ''
-  const running = s.chats.some((c) => c.workspaceId === w.id && c.status === 'running')
-  const unread = s.chats.some((c) => c.workspaceId === w.id && c.unread)
-  const asking = s.chats.some((c) => c.workspaceId === w.id && (s.permissions[c.id]?.length ?? 0) > 0)
-  const blocker = s.chats.some((c) => c.workspaceId === w.id && c.advisorBlocker)
-  // Place in Up next (Continue work), for the first queued chat of this workspace.
-  const queuedAt = s.continueQueue.findIndex((q) => s.chats.some((c) => c.id === q.chatId && c.workspaceId === w.id))
-  const queued = queuedAt >= 0 ? s.continueQueue[queuedAt] : undefined
-  const pr = usePrState(w, s.repos.find((r) => r.id === w.repoId))
+  const pr = usePrState(w, repo)
   const slot = usePaneSlot(w.id)
   return (
     <div
@@ -645,10 +692,10 @@ function WsRow({ w, repoName, dnd }: { w: Workspace; repoName?: string; dnd?: Ws
         if (editing) return
         hover.close()
         if (mod(e)) return showView(viewFor(w.id), 'right')
-        s.selectWorkspace(w.id)
+        useStore.getState().selectWorkspace(w.id)
       }}
-      onKeyDown={(e) => !editing && e.key === 'Enter' && s.selectWorkspace(w.id)}
-      className={`group flex h-9 w-full cursor-default items-center gap-2 rounded-md pr-2 ${repoName ? 'pl-2' : 'pl-5'} text-left ${s.selectedWs === w.id && s.panesShown ? 'bg-raised text-fg' : slot ? 'bg-hover/70 text-fg' : 'text-muted hover:bg-hover hover:text-fg'} ${dropLine} ${dnd?.drag?.id === w.id ? 'opacity-50' : ''}`}
+      onKeyDown={(e) => !editing && e.key === 'Enter' && useStore.getState().selectWorkspace(w.id)}
+      className={`group flex h-9 w-full cursor-default items-center gap-2 rounded-md pr-2 ${repoName ? 'pl-2' : 'pl-5'} text-left ${selected ? 'bg-raised text-fg' : slot ? 'bg-hover/70 text-fg' : 'text-muted hover:bg-hover hover:text-fg'} ${dropLine} ${dnd?.drag?.id === w.id ? 'opacity-50' : ''}`}
     >
       {running || naming ? <span className="h-3 w-3 shrink-0 animate-spin rounded-full border-2 border-faint border-t-accent" /> : w.orchestrator ? <IconOrchestrator className="shrink-0" /> : w.stack ? <IconStack className="shrink-0 text-accent" /> : pr?.state === 'MERGED' ? (
         <span className="flex shrink-0" title={`#${pr.number} is merged`}><IconMerged className="text-violet-400" /></span>
@@ -682,9 +729,9 @@ function WsRow({ w, repoName, dnd }: { w: Workspace; repoName?: string; dnd?: Ws
       {slot && <PaneSlotIcon slot={slot} />}
       {asking ? (
         <span className="anim-glow shrink-0 rounded bg-accent/20 px-1 text-[10px] text-accent">needs you</span>
-      ) : queued && !running ? (
-        <span className={`shrink-0 text-[10.5px] ${queued.source === 'paused' ? 'text-amber-400' : 'text-[#60a5fa]'}`} title={queued.source === 'paused' ? `Paused at the usage limit · #${queuedAt + 1} in Up next` : `#${queuedAt + 1} in Up next`}>
-          {queued.source === 'paused' ? '❚❚' : '◷'} #{queuedAt + 1}
+      ) : queuedSource && !running ? (
+        <span className={`shrink-0 text-[10.5px] ${queuedSource === 'paused' ? 'text-amber-400' : 'text-sky-400'}`} title={queuedSource === 'paused' ? `Paused at the usage limit · #${queuedAt + 1} in Up next` : `#${queuedAt + 1} in Up next`}>
+          {queuedSource === 'paused' ? '❚❚' : '◷'} #{queuedAt + 1}
         </span>
       ) : blocker ? (
         <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-del" title="The advisor raised a blocker" />
@@ -694,7 +741,7 @@ function WsRow({ w, repoName, dnd }: { w: Workspace; repoName?: string; dnd?: Ws
       {!w.orchestrator && (
         <>
           <span className="group-hover:hidden">
-            <Stats stats={s.stats[w.id]} />
+            <Stats stats={stats} />
           </span>
           <AddonActions place="workspace-row" repoId={w.repoId} workspaceId={w.id} className="hidden p-0.5 text-faint group-hover:block hover:bg-raised" before={hover.close} />
           <button
@@ -719,7 +766,7 @@ function WsRow({ w, repoName, dnd }: { w: Workspace; repoName?: string; dnd?: Ws
       )}
     </div>
   )
-}
+})
 
 type View = { group: 'project' | 'none'; sort: WorkspaceSort; filteredOut: string[] }
 const VIEW_KEY = 'sidebar-view'
