@@ -10,6 +10,7 @@ import { isClaudeModel, providerOfModel, PROVIDERS } from '@shared/models'
 import type { Workspace } from '@shared/types'
 import { ProjectIcon } from './ProjectIcon'
 import * as L from '@shared/layout'
+import { CHAT_MIN, THREADS } from '@shared/panelWidths'
 import {
   useStore,
   openGroupOrchestrator,
@@ -77,9 +78,15 @@ export function Center({ ws, leaf, framed, focused }: { ws: Workspace; leaf: L.L
   // A project's orchestrator: one chat at a time, picked from the Threads panel instead of tabs.
   const project = isProject(ws)
   const [threadsOpen, setThreadsOpen] = useState(() => localStorage.getItem('threads-panel') !== 'closed')
+  // A pane too narrow for the chat and the Threads panel side by side (a half-width split pane) keeps the
+  // panel out of the chat's way: its toggle opens it expanded instead, and it closes once a thread is picked.
+  const box = useRef<HTMLDivElement>(null)
+  const narrow = useNarrow(box, THREADS.min + CHAT_MIN)
   // Expanded, the Threads panel takes the pane's body in place of the chat.
-  const threadsExpanded = project && threadsOpen && threadsExpandedStore
+  const threadsExpanded = project && (threadsOpen || narrow) && threadsExpandedStore
+  const threadsShown = narrow ? threadsExpanded : threadsOpen
   const toggleThreads = (open: boolean) => {
+    if (narrow) return useStore.getState().set({ threadsExpanded: open })
     setThreadsOpen(open)
     if (!open) useStore.getState().set({ threadsExpanded: false })
     try {
@@ -105,9 +112,9 @@ export function Center({ ws, leaf, framed, focused }: { ws: Workspace; leaf: L.L
   const main = (
     <main className="flex h-full min-w-0 flex-1 flex-col bg-bg">
       {framed ? (
-        <WorkspacePaneHeader ws={ws} leaf={leaf} focused={focused} menu={menu} threads={project ? { open: threadsOpen, toggle: toggleThreads } : undefined} />
+        <WorkspacePaneHeader ws={ws} leaf={leaf} focused={focused} menu={menu} threads={project ? { open: threadsShown, toggle: toggleThreads } : undefined} />
       ) : (
-        <ClassicHeader ws={ws} menu={menu} threads={project ? { open: threadsOpen, toggle: toggleThreads } : undefined} />
+        <ClassicHeader ws={ws} menu={menu} threads={project ? { open: threadsShown, toggle: toggleThreads } : undefined} />
       )}
       <div className="relative min-h-0 flex-1">
         {threadsExpanded ? (
@@ -136,13 +143,27 @@ export function Center({ ws, leaf, framed, focused }: { ws: Workspace; leaf: L.L
       {cloudDialog && active && <RunInCloudDialog chat={active} ws={ws} onClose={() => setCloudDialog(false)} />}
     </main>
   )
-  if (!project || !threadsOpen || threadsExpanded) return main
   return (
-    <div className="flex h-full min-w-0 flex-1">
+    <div ref={box} className="flex h-full min-w-0 flex-1">
       {main}
-      <ThreadsPanel ws={ws} activeId={active?.id} onClose={() => toggleThreads(false)} />
+      {project && threadsOpen && !narrow && !threadsExpanded && <ThreadsPanel ws={ws} activeId={active?.id} onClose={() => toggleThreads(false)} />}
     </div>
   )
+}
+
+/** Whether the element is narrower than `min` pixels, kept up to date as it resizes. */
+function useNarrow(ref: React.RefObject<HTMLElement | null>, min: number): boolean {
+  const [narrow, setNarrow] = useState(false)
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const measure = () => setNarrow(el.getBoundingClientRect().width < min)
+    measure()
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure)
+    ro?.observe(el)
+    return () => ro?.disconnect()
+  }, [ref, min])
+  return narrow
 }
 
 type ThreadsToggle = { open: boolean; toggle: (open: boolean) => void }

@@ -16,8 +16,8 @@ import type { DiscussionTurn } from '@shared/draftDiscussion'
 
 export type Doc = L.Doc
 
-/** Something being dragged onto the panes: a workspace or add-on page from the sidebar, a pane by its header, or a chat, terminal, diff or file tab. */
-export type DragItem = { kind: 'ws'; wsId: string } | { kind: 'addon'; key: string; viewId: string; repoId?: string } | { kind: 'leaf'; leafId: string } | { kind: 'tab'; leafId: string; tabId: string }
+/** Something being dragged onto the panes: a workspace, project thread or add-on page from the sidebar, a pane by its header, or a chat, terminal, diff or file tab. */
+export type DragItem = { kind: 'ws'; wsId: string } | { kind: 'thread'; wsId: string; chatId: string } | { kind: 'addon'; key: string; viewId: string; repoId?: string } | { kind: 'leaf'; leafId: string } | { kind: 'tab'; leafId: string; tabId: string }
   | { kind: 'doc'; leafId: string; groupId: string; doc: L.Doc }
 
 /** Which list the ⌘K palette opens on. */
@@ -426,6 +426,21 @@ export function showView(view: L.PaneView, side?: L.Side) {
   applyLayout(L.show(useStore.getState().layout, view, side))
 }
 
+/**
+ * Shows a project thread: its project's orchestrator workspace (`wsId`) on that chat, in the focused
+ * pane or `side` of it. If a pane already shows the project, that pane switches to the thread.
+ */
+export function showThread(wsId: string, chatId: string, side?: L.Side) {
+  pointAtThread(wsId, chatId)
+  showView(viewFor(wsId), side)
+}
+
+/** Selects the thread before its pane opens, and puts an expanded Threads panel away so the chat shows. */
+function pointAtThread(wsId: string, chatId: string) {
+  useStore.getState().setActiveChat(wsId, chatId)
+  useStore.getState().set({ threadsExpanded: false })
+}
+
 /** Keeps the panes in step after workspaces or chats change. */
 function reconcileLayout() {
   const st = useStore.getState()
@@ -471,12 +486,14 @@ export function setPaneSizes(splitId: string, sizes: number[], save = true) {
   if (l) applyLayout({ ...l, root: L.setSizes(l.root, splitId, sizes) }, { save })
 }
 
-/** A workspace, page or pane was dropped on a pane: in the middle replaces (or swaps), on an edge splits. */
+/** A workspace, thread, page or pane was dropped on a pane: in the middle replaces (or swaps), on an edge splits. */
 export function dropOnLeaf(item: DragItem, targetId: string, side?: L.Side) {
+  // Before reading the layout: this changes it when the thread's project is already in a pane.
+  if (item.kind === 'thread') pointAtThread(item.wsId, item.chatId)
   const l = cur()
   if (!l) return
   if (item.kind === 'leaf') return applyLayout(L.moveLeaf(l, item.leafId, targetId, side))
-  if (item.kind === 'ws') return applyLayout(L.dropView(l, viewFor(item.wsId), targetId, side))
+  if (item.kind === 'ws' || item.kind === 'thread') return applyLayout(L.dropView(l, viewFor(item.wsId), targetId, side))
   if (item.kind === 'addon') return applyLayout(L.dropView(l, { kind: 'addon', key: item.key, viewId: item.viewId, repoId: item.repoId }, targetId, side))
 }
 
