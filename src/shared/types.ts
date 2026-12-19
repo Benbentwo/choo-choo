@@ -701,6 +701,8 @@ export interface Settings extends AppearanceSettings {
   /** Projects: project groups become projects, with threads and a repo › PR tree in the sidebar. On unless turned off
    *  (DEFAULT_SETTINGS); the name is kept from its Experimental days so earlier opt-outs still count. */
   experimentalProjects?: boolean
+  /** Experimental: every workspace chat, on any model, gets its project's memory and may add to it (shared/sharedMemory.ts). Off unless turned on. */
+  experimentalSharedMemory?: boolean
   /** Projects: resolve a thread on its own once every workspace it owns is merged, closed or archived. On unless turned off. */
   autoResolveThreads?: boolean
   /** Continue work: resuming chats when the usage window resets. See shared/continueWork.ts. */

@@ -187,6 +187,7 @@ export const SETTINGS_INDEX: SettingEntry[] = [
   { section: 'telemetry', label: 'Include tool output', keywords: 'privacy otel', needs: 'Shown once Include tool inputs is on.' },
 
   { section: 'projects', label: 'Project threads', hint: 'Orchestrator chats that route work to threads, plus Automations. On by default.', keywords: 'experimental orchestrator threads automations beta flag projects' },
+  { section: 'projects', label: 'Shared memory for every agent (experimental)', hint: "Workspace chats on any model get the project's memory and may add to it. Off by default.", keywords: 'memory shared codex gemini gpt openai google providers experimental flag remember' },
   { section: 'projects', label: 'Resolve finished threads', hint: 'Hide a project thread once all its work is merged or closed.', keywords: 'resolve resolved threads done hide archive auto merged closed' }
 ]
 
