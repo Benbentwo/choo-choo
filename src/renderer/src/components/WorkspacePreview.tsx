@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { showsPrUi } from '@shared/workspaceMode'
 import { createPortal } from 'react-dom'
 import { useShallow } from 'zustand/react/shallow'
 import type { PrInfo, Workspace, WorkspacePreview as Preview } from '@shared/types'
@@ -52,7 +53,7 @@ export function useHoverCard(delay = 350) {
 
 /** The card Conductor shows when you hover a workspace: branch, diff size, status, title, latest message, Create PR and last activity. */
 export function WorkspacePreviewCard({ ws, rect, cardProps, onClose }: { ws: Workspace; rect: DOMRect; cardProps: React.HTMLAttributes<HTMLDivElement>; onClose: () => void }) {
-  const { prVersion, stats, running, asking } = useStore(
+  const { prVersion, stats, running, asking, prUi } = useStore(
     useShallow((s) => {
       let running = false
       let asking = false
@@ -61,7 +62,7 @@ export function WorkspacePreviewCard({ ws, rect, cardProps, onClose }: { ws: Wor
         if (c.status === 'running') running = true
         if ((s.permissions[c.id]?.length ?? 0) > 0) asking = true
       }
-      return { prVersion: s.prVersion[ws.id] ?? 0, stats: s.stats[ws.id], running, asking }
+      return { prVersion: s.prVersion[ws.id] ?? 0, stats: s.stats[ws.id], running, asking, prUi: showsPrUi(ws, s.repos.find((r) => r.id === ws.repoId)) }
     })
   )
   const [preview, setPreview] = useState<Preview | null>(null)
@@ -126,7 +127,7 @@ export function WorkspacePreviewCard({ ws, rect, cardProps, onClose }: { ws: Wor
       <div className="mt-1.5 truncate text-[14px] font-medium text-fg">{ws.title}</div>
       {preview?.snippet && <div className="mt-1 line-clamp-2 text-[12px] text-faint">{preview.snippet}</div>}
       <div className="mt-3 flex items-center">
-        {pr ? (
+        {!prUi ? null : pr ? (
           <button
             className={`flex items-center gap-1.5 rounded-md border border-line px-2.5 py-1 hover:bg-hover ${pr.state === 'MERGED' ? 'text-merged' : pr.state === 'CLOSED' ? 'text-del' : pr.isDraft ? 'text-muted' : 'text-add'}`}
             onClick={() => void window.api.openExternal(pr.url)}

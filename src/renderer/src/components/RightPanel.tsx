@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { showsPrUi } from '@shared/workspaceMode'
 import { useShallow } from 'zustand/react/shallow'
 import { TitleBarSpacer } from './TitleBarSpacer'
 import { createPortal } from 'react-dom'
@@ -53,7 +54,7 @@ const MORE: TabDef[] = [
 ]
 
 export function RightPanel({ ws }: { ws: Workspace }) {
-  const { stats, addons, rightTab, split, reviewCount, bottomOpen, repoName } = useStore(
+  const { stats, addons, rightTab, split, reviewCount, bottomOpen, repoName, prUi } = useStore(
     useShallow((s) => ({
       stats: s.stats[ws.id],
       addons: s.addons,
@@ -61,7 +62,8 @@ export function RightPanel({ ws }: { ws: Workspace }) {
       split: !!s.layout && L.leaves(s.layout).length > 1,
       reviewCount: (s.codeComments[ws.id] ?? []).length,
       bottomOpen: s.bottomOpen,
-      repoName: s.repos.find((r) => r.id === ws.repoId)?.name
+      repoName: s.repos.find((r) => r.id === ws.repoId)?.name,
+      prUi: showsPrUi(ws, s.repos.find((r) => r.id === ws.repoId))
     }))
   )
   const [changes, setChanges] = useState<FileChange[]>([])
@@ -119,8 +121,8 @@ export function RightPanel({ ws }: { ws: Workspace }) {
         )}
         {!ws.orchestrator && <AddonActions place="workspace-header" repoId={ws.repoId} workspaceId={ws.id} className="rounded-md border border-line p-[7px] text-muted hover:bg-hover" />}
         <ExpandButton />
-        <PrButton ws={ws} hasChanges={changes.length > 0} />
-        <MergedActions ws={ws} />
+        {prUi && <PrButton ws={ws} hasChanges={changes.length > 0} />}
+        {prUi && <MergedActions ws={ws} />}
         <PaneClose testId="close-right" onClose={() => closeRightPane(ws)} title={keyLabel('Hide details (⌘⌥B)')} />
       </div>
 

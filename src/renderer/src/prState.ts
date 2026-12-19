@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { showsPrUi } from '@shared/workspaceMode'
 import type { PrInfo, Repo, Workspace } from '@shared/types'
 import { useStore } from './store'
 
@@ -28,7 +29,7 @@ async function limited<T>(fn: () => Promise<T>): Promise<T> {
 export function usePrState(ws: Workspace, repo: Repo | undefined, anyRemote = false): PrInfo | null | undefined {
   const version = useStore((s) => s.prVersion[ws.id] ?? 0)
   const [pr, setPr] = useState(() => cache.get(ws.id)?.pr)
-  const can = !!repo && (anyRemote || !!repo.githubOwner) && !ws.orchestrator && !ws.archived && ws.branch !== repo.defaultBranch
+  const can = !!repo && (anyRemote || !!repo.githubOwner) && showsPrUi(ws, repo) && !ws.orchestrator && !ws.archived && ws.branch !== repo.defaultBranch
   useEffect(() => {
     if (!can) return setPr(undefined)
     const cached = cache.get(ws.id)
