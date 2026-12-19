@@ -187,6 +187,8 @@ export const SETTINGS_INDEX: SettingEntry[] = [
   { section: 'telemetry', label: 'Include tool output', keywords: 'privacy otel', needs: 'Shown once Include tool inputs is on.' },
 
   { section: 'projects', label: 'Project threads', hint: 'Orchestrator chats that route work to threads, plus Automations. On by default.', keywords: 'experimental orchestrator threads automations beta flag projects' },
+  { section: 'projects', label: 'In-place workspaces (experimental)', hint: "Let a project's workspaces work in its own checkout instead of a git worktree. Off by default.", keywords: 'in place worktree checkout no worktree main checkout experimental flag large repo lfs' },
+  { section: 'projects', label: 'New workspaces', hint: 'Per project: a new worktree and branch, or in place in its checkout.', keywords: 'in place worktree workspace mode checkout', needs: 'Shown once In-place workspaces is on.' },
   { section: 'projects', label: 'Resolve finished threads', hint: 'Hide a project thread once all its work is merged or closed.', keywords: 'resolve resolved threads done hide archive auto merged closed' }
 ]
 

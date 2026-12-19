@@ -9,6 +9,7 @@ import type { LinkPreviewResult, SourceOption, WorkspaceSource } from '@shared/t
 import type { Automation } from '@shared/automations'
 import type { Artifact, Chat, ChatItem, FeedbackOptions, FilePreview, PrInfo, PromptCustom, Repo, RepoGroup, Settings, Workspace } from '@shared/types'
 import { diffBase } from '@shared/stack'
+import { archiveKeepsFolder, inPlaceRefusal, inPlaceSourceError, newWorkspaceInPlace, renamesBranch, runsSetup } from '@shared/workspaceMode'
 import { MAX_IMAGE_BYTES, imageMime, isImageFile, type ImageDiff, type ImageSide } from '@shared/images'
 import { orderByIds } from '@shared/sidebarOrder'
 import { editMenuItems } from '@shared/editMenu'
@@ -137,6 +138,7 @@ const workspacesRoot = () => {
 }
 
 function runScript(ws: Workspace, kind: 'setup' | 'run'): boolean {
+  if (kind === 'setup' && !runsSetup(ws)) return false
   const cmd = scriptsFor(ws)[kind]
   if (!cmd) return false
   const id = `${ws.id}:${kind}`
@@ -207,6 +209,7 @@ async function createWorkspace(repoId: string, source?: WorkspaceSource, folders
   const s = store.get()
   const repo = s.repos.find((r) => r.id === repoId)
   if (!repo) throw new Error('Unknown repo')
+  if (newWorkspaceInPlace(s.settings, repo)) return createInPlaceWorkspace(repo, source, folders)
   const prefix = store.get().settings.branchPrefix.trim() || (await git.branchPrefix(repo.path))
   const dir = join(workspacesRoot(), repo.name)
   const name = pickCityName(await namesInUse(repo.path, dir, s.workspaces.filter((w) => w.repoId === repoId).map((w) => w.name), prefix))
@@ -263,6 +266,41 @@ async function createWorkspace(repoId: string, source?: WorkspaceSource, folders
   const chat = newChat(workspace.id)
   if (folders.length) chat.additionalDirectories = [...new Set(folders)]
   runScript(workspace, 'setup')
+  return { workspace, chat, context }
+}
+
+/**
+ * Experimental in-place workspace (shared/workspaceMode.ts): works in the repo's own checkout on whatever
+ * branch is checked out. Makes no worktree or branch, fetches nothing and runs no setup script. Its base is
+ * the commit checked out now, so Changes shows what happened since it started (plus edits already there).
+ */
+async function createInPlaceWorkspace(repo: Repo, source: WorkspaceSource | undefined, folders: string[]) {
+  const refusal = inPlaceSourceError(source)
+  if (refusal) throw new Error(refusal)
+  const s = store.get()
+  const name = pickCityName(new Set(s.workspaces.filter((w) => w.repoId === repo.id).map((w) => w.name)))
+  const branch = (await git.currentBranch(repo.path)) ?? 'HEAD'
+  const baseRef = (await git.git(repo.path, ['rev-parse', 'HEAD']).catch(() => '')).trim() || branch
+  let context: string | undefined
+  if (source?.kind === 'issue') context = gh.issueContext(source.number, await gh.issueText(repo.path, source.number))
+  else if (source?.kind === 'notion') context = notion.connected() ? notion.pageContext(await notion.fetchPage(source.id)) : linkContext('Notion', source.id)
+  else if (source?.kind === 'slack') context = linkContext('Slack', source.url)
+  const workspace: Workspace = {
+    id: randomUUID(),
+    repoId: repo.id,
+    name,
+    branch,
+    ...(source?.kind === 'issue' ? { issueNumber: source.number } : {}),
+    baseRef,
+    path: repo.path,
+    title: name,
+    named: false,
+    createdAt: Date.now(),
+    inPlace: true
+  }
+  s.workspaces.push(workspace)
+  const chat = newChat(workspace.id)
+  if (folders.length) chat.additionalDirectories = [...new Set(folders)]
   return { workspace, chat, context }
 }
 
@@ -389,7 +427,7 @@ async function nameWorkspace(ws: Workspace, prompt: string) {
   store.save()
   const { title, slug } = await suggestName(prompt)
   ws.title = title
-  if (slug) {
+  if (slug && renamesBranch(ws)) {
     const prefix = ws.branch.includes('/') ? ws.branch.slice(0, ws.branch.lastIndexOf('/') + 1) : ''
     const next = `${prefix}${slug}`
     if (next !== ws.branch && (await git.renameBranch(ws.path, ws.branch, next))) ws.branch = next
@@ -1224,8 +1262,8 @@ async function archiveWorkspace(id: string) {
     await remote.bringBack(c, ws, emitChat)
     await desktop.bringBackFromDesktop(c, ws, emitChat)
   }
-  if (ws.orchestrator) {
-    // Lives in the main checkout: never remove that.
+  if (archiveKeepsFolder(ws)) {
+    // Lives in the main checkout (orchestrator, in-place workspace): never remove that.
     ws.archived = true
     ws.archivedAt = Date.now()
     return store.save()
@@ -1389,6 +1427,13 @@ function registerIpc() {
     r.ignoredCommenters = list.length ? list : undefined
     store.save()
   })
+  h('repo:workspaceMode', (id: string, mode: 'worktree' | 'in-place') => {
+    const r = store.get().repos.find((x) => x.id === id)
+    if (!r) return
+    r.workspaceMode = mode === 'in-place' ? 'in-place' : undefined
+    store.save()
+    send('state:changed')
+  })
   h('repo:base', (id: string, branch: string) => {
     const r = store.get().repos.find((x) => x.id === id)
     if (r && branch.trim()) r.defaultBranch = branch.trim()
@@ -1418,7 +1463,7 @@ function registerIpc() {
   h('continue:run', (id: string) => continueWork.runNow(id))
   h('ws:restore', async (id: string) => {
     const ws = findWs(id)
-    if (ws.orchestrator) {
+    if (archiveKeepsFolder(ws)) {
       ws.archived = false
       return store.save()
     }
@@ -1608,6 +1653,8 @@ function registerIpc() {
   // The PR's author pushed: check, fast-forward, or (after a force-push) switch the worktree to the PR's head.
   h('pr:follow', async (id: string, how: 'check' | 'ff' | 'reset') => {
     const ws = await wsForPr(id)
+    const refused = how !== 'check' ? inPlaceRefusal(ws, 'Updating to the PR\'s head') : null
+    if (refused) throw new Error(refused)
     const pr = await gh.prForBranch(ws.path, prRef(ws))
     if (!pr || pr.state !== 'OPEN' || !pr.headRefOid) return null
     const r = await git.followPrHead(ws.path, pr.number, pr.headRefOid, how === 'reset' || how === 'ff' ? how : 'check')
@@ -1684,7 +1731,12 @@ function registerIpc() {
     send('pr:changed', ws.id)
   })
   h('stack:status', (id: string) => stack.status(findWs(id)))
-  h('stack:addLayer', (id: string) => stack.addLayer(findWs(id)))
+  h('stack:addLayer', (id: string) => {
+    const ws = findWs(id)
+    const refused = inPlaceRefusal(ws, 'Stacking PRs')
+    if (refused) throw new Error(refused)
+    return stack.addLayer(ws)
+  })
   h('stack:switch', (id: string, branch: string) => stack.switchLayer(findWs(id), branch))
   h('stack:restack', async (id: string, ontoBase: boolean) => {
     const r = await stack.restack(findWs(id), ontoBase)

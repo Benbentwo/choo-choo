@@ -19,6 +19,7 @@ import { resolveOutputStyle } from '@shared/outputStyle'
 import { onModelReported } from '@shared/modelSwitch'
 import { limitFromEvent, limitFromText, type ChatPause } from '@shared/continueWork'
 import type { InterruptReason } from '@shared/restart'
+import { revertsFiles, snapshotsTurns } from '@shared/workspaceMode'
 import { killLeftovers, killTree, snapshotTree, type Proc } from './processTree'
 import { stoppedText } from '@shared/stop'
 import { SUGGESTION_WAIT_MS, cleanSuggestion, resumesWork, waitsForSuggestion } from '@shared/promptSuggestion'
@@ -452,7 +453,8 @@ export async function send(
           : 'This chat is continuing on your phone. Bring it back first.'
     )
   const now = Date.now()
-  const checkpoint = (await git.snapshot(ws.path)) ?? undefined
+  // In place (experimental) there is no snapshot: it would `git add -A` the person's whole checkout each turn.
+  const checkpoint = snapshotsTurns(ws) ? ((await git.snapshot(ws.path)) ?? undefined) : undefined
   const userItem: ChatItem = {
     id: randomUUID(),
     kind: 'user',
@@ -1047,9 +1049,15 @@ export async function revert(chat: Chat, ws: Workspace, itemId: string): Promise
   const i = list.findIndex((x) => x.id === itemId)
   const item = list[i]
   if (!item || item.kind !== 'user') throw new Error('Can only revert to a message you sent')
-  if (item.checkpoint) await git.restore(ws.path, item.checkpoint)
+  // Restoring runs git reset --hard and git clean: never in a person's own checkout, whatever the item holds.
+  if (revertsFiles(ws) && item.checkpoint) await git.restore(ws.path, item.checkpoint)
   list.splice(i)
-  const note: ChatItem = { id: randomUUID(), kind: 'note', text: 'Reverted files and conversation to before this message', ts: Date.now() }
+  const note: ChatItem = {
+    id: randomUUID(),
+    kind: 'note',
+    text: revertsFiles(ws) ? 'Reverted files and conversation to before this message' : 'Reverted the conversation to before this message. Files were left as they are (in-place workspace)',
+    ts: Date.now()
+  }
   store.upsertItem(chat.id, note)
   chat.forkAt = item.resumeAt ?? null
   chat.lastUuid = item.resumeAt
