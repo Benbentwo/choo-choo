@@ -5,7 +5,7 @@ import { actionTarget, type AddonAction, type AddonActionContext, type AddonActi
 import { defaultProjectFor, type InboxPr, type PrInbox } from '@shared/prInbox'
 import { NO_FILTERS, type PrFilters } from '@shared/prFilters'
 import { modelName } from '@shared/models'
-import type { Automation, AutomationRun } from '@shared/automations'
+import type { Automation, AutomationRun, HeldItem } from '@shared/automations'
 import type { QueueItem, QueueTarget, ResetLog, UsageLimitState } from '@shared/continueWork'
 import { isTheirs, splitSuggestion, type CommentDest, type PrHeadSync, type PrReviewInfo } from '@shared/prReview'
 import type { Interdiff } from '@shared/reviewUpdates'
@@ -81,6 +81,8 @@ interface UI {
   automationsPage: boolean
   automations: Automation[]
   automationRuns: AutomationRun[]
+  /** Items rules are holding until their budget, time or load conditions pass. */
+  automationHeld: HeldItem[]
   /** The Up next (Continue work) page is open. */
   continuePage: boolean
   /** The Usage page is open. */
@@ -220,6 +222,7 @@ export const useStore = create<UI>((set, get) => ({
   usageLimit: null,
   resetLog: [],
   automationRuns: [],
+  automationHeld: [],
   prInbox: readInboxCache(),
   prsFilters: NO_FILTERS,
   artifactTitles: {},
@@ -276,7 +279,7 @@ export const useStore = create<UI>((set, get) => ({
     // A workspace whose diff base moved (its PR was retargeted, or it switched stack layer) needs new stats.
     const before = new Map(get().workspaces.map((w) => [w.id, diffBase(w)]))
     for (const w of s.workspaces) if (before.has(w.id) && before.get(w.id) !== diffBase(w) && !w.archived) void refreshStats(w.id)
-    set({ repos: s.repos, workspaces: s.workspaces, chats: s.chats, settings: s.settings, recentPaths: s.recentPaths ?? [], groups: s.groups ?? [], leftovers: s.leftovers ?? [], automations: s.automations ?? [], automationRuns: s.automationRuns ?? [], continueQueue: s.continueQueue ?? [], usageLimit: s.usageLimit ?? null, resetLog: s.resetLog ?? [] })
+    set({ repos: s.repos, workspaces: s.workspaces, chats: s.chats, settings: s.settings, recentPaths: s.recentPaths ?? [], groups: s.groups ?? [], leftovers: s.leftovers ?? [], automations: s.automations ?? [], automationRuns: s.automationRuns ?? [], automationHeld: s.automationHeld ?? [], continueQueue: s.continueQueue ?? [], usageLimit: s.usageLimit ?? null, resetLog: s.resetLog ?? [] })
     if (!layoutLoaded) {
       layoutLoaded = true
       const saved = L.isLayout(s.settings.layout) ? s.settings.layout : null

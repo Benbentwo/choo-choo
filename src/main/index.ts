@@ -6,7 +6,9 @@ import { closeSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, wr
 import { isAbsolute, relative, resolve } from 'node:path'
 import { saveFile } from './fileSave'
 import type { LinkPreviewResult, SourceOption, WorkspaceSource } from '@shared/types'
-import type { Automation } from '@shared/automations'
+import type { Automation, PrEvent } from '@shared/automations'
+import { workspaceTask, type AutomationAction } from '@shared/automationRules'
+import { REVIEW_PROMPT } from '@shared/reviewPrompts'
 import type { Artifact, Chat, ChatItem, FeedbackOptions, FilePreview, PrInfo, PromptCustom, Repo, RepoGroup, Settings, Workspace } from '@shared/types'
 import { diffBase } from '@shared/stack'
 import { MAX_IMAGE_BYTES, imageMime, isImageFile, type ImageDiff, type ImageSide } from '@shared/images'
@@ -74,6 +76,7 @@ import { originUrl, githubSlug } from './share'
 import { prBranch, type PrInbox } from '@shared/prInbox'
 import { workspaceForPr } from '@shared/workspaceFor'
 import { activeGlobs, normalizeReviewSettings } from '@shared/reviewUpdates'
+import { memoryForReview } from '@shared/reviewLessons'
 import * as interdiff from './interdiff'
 import { linkPreview } from './linkPreview'
 import * as reviewWatch from './reviewWatch'
@@ -989,6 +992,37 @@ async function automationChat(a: Automation): Promise<Chat> {
   return chat
 }
 
+let viewer: string | undefined
+async function viewerLogin(): Promise<string | undefined> {
+  return (viewer ??= await gh.viewerLogin().catch(() => undefined))
+}
+
+/**
+ * An automation's "Open a workspace and start work": a workspace on the PR (one per PR; an open one
+ * is reused), listed under the rule's project, whose agent gets the task. Review it runs the Review
+ * tab's Draft review comments in a review chat, so the drafts land in the Review tab to check and post.
+ */
+async function automationWorkspace(a: Automation, repoId: string, item: PrEvent, action: Extract<AutomationAction, { kind: 'open_workspace' }>): Promise<Workspace> {
+  const { workspace, chat } = await createWorkspace(repoId, item.isPr ? { kind: 'pr', number: item.number } : undefined, [], { reuse: true })
+  const group = a.target.kind === 'project' ? store.get().groups?.find((g) => g.id === (a.target as { groupId: string }).groupId) : undefined
+  // Listed under the project; not "orchestrated", so finishing doesn't wake a project chat.
+  if (group) workspace.orchestratorId ??= group.id
+  const settings = store.get().settings
+  if (action.task === 'review') {
+    const rc = newChat(workspace.id)
+    const memory = normalizeReviewSettings(settings.reviews).useMemory ? memoryForReview(reviewMem.reviewMemory(workspace, store.get())) : ''
+    Object.assign(rc, { title: 'Review', review: true, reviewKind: 'code' }, settings.extras.agents.reviewer ? { model: 'opus' } : {})
+    sendToChat(rc, REVIEW_PROMPT(diffBase(workspace), !!settings.extras.agents.reviewer, memory))
+  } else {
+    const target = agent.isRunning(chat.id) ? newChat(workspace.id) : chat
+    if (!target.rolePicked) Object.assign(target, pickFor('workspace', settings, group), { rolePicked: true })
+    sendToChat(target, workspaceTask(action, item, a.name))
+  }
+  store.save()
+  send('state:changed')
+  return workspace
+}
+
 /** The orchestrator that started a workspace: its project group's, or its repo's. */
 function orchestratorOf(ws: Workspace): Workspace | undefined {
   const all = store.get().workspaces.filter((w) => w.orchestrator && !w.archived)
@@ -1411,6 +1445,7 @@ function registerIpc() {
   h('automation:enable', (id: string, on: boolean) => automations.setEnabled(id, on))
   h('automation:delete', (id: string) => automations.remove(id))
   h('automation:run', (id: string) => automations.runNow(id))
+  h('automation:test', (a: Parameters<typeof automations.test>[0]) => automations.test(a))
   h('continue:add', (chatId: string, prompt: string, top?: boolean) => void continueWork.add(chatId, prompt, { top }))
   h('continue:move', (id: string, to: number) => continueWork.move(id, to))
   h('continue:edit', (id: string, prompt: string) => continueWork.edit(id, prompt))
@@ -2369,6 +2404,38 @@ app.whenReady().then(async () => {
     changed: () => {
       store.save()
       send('state:changed')
+    },
+    loadWatched: (pattern) => gh.watchedItems(pattern),
+    prDetails: async (repo, number) => gh.prDetails(repo, number, await viewerLogin()),
+    viewer: viewerLogin,
+    usage: async () => {
+      const claude = (await subscriptionLimits(store.get().settings.anthropicApiKey ?? '')).find((l) => l.provider === 'claude')
+      if (!claude) return null
+      const pct = (key: string) => claude.windows.find((w) => w.key === `claude:${key}`)?.percent
+      return { fiveHour: pct('five_hour'), week: pct('seven_day') }
+    },
+    runningCount: () => agent.runningCount(),
+    addToProject: async (groupId, repo, clone) => (await addRepoToProject(groupId, repo, { clone })).id,
+    repoIdFor: async (slug) => {
+      for (const r of store.get().repos) if ((await repoSlug(r))?.toLowerCase() === slug.toLowerCase()) return r.id
+      return undefined
+    },
+    openWorkspace: (a, repoId, item, action) => automationWorkspace(a, repoId, item, action),
+    startThread: async (a, text) => {
+      if (a.target.kind !== 'project') throw new Error('Threads need a project')
+      const { workspace } = await openGroupOrchestrator(a.target.groupId)
+      const chat = newThread(workspace, a.name)
+      sendToChat(chat, `[Automation "${a.name}" from Choo Choo, not from the person.]\n\n${text}`)
+      return chat
+    },
+    notify: (title, body) => {
+      if (!store.get().settings.notifications || !Notification.isSupported()) return
+      const n = new Notification({ title, body })
+      n.on('click', () => {
+        win?.show()
+        win?.focus()
+      })
+      n.show()
     }
   })
   let awake: number | null = null

@@ -23,7 +23,7 @@ Start here when you join the project, human or agent. These docs hold what the c
 | [Import from Conductor](prd/conductor-import.md) | Shipped |
 | [Orchestrator](prd/orchestrator.md) | Shipped |
 | [Projects](prd/projects.md) | Shipped, on by default |
-| [Automations](prd/automations.md) | Shipped, on with projects |
+| [Automations](prd/automations.md) | Shipped, on with projects; When/If/Then rules in review |
 | [Shared sessions](prd/shared-sessions.md) | Shipped |
 | [Archive and reflect](prd/archive-and-reflect.md) | Shipped |
 | [Extra agents and advisor](prd/extra-agents.md) | Shipped |
@@ -113,6 +113,7 @@ New feature? Copy [prd/TEMPLATE.md](prd/TEMPLATE.md) to `prd/<feature>.md` and a
 | [0028](decisions/0028-duet-through-remote-control.md) | Claude Duet reaches Choo Choo through a Remote Control session, never an open port |
 | [0029](decisions/0029-artifacts-in-a-claude-ai-web-pane.md) | Claude artifacts show in claude.ai's own page, in a locked-down pane the app never reads |
 | [0030](decisions/0030-retry-mac-runner-shortages.md) | Mac jobs that never get a runner re-run on their own, alternating Apple silicon and Intel |
+| [0031](decisions/0031-automation-rules-act-in-the-app.md) | Automations are When/If/Then rules: conditions and routing run in the app for free, and only actions start agents |
 
 New decision? Copy [decisions/TEMPLATE.md](decisions/TEMPLATE.md) to the next number.
 

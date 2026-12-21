@@ -5,7 +5,7 @@ import type { AlertSound } from './sounds'
 import type { ReflectProposal, ReflectResult } from './reflect'
 import type { UpdateStatus } from './updates'
 import type { InboxPr, PrInbox } from './prInbox'
-import type { Automation, AutomationRun, GithubWatchState } from './automations'
+import type { Automation, AutomationRun, GithubWatchState, HeldItem } from './automations'
 import type { UsageDashboard, UsageHistorySettings, WindowDetail } from './usageHistory'
 import type { ChatPause, ContinueSettings, QueueItem, ResetLog, UsageLimitState } from './continueWork'
 import type { Layout, SavedLayout } from './layout'
@@ -878,6 +878,8 @@ export interface AppState extends WhatsNewSeen {
   automationRuns?: AutomationRun[]
   /** Finding ids each automation already opened a workspace for, by automation id. */
   automationLedger?: Record<string, string[]>
+  /** Items rules are holding until their budget, time or load conditions pass. */
+  automationHeld?: HeldItem[]
   /** Review updates: where each PR you review stood at the last look (shared/reviewWatch.ts). */
   reviewWatch?: ReviewWatchState
   /** New review requests: PRs asking for your review at recent looks (shared/reviewWatch.ts). Unset until the setting is on. */
@@ -1138,6 +1140,8 @@ export interface Api {
   deleteAutomation(id: string): Promise<void>
   /** Starts a run now, whatever the trigger. */
   runAutomation(id: string): Promise<AutomationRun>
+  /** Checks a rule against recent PRs or issues (or right now, for other triggers) without running anything. */
+  testAutomation(a: Partial<Automation> & Pick<Automation, 'trigger' | 'target'>): Promise<{ rows: import('./automationRules').AutomationTestRow[]; note?: string }>
   /** Adds work to Up next for a chat. `top` puts it first. */
   continueAdd(chatId: string, prompt: string, top?: boolean): Promise<void>
   /** Moves an Up next item to a new position. */

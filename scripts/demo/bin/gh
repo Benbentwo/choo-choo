@@ -89,6 +89,31 @@ if (pr && args[0] === 'api' && args.includes('--input') && args.some((a) => /pul
   process.stdout.write(JSON.stringify({ html_url: `https://github.com/${pr.repo}/pull/${pr.number}#pullrequestreview-1` }))
   process.exit(0)
 }
+// `watch`: open issues and PRs per owner/repo for automation rules that watch repos by name
+// (`gh api repos/<owner>/<repo>/issues?…`), already in the shape the app's --jq makes. `viewer` is
+// `gh api user`'s login, and each item's `size` answers `gh api repos/…/pulls/<n>`.
+if (data.watch && args[0] === 'api') {
+  const path = args[1] ?? ''
+  const issues = /^repos\/([^/]+\/[^/]+)\/issues\?/.exec(path)
+  const pull = /^repos\/([^/]+\/[^/]+)\/pulls\/(\d+)$/.exec(path)
+  if (path === 'user') {
+    process.stdout.write(`${data.viewer ?? 'you'}\n`)
+    process.exit(0)
+  }
+  if (issues) {
+    const repo = issues[1]
+    const items = (data.watch[repo] ?? []).map((i) => ({ number: i.number, title: i.title, url: `https://github.com/${repo}/pull/${i.number}`, author: i.author, labels: i.labels ?? [], isPr: i.isPr !== false, isDraft: !!i.draft, repo }))
+    process.stdout.write(JSON.stringify(items))
+    process.exit(0)
+  }
+  if (pull) {
+    const i = (data.watch[pull[1]] ?? []).find((x) => x.number === Number(pull[2]))
+    if (i) {
+      process.stdout.write(JSON.stringify({ base: 'main', additions: i.size ?? 40, deletions: 0, draft: !!i.draft, requested: [] }))
+      process.exit(0)
+    }
+  }
+}
 if (args[0] === 'api' && args[1] === 'graphql') {
   const q = args.find((a) => a.startsWith('query=')) ?? ''
   // One request can hold several searches (`involved` also asks for `assigned`) and the viewer's login.

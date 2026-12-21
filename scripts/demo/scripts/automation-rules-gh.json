@@ -1,0 +1,11 @@
+{
+  "viewer": "you",
+  "watch": {
+    "trailhead/web": [
+      { "number": 512, "title": "Show trail difficulty on the map", "author": "maya-chen", "size": 180 },
+      { "number": 511, "title": "Bump the date picker", "author": "dependabot[bot]", "size": 12 },
+      { "number": 509, "title": "Cache itinerary lookups", "author": "you", "size": 240 },
+      { "number": 507, "title": "Rework the checkout flow", "author": "leo-park", "size": 1460 }
+    ]
+  }
+}

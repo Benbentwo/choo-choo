@@ -1285,6 +1285,63 @@ const scenes = {
       await d.shot?.('prs-sorted')
     }),
 
+  // Automation rules: When a PR opens in a repo, If the author isn't me and half the 5-hour window is
+  // left, Then add it to the project and draft a review. Test this rule checks it against open PRs.
+  'automation-rules': () =>
+    // An API key setting means no plan window to read, so the budget check doesn't wait on the stand-in claude.
+    record('automation-rules', { gh: 'automation-rules-gh.json', settings: { anthropicApiKey: 'demo-no-plan-window' }, opts: { fps: 5, width: 960 } }, async (d) => {
+      const ed = d.page.locator('[data-automation-editor]')
+      // The editor is taller than the window: bring what's next into view before pointing at it.
+      const into = async (el) => {
+        await el.evaluate((n) => n.scrollIntoView({ block: 'center' }))
+        await d.wait(300)
+        return el
+      }
+      const pick = async (label, value) => {
+        const el = await into(ed.getByLabel(label, { exact: true }).last())
+        await d.click(el)
+        await el.selectOption(value)
+        await d.wait(300)
+      }
+      await d.wait(500)
+      await d.click(d.side('Automations'))
+      await d.wait(900)
+      d.startGif()
+      await d.click(d.page.getByRole('button', { name: 'New automation' }))
+      await d.wait(400)
+      await d.type('Review new web PRs', 26)
+      await pick('When', 'github')
+      await pick('GitHub event', 'pr_opened')
+      await d.click(ed.getByLabel('Repos to watch'))
+      await d.type('trailhead/web', 40)
+      await d.wait(400)
+      // If: not my own PRs, not huge, and only with half the 5-hour window left.
+      await pick('Add condition', 'author')
+      await pick('Operator', 'is_not_me')
+      await pick('Add condition', 'size')
+      await d.click(ed.getByLabel('Lines changed value'))
+      await d.type('800', 60)
+      await pick('Add condition', 'budget_5h')
+      await d.wait(600)
+      await d.shot?.('1-if')
+      // Then: route it to the project and draft a review there.
+      await d.click(await into(ed.getByTitle('Remove action').first()))
+      await pick('Add action', 'add_to_project')
+      await pick('Add action', 'open_workspace')
+      await d.wait(900)
+      await d.shot?.('2-then')
+      await d.click(await into(ed.getByRole('button', { name: 'Test this rule' })))
+      await ed.locator('[data-test-results]').getByText(/Would run|No match/).first().waitFor({ timeout: 60_000 })
+      await d.moveTo(await into(ed.locator('[data-test-results]')))
+      await d.wait(2600)
+      await d.shot?.('3-test')
+      await d.click(await into(ed.getByRole('button', { name: 'Create' })))
+      await d.wait(1200)
+      await d.moveTo(await into(d.page.getByText('Review new web PRs').first()))
+      await d.wait(2200)
+      await d.shot?.('4-list')
+    }),
+
   // GitHub links in a reply turn into short pills with a state dot; hovering one shows a small card.
   'link-previews': () =>
     record('link-previews', { script: 'links.json', gh: 'links-gh.json' }, async (d) => {
