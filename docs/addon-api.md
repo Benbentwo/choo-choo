@@ -21,10 +21,11 @@ To ship add-ons, put them in a git repo with a `.claude-plugin/marketplace.json`
   "apiVersion": 1,
   "name": "Workspace board",
   "description": "Every workspace as a card.",
+  "icon": "square-kanban",
   "permissions": ["repos:read", "workspaces:read", "workspaces:start", "storage"],
   "views": [
     { "id": "board", "slot": "app", "title": "Board", "entry": "ui/board.html" },
-    { "id": "repo-board", "slot": "repo", "title": "Board", "entry": "ui/board.html" },
+    { "id": "repo-board", "slot": "repo", "title": "Board", "entry": "ui/board.html", "icon": "ui/icon.svg" },
     { "id": "notes", "slot": "workspace", "title": "Notes", "entry": "ui/notes.html" }
   ]
 }
@@ -34,8 +35,9 @@ To ship add-ons, put them in a git repo with a `.claude-plugin/marketplace.json`
 |---|---|
 | `apiVersion` | The host API version you wrote against. `1` today. A newer number than the app knows is refused with "Needs a newer Choo Choo". |
 | `name`, `description` | Shown in Settings. Default to the plugin's. |
+| `icon` | Optional. Your add-on's icon, drawn in place of the add-on mark wherever the app shows your add-on or its views: the sidebar rows, the pane picker, the chip above a view, Settings. See [Icons](#icons). |
 | `permissions` | What your views may do. People see this list, in plain words, before they turn the add-on on. Ask for more in a later version and the add-on pauses until they review it. |
-| `views` | Up to 8. `id`: lowercase letters, digits, dashes. `title`: at most 40 characters. `entry`: an `.html` file inside the add-on. |
+| `views` | Up to 8. `id`: lowercase letters, digits, dashes. `title`: at most 40 characters. `entry`: an `.html` file inside the add-on. `icon`: optional, the view's own icon when it shouldn't use the add-on's. |
 | `background` | Optional. An `.html` file that runs, unseen, for as long as the add-on is on. See [The background page](#the-background-page). |
 | `tools` | Optional, up to 24. Tools for the orchestrator. See [Tools for the orchestrator](#tools-for-the-orchestrator). |
 | `actions` | Optional, up to 16. Buttons in the app. See [Buttons in the app](#buttons-in-the-app). |
@@ -124,7 +126,7 @@ A handler gets the arguments and `{ repoIds }`, and can use everything `window.c
 
 ## Buttons in the app
 
-An add-on can put buttons in the app's own interface: at the top of a workspace beside its pull request button, on rows in the sidebar, and in the ⌘K palette. You list them in the manifest; the app draws them. Your code never runs in the app's interface, so a button is a title, one of the app's icons, and a place:
+An add-on can put buttons in the app's own interface: at the top of a workspace beside its pull request button, on rows in the sidebar, and in the ⌘K palette. You list them in the manifest; the app draws them. Your code never runs in the app's interface, so a button is a title, an icon, and a place:
 
 ```json
 {
@@ -147,7 +149,7 @@ An add-on can put buttons in the app's own interface: at the top of a workspace 
 |---|---|
 | `id` | Lowercase letters, digits, dashes. Unique in the add-on. |
 | `title` | The tooltip, and the button's name in the palette. At most 40 characters. The app adds "(your add-on's name add-on)". |
-| `icon` | One of `plus`, `import`, `refresh`, `search`, `play`, `check`, `branch`, `pr`, `file`, `folder`, `chart`, `comment`, `eye`, `tool`. |
+| `icon` | One of the app's own: `plus`, `import`, `refresh`, `search`, `play`, `check`, `branch`, `pr`, `file`, `folder`, `chart`, `comment`, `eye`, `tool`. Or any other icon, as in [Icons](#icons). |
 | `place` | Where it shows. See below. |
 | `view` | Optional. The id of one of your views. A press opens that view, then tells it. Without `view`, the press goes to your background page. |
 
@@ -186,6 +188,16 @@ Rules the app keeps:
 - A button without `view` needs a `background` page.
 - Buttons never show on orchestrator chats or archived workspaces.
 - A button can't be hidden, disabled or renamed while the app runs, and it can't carry a count. If a press makes no sense where it happened, say so with `choo.ui.notify` or in the view you open.
+
+## Icons
+
+The add-on, each view and each button can have an icon. An icon is one of:
+
+- **A Lucide icon name**, like `rocket`, `calendar-check` or `square-kanban`. Any icon on [lucide.dev/icons](https://lucide.dev/icons) works, by the name shown there. The app draws it in the theme's colors, like its own icons. Pick this unless you need your logo.
+- **An image inside your add-on**, like `ui/icon.svg`: an `.svg`, `.png`, `.jpg`, `.webp` or `.gif` path relative to the add-on folder, with no `..`. It's shown as it is, at 12 to 15 pixels square, so it doesn't follow the theme: draw it to read on both light and dark backgrounds, and use an SVG or a PNG at least 32 pixels square so it stays sharp. It's loaded like your views' files, never with script.
+- **One of the app's own button icons** (`plus`, `import`, …), which look exactly like the app's.
+
+A view without `icon` uses the add-on's; an add-on without one gets the add-on mark. A name Lucide doesn't have, or an image that won't load, falls back to the add-on mark, so check your icons with Develop add-on…. Icons are only pictures: the tooltip still names your add-on.
 
 ## Theme
 

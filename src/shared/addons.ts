@@ -22,9 +22,34 @@ export interface AddonView {
   title: string
   /** HTML file inside the add-on folder, e.g. `ui/index.html`. */
   entry: string
+  /** The view's own icon, when it shouldn't use the add-on's. See {@link parseAddonIcon}. */
+  icon?: string
 }
 
-/** Icons a button can use. The app draws them, so an add-on's button looks like the app's own. */
+/** Image files an add-on can use as an icon. */
+export const ICON_IMAGE = /\.(svg|png|jpe?g|webp|gif)$/i
+
+/**
+ * Checks an icon from the manifest. An icon is either the name of a Lucide icon (lucide.dev/icons,
+ * like `rocket` or `calendar-check`), which the app draws in the theme's colors, or an image inside
+ * the add-on folder (`ui/icon.svg`, .png, .jpg, .webp, .gif), shown as it is. Returns the icon, or
+ * the problem worded for the add-on's author.
+ */
+export function parseAddonIcon(raw: unknown, what: string): { icon?: string; error?: string } {
+  const v = typeof raw === 'string' ? raw.trim() : ''
+  if (raw === undefined) return {}
+  if (v && v.length <= 200 && ICON_IMAGE.test(v) && safeRelativePath(v)) return { icon: v }
+  if (v && v.length <= 60 && /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/.test(v)) return { icon: v }
+  return { error: `${what}: icon must be a Lucide icon name like "rocket" or an image inside the add-on like "ui/icon.svg" (got ${JSON.stringify(raw)})` }
+}
+
+/** The icon to draw for an add-on, or for one of its views: the view's own, else the add-on's. */
+export const addonIcon = (addon: Pick<AddonInfo, 'manifest'>, view?: Pick<AddonView, 'icon'>): string | undefined => view?.icon ?? addon.manifest?.icon
+
+/**
+ * The app's own icons, by name. A button (or view) can use them so it looks like the app's own;
+ * any other name is a Lucide icon or an image, as for {@link parseAddonIcon}.
+ */
 export const ACTION_ICONS = ['plus', 'import', 'refresh', 'search', 'play', 'check', 'branch', 'pr', 'file', 'folder', 'chart', 'comment', 'eye', 'tool'] as const
 export type AddonActionIcon = (typeof ACTION_ICONS)[number]
 
@@ -47,7 +72,8 @@ export interface AddonAction {
   id: string
   /** The button's tooltip, and its name in the palette. */
   title: string
-  icon: AddonActionIcon
+  /** One of {@link ACTION_ICONS}, a Lucide icon name, or an image inside the add-on. */
+  icon: AddonActionIcon | (string & {})
   place: AddonActionPlace
   /** The id of one of the add-on's views to open. */
   view?: string
@@ -68,6 +94,8 @@ export interface AddonManifest {
   /** Display name; the plugin's name when missing. */
   name?: string
   description?: string
+  /** The add-on's icon, drawn wherever the app shows the add-on or its views. See {@link parseAddonIcon}. */
+  icon?: string
   permissions: string[]
   views: AddonView[]
   /** HTML file that runs, unseen, for as long as the add-on is on. */
@@ -285,8 +313,14 @@ export function parseManifest(raw: unknown): { manifest?: AddonManifest; errors:
     else if (!title) errors.push(`View ${id} needs a title of at most 40 characters`)
     else if (!SLOTS.includes(o.slot as AddonSlot)) errors.push(`View ${id}: slot must be one of ${SLOTS.join(', ')}`)
     else if (!entry || !safeRelativePath(entry) || !/\.html?$/.test(entry)) errors.push(`View ${id}: entry must be an .html file inside the add-on, like ui/index.html`)
-    else views.push({ id, slot: o.slot as AddonSlot, title, entry })
+    else {
+      const icon = parseAddonIcon(o.icon, `View ${id}`)
+      if (icon.error) errors.push(icon.error)
+      else views.push({ id, slot: o.slot as AddonSlot, title, entry, ...(icon.icon ? { icon: icon.icon } : {}) })
+    }
   }
+  const icon = parseAddonIcon(m.icon, 'The add-on')
+  if (icon.error) errors.push(icon.error)
 
   let background: string | undefined
   if (m.background !== undefined) {
@@ -318,7 +352,7 @@ export function parseManifest(raw: unknown): { manifest?: AddonManifest; errors:
 
   if (errors.length) return { errors }
   return {
-    manifest: { apiVersion: m.apiVersion as number, name: str(m.name, 60) ?? undefined, description: str(m.description, 300) ?? undefined, permissions, views, ...(background ? { background } : {}), tools, ...(actions.length ? { actions } : {}) },
+    manifest: { apiVersion: m.apiVersion as number, name: str(m.name, 60) ?? undefined, description: str(m.description, 300) ?? undefined, ...(icon.icon ? { icon: icon.icon } : {}), permissions, views, ...(background ? { background } : {}), tools, ...(actions.length ? { actions } : {}) },
     errors
   }
 }
@@ -345,14 +379,14 @@ function parseActions(raw: unknown, views: AddonView[], hasBackground: boolean, 
     if (!id || !/^[a-z0-9][a-z0-9-]*$/.test(id)) errors.push(`An action's id must be lowercase letters, digits and dashes (got ${JSON.stringify(o.id)})`)
     else if (actions.some((x) => x.id === id)) errors.push(`Two actions are both called ${id}`)
     else if (!title) errors.push(`Action ${id} needs a title of at most 40 characters`)
-    else if (!ACTION_ICONS.includes(o.icon as AddonActionIcon)) errors.push(`Action ${id} needs an icon, one of ${ACTION_ICONS.join(', ')}`)
+    else if (o.icon === undefined || parseAddonIcon(o.icon, '').error) errors.push(`Action ${id} needs an icon: one of ${ACTION_ICONS.join(', ')}, a Lucide icon name like "rocket", or an image inside the add-on like "ui/icon.svg"`)
     else if (!ACTION_PLACES.includes(place)) errors.push(`Action ${id}: place must be one of ${ACTION_PLACES.join(', ')}`)
     else if (o.view !== undefined && !view) errors.push(`Action ${id}: view must be the id of one of this add-on's views (got ${JSON.stringify(o.view)})`)
     else if (place === 'view-row' && (!view || view.slot === 'workspace')) errors.push(`Action ${id}: a view-row button sits on a sidebar row, so it needs the view of an app or repo view`)
     else if (place === 'project-row' && view?.slot === 'workspace') errors.push(`Action ${id}: a project's row has no workspace, so it can't open the workspace view ${view.id}`)
     else if (!view && !hasBackground) errors.push(`Action ${id} opens no view, so it needs a background page to hear about the press: set background or view`)
     else if (actions.filter((x) => x.place === place).length >= maxActions(place)) errors.push(`At most ${maxActions(place)} actions can go in ${place}`)
-    else actions.push({ id, title, icon: o.icon as AddonActionIcon, place, ...(view ? { view: view.id } : {}) })
+    else actions.push({ id, title, icon: parseAddonIcon(o.icon, '').icon!, place, ...(view ? { view: view.id } : {}) })
   }
   return actions
 }

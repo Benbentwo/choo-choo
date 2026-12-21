@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { describePermission, missingGrants, type AddonActionPlace, type AddonDevResult, type AddonInfo, type AddonManifest, type AddonSlot, type AddonSource, type AvailableAddon, type PinStatus, type PinnedAddon } from '@shared/addons'
 import { pinsToSetUp, reportError, useStore } from '../store'
 import { keyLabel } from '../keys'
+import { AddonIcon } from './Addons'
 
 const field = 'rounded-md border border-line bg-bg px-2 py-1 outline-none'
 const DOCS = 'https://github.com/Benbentwo/choo-choo/blob/main/docs/addon-api.md'
@@ -306,6 +307,7 @@ export function AddonSettings() {
         return (
           <div key={a.id} className="border-b border-line px-5 py-3">
             <div className="flex items-center gap-2">
+              <AddonIcon addon={a} icon={a.manifest?.icon} className="shrink-0 text-muted" />
               <span className="font-medium">{a.name}</span>
               <span className="shrink-0 text-[11px] text-faint">
                 {a.version && `v${a.version} · `}
