@@ -1,0 +1,67 @@
+name: Merge SDK bumps
+# Dependabot opens a PR for every new @anthropic-ai/claude-agent-sdk, which carries the Claude Code that agents
+# run (and so which Claude models they know). Those PRs used to wait days for a hand merge. This merges one once
+# every check on it passes, then starts the Beta build, so a new Claude Code reaches beta users within hours.
+#
+# It runs on a schedule rather than on the PR's own events: events Dependabot starts get a read-only token, and
+# a merge made with the job token starts no workflows, so it starts Beta and CI on main itself (workflow_dispatch
+# is the one event the job token may start). It never checks out or runs the PR's code, and it merges only a
+# Dependabot PR that touches nothing but package.json and package-lock.json for the Agent SDK.
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+permissions:
+  actions: write
+  checks: read
+  contents: write
+  pull-requests: write
+  statuses: read
+concurrency:
+  group: sdk-automerge
+  cancel-in-progress: false
+jobs:
+  merge:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+    steps:
+      - name: Merge passing Agent SDK bumps
+        run: |
+          set -euo pipefail
+          merged=0
+          prs=$(gh api "repos/$REPO/pulls?state=open&per_page=100" --jq '.[]
+            | select(.user.login == "dependabot[bot]")
+            | select(.head.repo.full_name == "'"$REPO"'")
+            | select(.head.ref | startswith("dependabot/npm_and_yarn/anthropic-ai/claude-agent-sdk-"))
+            | select(.title | test("^deps: bump @anthropic-ai/claude-agent-sdk from [0-9.]+ to [0-9.]+$"))
+            | select(.draft | not)
+            | "\(.number) \(.head.sha)"')
+          while read -r num sha; do
+            [ -n "${num:-}" ] || continue
+            files=$(gh api "repos/$REPO/pulls/$num/files?per_page=100" --jq '[.[].filename] | sort | join(",")')
+            if [ "$files" != "package-lock.json,package.json" ] && [ "$files" != "package.json" ]; then
+              echo "#$num changes more than the SDK ($files), leaving it for a person"; continue
+            fi
+            runs=$(gh api "repos/$REPO/commits/$sha/check-runs?per_page=100" --jq '.check_runs')
+            if [ "$(jq '[.[] | select(.name == "check" and .conclusion == "success")] | length' <<<"$runs")" = 0 ]; then
+              echo "#$num: CI hasn't passed yet"; continue
+            fi
+            bad=$(jq -r '[.[] | select(.status != "completed" or ((.conclusion // "") | IN("success", "skipped", "neutral") | not)) | "\(.name)=\(.conclusion // .status)"] | join(", ")' <<<"$runs")
+            if [ -n "$bad" ]; then echo "#$num: waiting on or failed: $bad"; continue; fi
+            state=$(gh api "repos/$REPO/commits/$sha/status" --jq 'if .total_count == 0 then "success" else .state end')
+            if [ "$state" != success ]; then echo "#$num: commit status is $state"; continue; fi
+            # sha pins the merge to the commit that passed; a newer push makes it fail instead.
+            if gh api -X PUT "repos/$REPO/pulls/$num/merge" -f merge_method=squash -f sha="$sha" >/dev/null; then
+              echo "Merged #$num"; merged=1
+            else
+              echo "#$num could not be merged (behind main or blocked); Dependabot rebases it and the next run retries"
+            fi
+          done <<<"$prs"
+          echo "merged=$merged" >> "$GITHUB_ENV"
+      - name: Build the beta
+        if: env.merged == '1'
+        run: |
+          gh workflow run ci.yml --repo "$REPO" --ref main
+          gh workflow run beta.yml --repo "$REPO" --ref main -f dry_run=false

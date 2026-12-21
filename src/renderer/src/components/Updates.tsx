@@ -1,7 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { Dialog } from './Dialog'
 import type { Settings } from '@shared/types'
-import { isNewer, type UpdateStatus } from '@shared/updates'
+import { canUpdateInstalledClaude, isNewer, type UpdateStatus } from '@shared/updates'
 import { changeCount, type ReleaseNote } from '@shared/releaseNotes'
 import { busyLine, waitingLine } from '@shared/restart'
 import { reportError } from '../store'
@@ -72,7 +72,9 @@ function claudeLine(c: UpdateStatus['claude']): string {
     case 'available':
       return c.source === 'installed'
         ? `${c.latest} is available`
-        : `${c.latest} is out. The bundled copy updates with Choo Choo releases${c.installedPath ? ', or switch to your installed claude to get it now' : ''}.`
+        : c.choice === 'newest' && c.installedPath
+          ? `${c.latest} is out. Update your installed claude and agents switch to it, or wait for a Choo Choo release.`
+          : `${c.latest} is out. The bundled copy updates with Choo Choo releases${c.installedPath ? ', or switch to your installed claude to get it now' : ''}.`
     case 'updating':
       return 'Running claude update…'
     case 'error':
@@ -180,18 +182,19 @@ export function UpdatesSettings({ settings, save }: { settings: Settings; save: 
           <>
             <div>
               {c.source === 'installed' ? 'Your installed claude' : 'Bundled with Choo Choo'}
+              {c.choice === 'newest' ? ' (the newer of the two)' : ''}
               {c.path ? ` · ${c.path}` : ''}
             </div>
             <div>{claudeLine(c)}</div>
           </>
         }
       >
-        {c.state === 'available' && c.source === 'installed' && (
+        {c.state === 'available' && canUpdateInstalledClaude(c) && (
           <button className={primary} onClick={() => void window.api.updateClaude().catch(reportError)}>
             Update Claude Code
           </button>
         )}
-        {c.state === 'available' && c.source === 'bundled' && c.installedPath && (
+        {c.state === 'available' && c.source === 'bundled' && c.choice !== 'newest' && c.installedPath && (
           <button className={primary} onClick={() => save({ claudeBinary: 'installed' })}>
             Use my installed claude
           </button>
@@ -282,7 +285,7 @@ export function UpdateBanners({ openSettings }: { openSettings: () => void }) {
             {c.source === 'bundled' ? ', bundled with Choo Choo.' : '.'}
           </div>
           <div className="flex gap-2">
-            {c.source === 'installed' ? (
+            {canUpdateInstalledClaude(c) ? (
               <button className={primary} onClick={() => void window.api.updateClaude().catch(reportError)}>
                 Update
               </button>

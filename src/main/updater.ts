@@ -7,15 +7,10 @@ import { canRetryDownload, isNewer, newestVersion, parseVersion, shortUpdateErro
 import { notesBetween, type GithubRelease, type ReleaseNote } from '@shared/releaseNotes'
 import { busyLine } from '@shared/restart'
 import * as store from './store'
-import { claudeSource, installedExecutable } from './claudeBinary'
-import { spawnPlan } from './shell'
+import { binaryVersion, bundledClaudeVersion, claudeSource, installedExecutable, installedClaudeRead, refreshInstalledClaude, runClaude } from './claudeBinary'
 
 const run = exec
-/** Runs your `claude`. On Windows an npm install is a .cmd shim, which only starts through cmd.exe. */
-function runClaude(path: string, args: string[], timeout: number) {
-  const plan = spawnPlan(path, args)
-  return run(plan.file, plan.args, { timeout, shell: plan.shell })
-}
+
 type Send = (channel: string, ...args: unknown[]) => void
 
 const RELEASES = 'https://github.com/Benbentwo/choo-choo/releases'
@@ -237,33 +232,16 @@ export function releaseNotes(): Promise<ReleaseNote[]> {
 
 // ---------- Claude Code ----------
 
-/** The Claude Code version the SDK bundles, from its package.json (its exports map hides that file from require). */
-function bundledClaudeVersion(): string | undefined {
-  try {
-    const pkg = join(dirname(require.resolve('@anthropic-ai/claude-agent-sdk')), 'package.json')
-    return parseVersion(String(JSON.parse(readFileSync(pkg, 'utf8')).claudeCodeVersion ?? ''))
-  } catch {
-    return undefined
-  }
-}
-
-async function binaryVersion(path: string | undefined): Promise<string | undefined> {
-  if (!path) return undefined
-  try {
-    const { stdout } = await runClaude(path, ['--version'], 15_000)
-    return parseVersion(stdout)
-  } catch {
-    return undefined
-  }
-}
-
 /** Reads which Claude Code runs and its version, without asking npm for the latest. */
 async function readClaude() {
+  // A `claude update` outside the app changes which one `newest` picks.
+  await refreshInstalledClaude().catch(() => undefined)
   const { source, path } = claudeSource()
   const current = source === 'bundled' ? (bundledClaudeVersion() ?? (await binaryVersion(path))) : await binaryVersion(path)
   const latest = status.claude.latest
   setClaude({
     source,
+    choice: store.get().settings.claudeBinary,
     path,
     current,
     installedPath: installedExecutable(),
@@ -285,10 +263,14 @@ export function checkClaude(): Promise<void> {
   })().finally(() => (checkingClaude = null)))
 }
 
-/** Runs `claude update` on your installed copy. The bundled one only changes with a Choo Choo update. */
+/**
+ * Runs `claude update` on your installed copy. The bundled one only changes with a Choo Choo update.
+ * With `newest`, updating yours also makes agents switch to it once it passes the bundled copy.
+ */
 export async function updateClaude(): Promise<UpdateStatus> {
-  const { source, path } = claudeSource()
-  if (source !== 'installed' || !path) throw new Error('The bundled Claude Code updates with Choo Choo. Switch to your installed claude to update it on its own.')
+  const { source, path: running } = claudeSource()
+  const path = source === 'installed' ? running : store.get().settings.claudeBinary === 'newest' ? installedExecutable() : undefined
+  if (!path) throw new Error('The bundled Claude Code updates with Choo Choo. Switch to your installed claude to update it on its own.')
   setClaude({ state: 'updating', error: undefined })
   try {
     await runClaude(path, ['update'], 5 * 60 * 1000)
@@ -318,6 +300,7 @@ function scheduled() {
 export function startUpdater(sender: Send, opts: { busy?: () => number } = {}) {
   if (started) return
   started = true
+  void installedClaudeRead()
   send = sender
   if (opts.busy) busy = opts.busy
   if (DEMO_FILE) {

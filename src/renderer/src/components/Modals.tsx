@@ -590,8 +590,9 @@ function SettingsModal({ onClose }: { onClose: () => void }) {
             <Row label="Branch prefix" hint="New workspaces branch as prefix/name. Empty uses your GitHub username.">
               <input className={`${select} w-44`} defaultValue={settings.branchPrefix} placeholder="auto" onBlur={(e) => void save({ branchPrefix: e.target.value })} />
             </Row>
-            <Row label="Claude Code" hint="Which Claude Code runs your agents. Your installed copy uses its own updates and settings. Falls back to the bundled one if it isn't found. Versions are under Updates.">
+            <Row label="Claude Code" hint="Which Claude Code runs your agents. Newest picks your installed claude when it's newer than the bundled one, so new models work right away. Your installed copy uses its own updates and settings. Falls back to the bundled one if it isn't found. Versions are under Updates.">
               <select className={select} value={settings.claudeBinary} onChange={(e) => void save({ claudeBinary: e.target.value as Settings['claudeBinary'] })}>
+                <option value="newest">Newest (bundled or installed)</option>
                 <option value="bundled">Bundled with the app</option>
                 <option value="installed">My installed claude</option>
               </select>

@@ -5,7 +5,7 @@ import { isAbsolute } from 'node:path'
 import type { BackgroundTask, Chat, ChatItem, PermissionDecision, PermissionRequest, Workspace } from '@shared/types'
 import * as store from './store'
 import * as git from './git'
-import { claudeSdkExecutable } from './claudeBinary'
+import { claudeSdkExecutable, installedClaudeRead } from './claudeBinary'
 import { providerAuthHint, runCliProvider } from './provider'
 import { isClaudeModel, providerOfModel } from '@shared/models'
 import { BUILTIN_ADVISOR_TOOL, builtinAdvisorResult, enabledSubagents, expandShortcuts, renderTurn, runAdvisor, steerMessage, systemAppend } from './extras'
@@ -590,6 +590,8 @@ export async function send(
       return
     }
     const sdkMod = await loadSdk()
+    // With Claude Code set to Newest, which binary runs depends on your installed claude's version (read once at launch).
+    await installedClaudeRead()
     const { query } = sdkMod
     const { settings, repos } = store.get()
     const extras = settings.extras

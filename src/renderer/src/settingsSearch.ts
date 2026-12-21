@@ -46,7 +46,7 @@ export const SETTINGS_INDEX: SettingEntry[] = [
   { section: 'general', label: 'Messages sent while Claude works', hint: 'Steer sends now; Queue sends after Claude finishes.', keywords: 'steer queue interrupt follow up' },
   { section: 'general', label: 'Spend cap per message', hint: 'Stop a run once it costs this many dollars.', keywords: 'budget cost dollars limit money' },
   { section: 'general', label: 'Branch prefix', hint: 'New workspaces branch as prefix/name.', keywords: 'git branch name username' },
-  { section: 'general', label: 'Claude Code', hint: 'Bundled with the app or your installed claude.', keywords: 'binary cli installed bundled executable' },
+  { section: 'general', label: 'Claude Code', hint: 'Newest, bundled with the app, or your installed claude.', keywords: 'binary cli installed bundled executable newest newer version new models' },
   { section: 'general', label: 'Anthropic API key', keywords: 'token login sign in sk-ant claude' },
   { section: 'general', label: 'Gemini API key', hint: 'Optional API key for Gemini and Neon.', keywords: 'token login sign in google gemini neon aiza' },
   { section: 'general', label: 'OpenAI API key', hint: 'Optional API key for Codex and Astra.', keywords: 'token login sign in openai codex astra gpt sk' },

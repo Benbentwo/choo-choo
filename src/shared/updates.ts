@@ -24,6 +24,8 @@ export interface AppUpdateStatus {
 export interface ClaudeUpdateStatus {
   /** Which Claude Code agents run: the copy bundled with the app or your installed `claude`. */
   source: 'bundled' | 'installed'
+  /** Settings › General › Claude Code. With `newest`, source is whichever of the two is newer. */
+  choice?: ClaudeBinaryChoice
   path?: string
   current?: string
   latest?: string
@@ -33,6 +35,30 @@ export interface ClaudeUpdateStatus {
   error?: string
   checkedAt?: number
 }
+
+/** newest: your installed `claude` when it's newer than the bundled copy, else the bundled one. */
+export type ClaudeBinaryChoice = 'newest' | 'bundled' | 'installed'
+
+/**
+ * Which Claude Code agents run. `newest` picks your installed `claude` only when its version is known
+ * and newer than the bundled copy, so a Claude Code with a new model works before Choo Choo ships it.
+ */
+export function pickClaude(choice: ClaudeBinaryChoice, installed: { path: string; version?: string } | undefined, bundledVersion: string | undefined): 'bundled' | 'installed' {
+  if (!installed || choice === 'bundled') return 'bundled'
+  if (choice === 'installed') return 'installed'
+  return isNewer(installed.version, bundledVersion) ? 'installed' : 'bundled'
+}
+
+/**
+ * `bundled` was the default before `newest` existed, so a saved `bundled` from then moves to `newest`
+ * once. A `bundled` picked after that stays.
+ */
+export function upgradeClaudeBinary(s: { claudeBinary: ClaudeBinaryChoice; claudeBinaryUpgraded?: boolean }): { claudeBinary: ClaudeBinaryChoice; claudeBinaryUpgraded: true } {
+  return { claudeBinary: !s.claudeBinaryUpgraded && s.claudeBinary === 'bundled' ? 'newest' : s.claudeBinary, claudeBinaryUpgraded: true }
+}
+
+/** Update can run `claude update` on your installed copy: it runs now, or `newest` switches to it once it's newer. */
+export const canUpdateInstalledClaude = (c: Pick<ClaudeUpdateStatus, 'source' | 'choice' | 'installedPath'>) => c.source === 'installed' || (c.choice === 'newest' && !!c.installedPath)
 
 export interface UpdateStatus {
   app: AppUpdateStatus

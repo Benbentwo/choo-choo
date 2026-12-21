@@ -1,7 +1,7 @@
 import { query } from '@anthropic-ai/claude-agent-sdk'
 import { tmpdir } from 'node:os'
 import type { ModelDetails, ModelId } from '@shared/types'
-import { claudeSdkExecutable } from './claudeBinary'
+import { claudeSdkExecutable, installedClaudeRead } from './claudeBinary'
 
 const ALIASES: ModelId[] = ['opus', 'fable', 'sonnet', 'haiku']
 let cached: Promise<Partial<Record<ModelId, ModelDetails>>> | null = null
@@ -31,6 +31,7 @@ export function cliOutputStyles() {
 
 /** Starts an idle Claude Code session, asks it one thing, then stops it. */
 async function probe<T>(settingSources: string[], ask: (q: any) => Promise<T>): Promise<T> {
+  await installedClaudeRead() // ask the Claude Code agents will run (Newest depends on its version)
   let release!: () => void
   const gate = new Promise<void>((r) => (release = r))
   async function* idle() {

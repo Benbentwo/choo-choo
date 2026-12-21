@@ -19,7 +19,9 @@ On 2026-11-25 Ben asked for an "auto-download new updates" setting, with restart
 
 On 2026-12-02 Ben asked that the "Update available" card (an update not yet downloaded) be dismissible as well.
 
-Agents run the real Claude Code binary. By default it's the copy bundled with the Agent SDK; Settings can pick your installed `claude` instead. Before this, only signed builds could find app updates, and nothing showed the Claude Code version.
+On 2026-12-21 a new model (Opus 5.6) came out and the bundled Claude Code didn't know it yet, because SDK bumps waited days for a hand merge. Ben asked for new models to work automatically from then on.
+
+Agents run the real Claude Code binary. By default it's the newer of the copy bundled with the Agent SDK and your installed `claude`; Settings can pin either one. Before this, only signed builds could find app updates, and nothing showed the Claude Code version.
 
 ## Goals
 
@@ -27,13 +29,14 @@ Agents run the real Claude Code binary. By default it's the copy bundled with th
 - Hear about a new Choo Choo release, and install it, whether the build is signed, unsigned, or installed by Homebrew.
 - Hear about a new Claude Code release, and update an installed `claude` from the app.
 - Turn each automatic check on or off.
+- Get new Claude models without waiting for someone: a new Agent SDK reaches Beta within hours, and a newer installed `claude` is used at once.
 - Pick an update channel: Stable (published releases) or Beta (a signed build of every merge to main).
 - See what an update brings before restarting into it: every release between your version and the new one, in plain words.
 - Never lose a running chat to an update. The restart waits for running chats, and a turn that a restart, quit or crash cuts off picks up again when the app opens.
 
 ## Non-goals
 
-- Updating the bundled Claude Code on its own. It changes only with a Choo Choo release (it's inside the signed app).
+- Updating the bundled Claude Code on its own. It changes only with a Choo Choo release (it's inside the signed app); Newest covers the gap with your installed `claude`.
 - Keeping a turn alive across the restart. The agent's Claude Code process is a child of the app and stops with it; what survives is the session on disk, which the next launch resumes (decision 0021).
 - Restarting terminals and Run scripts. They stop with the app, as before.
 
@@ -63,7 +66,7 @@ Settings > Updates has an **Update channel** menu (Stable or Beta, Stable by def
 2. Signed builds download the update in place and offer "Restart to update". With Auto-download off they stop at "Download update". Turning it back on starts a pending download.
 3. Unsigned builds offer `brew upgrade --cask choo-choo` (then relaunch) when Homebrew installed the app, otherwise the release page.
 4. The Claude Code version comes from the SDK's `claudeCodeVersion` (bundled) or `claude --version` (installed), compared with `@anthropic-ai/claude-code` on npm.
-5. An installed `claude` updates with `claude update`. A bundled one that's behind offers switching to the installed `claude` when one exists.
+5. An installed `claude` updates with `claude update`. A bundled one that's behind offers switching to the installed `claude` when one exists, or with Newest, updating the installed one (agents then switch to it).
 6. On Beta, the app checks the newest of the recent releases, prereleases included, skipping any that lack this platform's update file (`latest-mac.yml`, `latest.yml`, `latest-linux.yml`), and the updater may download prereleases. On Stable, only the release marked Latest. The updater downloads from exactly the release the check found, not whichever tag GitHub's feed lists first.
 7. Never downgrade. Switching from Beta to Stable keeps the beta build until a stable release is newer than it.
 8. Every merge to main that changes more than docs publishes a signed, notarized prerelease `v<next>-beta.<run>`, where `<next>` is Release Drafter's next version. It's a draft until all files are uploaded, and it isn't published unless the Mac, Windows and Linux update files are all there. `<next>` comes from Release Drafter's stable draft only, never a leftover beta draft. Only the 10 newest betas are kept, and beta drafts left by cancelled runs are removed.
@@ -75,6 +78,8 @@ Settings > Updates has an **Update channel** menu (Stable or Beta, Stable by def
 14. On launch, each interrupted chat whose workspace still exists, isn't archived and isn't continuing elsewhere (phone, cloud, Claude desktop) gets the resume message as a new turn in its own session (`resume` with its session id; Codex chats resume their thread). Out of usage, it joins the top of Up next instead. With the setting off, it gets a note.
 15. Beta release notes list every PR merged since the previous beta, since a newer merge cancels a beta build in progress and docs-only merges don't build. Path labels (`docs`, `ci`, `dependencies`, `tests`) only go on PRs that change nothing else, so a feature that touches a workflow or `package.json` stays out of the Maintenance section of the stable notes.
 16. A failed in-app download shows one short line (for example "net::ERR_CONNECTION_RESET") and never claims the build is unsigned. A signed build keeps updating in place: the button becomes **Try again**, which restarts the download in the app, with a **Release page** button beside it. Only a release with no update file for this build (an `update-not-available` answer or a "Cannot find latest-mac.yml" error) sends Download to the release page.
+17. Settings › General › Claude Code is **Newest** by default: agents run your installed `claude` when its `claude --version` is newer than the bundled copy, else the bundled one. The installed version is read at launch (new chats and the model list wait for that read) and on every Claude Code check. Unknown versions keep the bundled copy. **Bundled** and **My installed claude** pin one. A `bundled` saved before Newest existed (the old default) moves to Newest once (`claudeBinaryUpgraded`).
+18. Dependabot's Agent SDK PRs merge themselves: the hourly Merge SDK bumps workflow squash-merges a Dependabot PR that changes only `package.json`/`package-lock.json` for the SDK once its `check` job and every other check pass, then starts CI and a published Beta build on main (a merge made with the job token starts no workflows on its own).
 
 ## Design
 
@@ -88,7 +93,8 @@ Settings > Updates has an **Update channel** menu (Stable or Beta, Stable by def
 - `src/main/updater.ts` takes a `busy` count from `agent.runningCount()`; `installAppUpdate({ now })` and `cancelRestart()` drive the wait. `agent.markInterrupted()` runs in `before-quit`; `resumeInterrupted()` in `src/main/index.ts` runs 3 seconds after launch. `store.load()` marks chats still saved as running.
 - `AppUpdateStatus.running` and `restartWhenIdle` carry the wait to the UI.
 - [`.github/workflows/beta.yml`](../../.github/workflows/beta.yml): runs after Release Drafter on each push to main, creates a draft prerelease, builds with `--publish never` and uploads the dmg, zips, blockmaps and `latest-mac.yml` with `gh` under hyphenated names (GitHub would turn the space in `Choo Choo-…zip` into a dot, and the yml names `Choo-Choo-…zip`) (electron-builder's own publishing once made a second, published release under the same tag with half the files), checks signing, publishes once every update file, and every file those list, is there, prunes old betas and stray beta drafts. Manual runs are dry runs by default. Why prereleases and not drafts: [decision 0015](../decisions/0015-beta-channel-uses-prereleases.md).
-- Dependabot opens a PR for each new Agent SDK; merging it and releasing ships the newer bundled Claude Code.
+- Dependabot opens a PR for each new Agent SDK; [`.github/workflows/sdk-automerge.yml`](../../.github/workflows/sdk-automerge.yml) merges it once its checks pass and starts the Beta build. A stable release still ships it to Stable users. See [decision 0033](../decisions/0033-new-claude-models-without-a-hand-merge.md).
+- [`src/main/claudeBinary.ts`](../../src/main/claudeBinary.ts): `claudeSource()` picks the binary with `pickClaude` (`src/shared/updates.ts`) from the cached installed version (`refreshInstalledClaude`, `installedClaudeRead`).
 
 ## Compliance, privacy and security
 

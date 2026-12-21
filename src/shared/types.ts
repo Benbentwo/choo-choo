@@ -3,7 +3,7 @@ export type { ModelId, ModelProvider } from './models'
 import { DEFAULT_APPEARANCE, type AppearanceSettings } from './themes'
 import type { AlertSound } from './sounds'
 import type { ReflectProposal, ReflectResult } from './reflect'
-import type { UpdateStatus } from './updates'
+import type { ClaudeBinaryChoice, UpdateStatus } from './updates'
 import type { InboxPr, PrInbox } from './prInbox'
 import type { Automation, AutomationRun, GithubWatchState, HeldItem } from './automations'
 import type { UsageDashboard, UsageHistorySettings, WindowDetail } from './usageHistory'
@@ -650,8 +650,13 @@ export interface Settings extends AppearanceSettings {
    * would be lost) and drop it from the Archived list, so its name can be used again.
    */
   archiveDeleteBranches?: boolean
-  /** Which Claude Code to run: the copy bundled with the app, or the `claude` you installed. */
-  claudeBinary: 'bundled' | 'installed'
+  /**
+   * Which Claude Code to run: the copy bundled with the app, the `claude` you installed, or (newest,
+   * the default) whichever of the two is newer, so new models work before a Choo Choo release has them.
+   */
+  claudeBinary: ClaudeBinaryChoice
+  /** Set once `bundled` saved before `newest` existed has been moved to `newest` (see store.load). */
+  claudeBinaryUpgraded?: boolean
   /** Check GitHub Releases for new Choo Choo versions. Checking by hand still works when off. */
   checkAppUpdates: boolean
   /** Signed builds download a found update right away. Off: they wait for Download update. Restarting always waits for you. */
@@ -847,7 +852,8 @@ export const DEFAULT_SETTINGS: Settings = {
   autoSave: true,
   artifactLinksInApp: true,
   experimentalProjects: true,
-  claudeBinary: 'bundled',
+  claudeBinary: 'newest',
+  claudeBinaryUpgraded: true,
   checkAppUpdates: true,
   autoDownloadUpdates: true,
   updateChannel: 'stable',

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { canRetryDownload, compareVersions, isNewer, newestVersion, parseVersion, shortUpdateError, updateFile } from '../src/shared/updates'
+import { canRetryDownload, canUpdateInstalledClaude, compareVersions, isNewer, newestVersion, parseVersion, pickClaude, shortUpdateError, updateFile, upgradeClaudeBinary } from '../src/shared/updates'
 
 describe('parseVersion', () => {
   it('reads claude --version output and release tags', () => {
@@ -67,5 +67,43 @@ describe('updateFile', () => {
     expect(updateFile('darwin')).toBe('latest-mac.yml')
     expect(updateFile('linux')).toBe('latest-linux.yml')
     expect(updateFile('win32')).toBe('latest.yml')
+  })
+})
+
+describe('pickClaude', () => {
+  const mine = (version?: string) => ({ path: '/usr/local/bin/claude', version })
+  it('newest runs your installed claude only when it is newer than the bundled one', () => {
+    expect(pickClaude('newest', mine('2.1.360'), '2.1.354')).toBe('installed')
+    expect(pickClaude('newest', mine('2.1.354'), '2.1.354')).toBe('bundled')
+    expect(pickClaude('newest', mine('2.1.300'), '2.1.354')).toBe('bundled')
+  })
+  it('newest keeps the bundled one when a version is unknown or nothing is installed', () => {
+    expect(pickClaude('newest', mine(undefined), '2.1.354')).toBe('bundled')
+    expect(pickClaude('newest', mine('2.1.360'), undefined)).toBe('bundled')
+    expect(pickClaude('newest', undefined, '2.1.354')).toBe('bundled')
+  })
+  it('bundled and installed ignore versions', () => {
+    expect(pickClaude('bundled', mine('9.0.0'), '2.1.354')).toBe('bundled')
+    expect(pickClaude('installed', mine('1.0.0'), '2.1.354')).toBe('installed')
+    expect(pickClaude('installed', undefined, '2.1.354')).toBe('bundled')
+  })
+})
+
+describe('upgradeClaudeBinary', () => {
+  it('moves the old bundled default to newest once', () => {
+    expect(upgradeClaudeBinary({ claudeBinary: 'bundled' })).toEqual({ claudeBinary: 'newest', claudeBinaryUpgraded: true })
+    expect(upgradeClaudeBinary({ claudeBinary: 'installed' })).toEqual({ claudeBinary: 'installed', claudeBinaryUpgraded: true })
+  })
+  it('keeps bundled when picked after the upgrade', () => {
+    expect(upgradeClaudeBinary({ claudeBinary: 'bundled', claudeBinaryUpgraded: true })).toEqual({ claudeBinary: 'bundled', claudeBinaryUpgraded: true })
+  })
+})
+
+describe('canUpdateInstalledClaude', () => {
+  it('offers claude update when yours runs, or when newest would switch to it', () => {
+    expect(canUpdateInstalledClaude({ source: 'installed' })).toBe(true)
+    expect(canUpdateInstalledClaude({ source: 'bundled', choice: 'newest', installedPath: '/usr/local/bin/claude' })).toBe(true)
+    expect(canUpdateInstalledClaude({ source: 'bundled', choice: 'newest' })).toBe(false)
+    expect(canUpdateInstalledClaude({ source: 'bundled', choice: 'bundled', installedPath: '/usr/local/bin/claude' })).toBe(false)
   })
 })
