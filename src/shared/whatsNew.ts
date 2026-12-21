@@ -171,6 +171,13 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   },
   {
     version: '0.5.1',
+    id: 'automation-rules',
+    title: 'Automations as When, If, Then rules',
+    body: 'Route PRs on their own: when a PR opens in a repo you name, if the author, size or your 5-hour window match, add it to a project and have an agent draft a review. Test this rule shows what it would do first.',
+    gif: 'automation-rules.gif'
+  },
+  {
+    version: '0.5.1',
     id: 'train-sounds',
     title: 'Train sounds when an agent needs you',
     body: 'Settings › General has a sound for when an agent finishes and one for when it needs you: a steam whistle, choo choo, a diesel horn, a crossing bell or a station chime. Play hears it first.',

@@ -1,4 +1,5 @@
 import type { InboxPr } from './prInbox'
+import type { AutomationAction, Condition } from './automationRules'
 
 /**
  * Automations: a check that runs on a schedule, on a GitHub event, or when the person presses
@@ -16,8 +17,12 @@ export type AutomationTrigger =
   | { kind: 'daily'; at: string; weekdaysOnly?: boolean }
   /** Once a week on `day` (0 Sunday to 6 Saturday) at `at`. */
   | { kind: 'weekly'; day: number; at: string }
-  /** `label` only applies to issue_opened and pr_opened: only items with that label count. */
-  | { kind: 'github'; event: GithubEvent; label?: string }
+  /**
+   * `label` only applies to issue_opened and pr_opened: only items with that label count.
+   * `repos` (owner/repo or owner/*) also only applies to those two: watch these GitHub repos instead
+   * of the target's own, so a rule can route PRs from repos that aren't in Choo Choo yet.
+   */
+  | { kind: 'github'; event: GithubEvent; label?: string; repos?: string[] }
   /** Only when the person presses Run now. */
   | { kind: 'manual' }
   /** Each time the plan's usage window resets after running out (Continue work). */
@@ -37,6 +42,14 @@ export interface Automation {
   maxFindings: number
   enabled: boolean
   createdAt: number
+  /** If: checks on the event's fields and on budget, time and load. Empty or missing means always. */
+  conditions?: Condition[]
+  /** Whether every condition must pass (default) or any one. */
+  match?: 'all' | 'any'
+  /** Then: what to do, in order, for each matching item. Missing means today's single "Ask the chat" with `prompt`. */
+  actions?: AutomationAction[]
+  /** When only a budget, time or agents condition fails: hold the item and try again (default), or drop it. */
+  whenBlocked?: 'wait' | 'skip'
   /** When it last started a run. */
   lastRunAt?: number
   /** Next scheduled run, for schedule triggers. */
@@ -124,7 +137,8 @@ export function describeTrigger(t: AutomationTrigger): string {
       return `${DAYS[t.day] ?? 'Monday'}s ${t.at}`
     case 'github': {
       const base = GITHUB_EVENTS.find((e) => e.id === t.event)?.label ?? 'GitHub event'
-      return t.label && isRepoEvent(t.event) ? `${base} (${t.label})` : base
+      const where = isRepoEvent(t.event) && t.repos?.length ? ` in ${t.repos.join(', ')}` : ''
+      return `${base}${where}${t.label && isRepoEvent(t.event) ? ` (${t.label})` : ''}`
     }
     case 'manual':
       return 'Only when run by hand'
@@ -147,6 +161,17 @@ export interface PrEvent {
   key: string
   /** Labels on the issue or PR, for new-issue and new-PR events. */
   labels?: string[]
+  /** GitHub login of who opened it, when known. */
+  author?: string
+  /** True for a pull request, false for an issue. */
+  isPr?: boolean
+  isDraft?: boolean
+  /** The branch a PR merges into. */
+  base?: string
+  /** Lines added plus deleted, for PRs. */
+  size?: number
+  /** The person is asked to review directly, not only through a team. */
+  requestedDirectly?: boolean
 }
 
 /** What the poller remembers between polls, kept in state.json so a restart doesn't refire. */
@@ -159,7 +184,25 @@ export interface GithubWatchState {
   decision: Record<string, string | null>
   /** Highest issue or PR number seen per repo id, for new-issue and new-PR events. */
   latest?: Record<string, number>
+  /** Items seen per watched GitHub repo pattern (owner/repo or owner/*), for rules that name their repos. */
+  watched?: Record<string, string[]>
 }
+
+/** An item a rule is holding until its budget, time or load conditions pass (When blocked: Wait). */
+export interface HeldItem {
+  automationId: string
+  /** The PR or issue; missing for triggers without one (a schedule held for budget). */
+  item?: PrEvent
+  /** Why it would have run. */
+  reason: string
+  since: number
+  /** The conditions holding it, as they read. */
+  blockedBy: string[]
+}
+
+/** How long a held item waits before it is dropped. */
+export const HOLD_MS = 24 * 3_600_000
+export const HELD_LIMIT = 200
 
 /** An issue or PR from a repo's issue list, newest first. */
 export interface RepoItem {
@@ -169,6 +212,9 @@ export interface RepoItem {
   author: string
   labels: string[]
   isPr: boolean
+  /** owner/repo, when the list spans repos (an owner/* watch). */
+  repo?: string
+  isDraft?: boolean
 }
 
 /**
@@ -189,7 +235,10 @@ export function diffRepoItems(repo: string, prevLatest: number | undefined, item
       url: i.url,
       detail: `${i.isPr ? 'PR' : 'issue'} opened by ${i.author}${i.labels.length ? ` [${i.labels.join(', ')}]` : ''}`,
       key: `${i.isPr ? 'pr' : 'issue'}:${repo}#${i.number}`,
-      labels: i.labels
+      labels: i.labels,
+      author: i.author,
+      isPr: i.isPr,
+      ...(i.isDraft !== undefined ? { isDraft: i.isDraft } : {})
     }))
   return { events, latest: top }
 }
@@ -202,6 +251,11 @@ export function reviewUpdateEvents(updates: { pr: InboxPr; reasons: { label: str
     number: pr.number,
     title: pr.title,
     url: pr.url,
+    author: pr.author,
+    isPr: true,
+    isDraft: pr.isDraft,
+    base: pr.baseRefName,
+    size: pr.additions + pr.deletions,
     detail: `changed for you since your review: ${reasons.map((r) => r.label).join(', ')}`,
     key: `review_update:${pr.repo}#${pr.number}:${reasons.map((r) => r.key).sort().join('|')}`
   }))
@@ -217,11 +271,22 @@ const prKey = (p: InboxPr) => `${p.repo}#${p.number}`
  * things stand, so turning on an automation doesn't fire for every PR already open.
  */
 export function diffInbox(prev: GithubWatchState | undefined, prs: InboxPr[]): { events: PrEvent[]; next: GithubWatchState } {
-  const next: GithubWatchState = { review: [], checks: {}, decision: {}, ...(prev?.latest ? { latest: prev.latest } : {}) }
+  const next: GithubWatchState = { review: [], checks: {}, decision: {}, ...(prev?.latest ? { latest: prev.latest } : {}), ...(prev?.watched ? { watched: prev.watched } : {}) }
   const events: PrEvent[] = []
   for (const p of prs) {
     const k = prKey(p)
-    const base = { repo: p.repo, number: p.number, title: p.title, url: p.url }
+    const base = {
+      repo: p.repo,
+      number: p.number,
+      title: p.title,
+      url: p.url,
+      author: p.author,
+      isPr: true,
+      isDraft: p.isDraft,
+      base: p.baseRefName,
+      size: p.additions + p.deletions,
+      ...(p.requestedDirectly !== undefined ? { requestedDirectly: p.requestedDirectly } : {})
+    }
     if (p.roles.includes('review')) {
       next.review.push(k)
       if (prev && !prev.review.includes(k)) events.push({ ...base, event: 'review_requested', detail: `${p.author} asks for your review`, key: `review:${k}:${p.updatedAt}` })
@@ -238,6 +303,28 @@ export function diffInbox(prev: GithubWatchState | undefined, prs: InboxPr[]): {
   }
   return { events, next }
 }
+
+/** A PR from the inbox as the event a rule sees, for Test this rule. */
+export function inboxEvent(p: InboxPr, event: GithubEvent): PrEvent {
+  return {
+    event,
+    repo: p.repo,
+    number: p.number,
+    title: p.title,
+    url: p.url,
+    detail: '',
+    key: `${event}:${p.repo}#${p.number}`,
+    author: p.author,
+    isPr: true,
+    isDraft: p.isDraft,
+    base: p.baseRefName,
+    size: p.additions + p.deletions,
+    ...(p.requestedDirectly !== undefined ? { requestedDirectly: p.requestedDirectly } : {})
+  }
+}
+
+/** The PR inbox roles an inbox event comes from. */
+export const inboxRole = (e: GithubEvent): 'review' | 'mine' => (e === 'review_requested' || e === 'review_update' ? 'review' : 'mine')
 
 /** The finding id the run should use for a PR event, so a later run sees it was handled. */
 export const prFindingId = (e: PrEvent) => e.key

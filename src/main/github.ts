@@ -215,6 +215,43 @@ export async function recentIssues(cwd: string): Promise<RepoItem[]> {
   return JSON.parse(stdout || '[]') as RepoItem[]
 }
 
+const ITEM_JQ = '{number, title, url: .html_url, author: (.user.login // "ghost"), labels: [.labels[].name], isPr: (.pull_request != null), isDraft: (.draft // false), repo: (.repository_url | sub(".*/repos/"; ""))}'
+
+/**
+ * Open issues and PRs a rule watches, newest first: one repo (owner/repo) from its issue list, or
+ * every repo of an owner (owner/*) through issue search, which tries org: then user:.
+ */
+export async function watchedItems(pattern: string): Promise<RepoItem[]> {
+  const [owner, name] = pattern.split('/')
+  if (!/^[\w.-]+$/.test(owner) || !(name === '*' || /^[\w.-]+$/.test(name))) throw new Error(`Not a repo: ${pattern}`)
+  if (name !== '*') {
+    const { stdout } = await exec('gh', ['api', `repos/${owner}/${name}/issues?state=open&sort=created&direction=desc&per_page=30`, '--jq', `[.[] | ${ITEM_JQ}]`], { timeout: 20_000, maxBuffer: 4 * 1024 * 1024 })
+    return JSON.parse(stdout || '[]') as RepoItem[]
+  }
+  const search = (q: string) =>
+    exec('gh', ['api', '-X', 'GET', 'search/issues', '-f', `q=${q}`, '-f', 'sort=created', '-f', 'order=desc', '-f', 'per_page=30', '--jq', `[.items[] | ${ITEM_JQ}]`], { timeout: 20_000, maxBuffer: 4 * 1024 * 1024 })
+  const { stdout } = await search(`is:open org:${owner}`).catch(() => search(`is:open user:${owner}`))
+  return JSON.parse(stdout || '[]') as RepoItem[]
+}
+
+/** A PR's base branch, size and draft state, and whether `me` is asked to review it directly. */
+export async function prDetails(repo: string, number: number, me?: string): Promise<{ base?: string; size?: number; isDraft?: boolean; requestedDirectly?: boolean }> {
+  const { stdout } = await exec('gh', ['api', `repos/${repo}/pulls/${number}`, '--jq', '{base: .base.ref, additions, deletions, draft, requested: [.requested_reviewers[].login]}'], { timeout: 20_000 })
+  const p = JSON.parse(stdout) as { base: string; additions: number; deletions: number; draft: boolean; requested: string[] }
+  return {
+    base: p.base,
+    size: p.additions + p.deletions,
+    isDraft: p.draft,
+    ...(me ? { requestedDirectly: p.requested.some((l) => l.toLowerCase() === me.toLowerCase()) } : {})
+  }
+}
+
+/** The signed-in GitHub login. */
+export async function viewerLogin(): Promise<string | undefined> {
+  const { stdout } = await exec('gh', ['api', 'user', '--jq', '.login'], { timeout: 15_000 })
+  return stdout.trim() || undefined
+}
+
 /** Open PRs that ask for the person's review, plus the ones they opened, across every repo gh can see. */
 export async function prInbox(): Promise<InboxPr[]> {
   try {

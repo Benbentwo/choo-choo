@@ -31,6 +31,7 @@ const api: Api = {
   setAutomationEnabled: inv('automation:enable') as Api['setAutomationEnabled'],
   deleteAutomation: inv('automation:delete') as Api['deleteAutomation'],
   runAutomation: inv('automation:run') as Api['runAutomation'],
+  testAutomation: inv('automation:test') as Api['testAutomation'],
   continueAdd: inv('continue:add') as Api['continueAdd'],
   continueMove: inv('continue:move') as Api['continueMove'],
   continueEdit: inv('continue:edit') as Api['continueEdit'],
