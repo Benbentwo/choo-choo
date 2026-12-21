@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync,
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 vi.mock('../src/main/claudeBinary', () => ({ claudeExecutable: () => '/nonexistent/claude', claudeSdkExecutable: () => '/nonexistent/claude' }))
-import { ADDON_API_VERSION, actionTarget, addonActions, addonKey, addonState, checkCall, describePermission, isAddonRequest, isPinSource, missingGrants, netHost, parseManifest, parsePins, safeRelativePath, sourceKey, toolServerName, viewCsp, METHOD_PERMISSION, type AddonInfo } from '../src/shared/addons'
+import { ADDON_API_VERSION, actionTarget, addonActions, addonIcon, addonKey, addonState, checkCall, describePermission, isAddonRequest, isPinSource, missingGrants, netHost, parseManifest, parsePins, safeRelativePath, sourceKey, toolServerName, viewCsp, METHOD_PERMISSION, type AddonInfo } from '../src/shared/addons'
 import { availableFrom, contentType, describeAddons, pinStatus, readManifest, readPins, resolveFile, toolShape } from '../src/main/addons'
 import { backgroundPress, call, MAX_RUNNING_PER_ADDON, transcriptEntries, type AddonHost, type Caller } from '../src/main/addonApi'
 import { HOST_SCRIPT } from '../src/main/addonClient'
@@ -158,8 +158,27 @@ describe('buttons an add-on puts in the app', () => {
     expect(errorsOf([act({ view: 'home' })], { background: undefined })).toEqual([])
     expect(errorsOf([act({})], { permissions: [] })[0]).toMatch(/"ui:buttons" permission/)
   })
-  it("never draws an add-on's own picture or markup, and keeps one add-on from crowding a place", () => {
-    expect(errorsOf([act({ icon: '<svg onload=alert(1)>' })])[0]).toMatch(/needs an icon, one of plus, import/)
+  it('takes an icon from the app, from Lucide, or from an image inside the add-on', () => {
+    const icons = ['plus', 'calendar-check', 'building-2', 'ui/icon.svg', 'assets/logo.png', 'a/b.webp']
+    for (const icon of icons) expect(parseManifest({ ...base, actions: [act({ icon })] }).manifest!.actions![0].icon).toBe(icon)
+    for (const icon of ['../outside.svg', '/abs/icon.png', 'https://example.com/i.png', 'ui/icon.html', 'Rocket', 'data:image/png;base64,AAAA', 7]) {
+      expect(errorsOf([act({ icon })])[0], String(icon)).toMatch(/needs an icon/)
+    }
+    // The add-on's own icon, and a view's, which wins over it.
+    const r = parseManifest({ ...base, icon: 'rocket', views: [{ ...base.views[0], icon: 'ui/home.svg' }, base.views[1]] })
+    expect(r.errors).toEqual([])
+    expect(r.manifest!.icon).toBe('rocket')
+    expect(addonIcon(r, r.manifest!.views[0])).toBe('ui/home.svg')
+    expect(addonIcon(r, r.manifest!.views[1])).toBe('rocket')
+    expect(addonIcon({}, r.manifest!.views[1])).toBeUndefined()
+    // Leaving it out keeps the manifest as it was.
+    expect('icon' in parseManifest(base).manifest!).toBe(false)
+    expect('icon' in parseManifest(base).manifest!.views[0]).toBe(false)
+    expect(parseManifest({ ...base, icon: '../x.png' }).errors[0]).toMatch(/The add-on: icon must be a Lucide icon name/)
+    expect(parseManifest({ ...base, views: [{ ...base.views[0], icon: 'Not An Icon' }] }).errors[0]).toMatch(/View home: icon must be/)
+  })
+  it("never draws an add-on's markup, and keeps one add-on from crowding a place", () => {
+    expect(errorsOf([act({ icon: '<svg onload=alert(1)>' })])[0]).toMatch(/needs an icon: one of plus, import/)
     expect(errorsOf([act({ icon: undefined })])[0]).toMatch(/needs an icon/)
     const many = (n: number, place: string) => Array.from({ length: n }, (_, i) => act({ id: `a${i}`, place }))
     expect(errorsOf(many(2, 'workspace-header'))).toEqual([])

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import type { GrepHit, Workspace } from '@shared/types'
 import { addonActions } from '@shared/addons'
-import { ACTION_ICON } from './Addons'
+import { AddonIcon } from './Addons'
 import { Dialog } from './Dialog'
 import { keyLabel } from '../keys'
 import { useStore, runAddonAction, ago, archiveWorkspace, goToNextUnread, newChatTab, newWorkspace, openDoc, openOrchestrator, openGroupOrchestrator, editGroup, openPalette, restoreWorkspace, reportError, type PaletteMode } from '../store'
@@ -151,8 +151,7 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
     // Buttons add-ons put in the palette. One that opens a view under a project or beside a workspace only shows where there is one.
     const here = cur && !cur.orchestrator ? { repoId: cur.repoId, workspaceId: cur.id } : s.addonPage?.repoId ? { repoId: s.addonPage.repoId } : {}
     for (const { addon, action } of addonActions(s.addons, 'palette', here)) {
-      const Icon = ACTION_ICON[action.icon]
-      out.push({ id: `addon:${addon.key}/${action.id}`, tab: 'actions', section: 'Add-ons', label: action.title, keywords: `${addon.name} add-on`, icon: <Icon />, hint: addon.name, run: () => runAddonAction(addon, action, here) })
+      out.push({ id: `addon:${addon.key}/${action.id}`, tab: 'actions', section: 'Add-ons', label: action.title, keywords: `${addon.name} add-on`, icon: <AddonIcon addon={addon} icon={action.icon} />, hint: addon.name, run: () => runAddonAction(addon, action, here) })
     }
     // Developing an add-on: load one from a folder, reload it, and open DevTools on its frames.
     out.push({ id: 'addon-develop', tab: 'actions', section: 'Add-ons', label: 'Develop add-on…', keywords: 'addon plugin folder local dev load unpacked', icon: <IconFolder />, run: () => useStore.getState().set({ modal: 'settings', settingsTab: 'addons' }) })

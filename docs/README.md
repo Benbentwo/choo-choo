@@ -114,6 +114,7 @@ New feature? Copy [prd/TEMPLATE.md](prd/TEMPLATE.md) to `prd/<feature>.md` and a
 | [0029](decisions/0029-artifacts-in-a-claude-ai-web-pane.md) | Claude artifacts show in claude.ai's own page, in a locked-down pane the app never reads |
 | [0030](decisions/0030-retry-mac-runner-shortages.md) | Mac jobs that never get a runner re-run on their own, alternating Apple silicon and Intel |
 | [0031](decisions/0031-automation-rules-act-in-the-app.md) | Automations are When/If/Then rules: conditions and routing run in the app for free, and only actions start agents |
+| [0032](decisions/0032-add-ons-pick-their-own-icons.md) | Add-ons pick their own icons: any Lucide icon by name, or an image file from the add-on, shown with `<img>` |
 
 New decision? Copy [decisions/TEMPLATE.md](decisions/TEMPLATE.md) to the next number.
 

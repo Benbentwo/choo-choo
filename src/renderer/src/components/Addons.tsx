@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from 'react'
-import { ADDON_API_VERSION, ADDON_SCHEME, BACKGROUND_VIEW, addonActions, isAddonRequest, type AddonActionContext, type AddonActionIcon, type AddonActionPlace, type AddonActionPress, type AddonContext, type AddonInfo, type AddonReply, type AddonSlot, type AddonToolCall, type AddonView } from '@shared/addons'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { ACTION_ICONS, ADDON_API_VERSION, ADDON_SCHEME, BACKGROUND_VIEW, ICON_IMAGE, addonActions, isAddonRequest, type AddonActionContext, type AddonActionIcon, type AddonActionPlace, type AddonActionPress, type AddonContext, type AddonInfo, type AddonReply, type AddonSlot, type AddonToolCall, type AddonView } from '@shared/addons'
 import { monoFontStack, uiFontStack, type AppearanceSettings } from '@shared/themes'
 import { runAddonAction, useStore } from '../store'
 import { APPEARANCE_EVENT, resolved } from '../appearance'
-import { IconBranch, IconChart, IconCheck, IconComment, IconEye, IconFile, IconFolder, IconImport, IconPlay, IconPlus, IconPR, IconRefresh, IconSearch, IconTool } from '../icons'
+import * as lucide from 'lucide-react'
+import { IconAddon, IconBranch, IconChart, IconCheck, IconComment, IconEye, IconFile, IconFolder, IconImport, IconPlay, IconPlus, IconPR, IconRefresh, IconSearch, IconTool } from '../icons'
 
 /** The views running add-ons contribute to a slot. */
 export function addonViews(addons: AddonInfo[], slot: AddonSlot): { addon: AddonInfo; view: AddonView }[] {
@@ -27,6 +28,38 @@ export const ACTION_ICON: Record<AddonActionIcon, typeof IconPlus> = {
   tool: IconTool
 }
 
+/** `calendar-check` → `CalendarCheck`, the name Lucide exports it as. */
+const lucideKey = (name: string) => name.replace(/(^|-)([a-z0-9])/g, (_m, _d, c: string) => c.toUpperCase())
+type Lucide = typeof lucide.Rocket
+let lucideSet: Set<unknown> | undefined
+/** A Lucide icon by name, old names (`building-2`) included. Only icons: never one of Lucide's helpers. */
+function lucideIcon(name: string): Lucide | undefined {
+  lucideSet ??= new Set(Object.values(lucide.icons))
+  const icon = (lucide as unknown as Record<string, unknown>)[lucideKey(name)]
+  return lucideSet.has(icon) ? (icon as Lucide) : undefined
+}
+
+/**
+ * An icon an add-on picked (see parseAddonIcon): one of the app's icons, a Lucide icon in the
+ * theme's colors, or an image from the add-on's folder. Anything it can't draw shows the add-on mark.
+ */
+export function AddonIcon({ addon, icon, size = 14, className = '', style }: { addon: Pick<AddonInfo, 'key' | 'rev'>; icon?: string; size?: number; className?: string; style?: CSSProperties }) {
+  const [broken, setBroken] = useState<string | null>(null)
+  const fallback = <IconAddon width={size} height={size} className={className} style={style} />
+  if (!icon) return fallback
+  if (ICON_IMAGE.test(icon)) {
+    const src = `${ADDON_SCHEME}://${addon.key}/${icon.split('/').map(encodeURIComponent).join('/')}${addon.rev ? `?rev=${addon.rev}` : ''}`
+    if (broken === src) return fallback
+    return <img src={src} alt="" width={size} height={size} draggable={false} className={`shrink-0 object-contain ${className}`} style={{ width: size, height: size, ...style }} onError={() => setBroken(src)} />
+  }
+  if ((ACTION_ICONS as readonly string[]).includes(icon)) {
+    const Own = ACTION_ICON[icon as AddonActionIcon]
+    return <Own width={size} height={size} className={className} style={style} />
+  }
+  const Lucide = lucideIcon(icon)
+  return Lucide ? <Lucide size={size} strokeWidth={1.9} className={className} style={style} /> : fallback
+}
+
 /**
  * The buttons add-ons asked for in one place of the app. The app draws them from the manifest's
  * words and its own icons: nothing of the add-on's runs here. `view` narrows it to the buttons on
@@ -40,7 +73,6 @@ export function AddonActions({ place, repoId, workspaceId, view, className = 'p-
   return (
     <>
       {list.map(({ addon, action }) => {
-        const Icon = ACTION_ICON[action.icon]
         const press = (e: { stopPropagation(): void; preventDefault(): void }) => {
           e.stopPropagation()
           e.preventDefault()
@@ -60,7 +92,7 @@ export function AddonActions({ place, repoId, workspaceId, view, className = 'p-
             onClick={press}
             onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && press(e)}
           >
-            <Icon width={15} height={15} />
+            <AddonIcon addon={addon} icon={action.icon} size={15} />
           </span>
         )
       })}

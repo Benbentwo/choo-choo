@@ -1,5 +1,6 @@
 import { ArtifactView, useArtifactTitle } from './ArtifactView'
 import { IconArtifact } from '../icons'
+import { addonIcon, type AddonInfo } from '@shared/addons'
 import { lightsGap } from '../platform'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -31,7 +32,7 @@ import {
 import { RightPaneToggle, TerminalPaneToggle } from './PaneToggle'
 import { IconAddon, IconFolder, IconGrip, IconMaximize, IconSearch, IconSidebar, IconSingle, IconSplitDown, IconSplitRight, IconX, IconDown, IconPlus } from '../icons'
 import { Center, DotsMenu, MenuItem, StatusDot } from './Center'
-import { AddonFrame, addonViews } from './Addons'
+import { AddonFrame, AddonIcon, addonViews } from './Addons'
 import { ErrorBoundary } from './ErrorBoundary'
 
 /**
@@ -477,18 +478,20 @@ function EmptyPane({ leaf, framed, focused }: { leaf: L.Leaf; framed: boolean; f
     const open = new Set(layout ? L.leaves(layout).flatMap((l) => (l.view.kind === 'workspace' ? [l.view.wsId] : [])) : [])
     const ws = workspaces
       .filter((w) => !w.archived && !open.has(w.id))
-      .map((w) => ({ id: w.id, at: w.createdAt ?? 0, thread: null as null | { wsId: string; chatId: string }, label: w.orchestrator ? 'Orchestrator' : w.title, sub: repos.find((r) => r.id === w.repoId)?.name ?? '', ws: w, page: null as null | L.PaneView }))
+      .map((w) => ({ id: w.id, at: w.createdAt ?? 0, thread: null as null | { wsId: string; chatId: string }, label: w.orchestrator ? 'Orchestrator' : w.title, sub: repos.find((r) => r.id === w.repoId)?.name ?? '', ws: w, page: null as null | L.PaneView, addon: undefined as AddonInfo | undefined, icon: undefined as string | undefined }))
     // A project's threads share its one pane, so they're left out while it's open, like an open workspace.
     const threads = (projectsOn ? openThreads({ groups, workspaces, chats }) : [])
       .filter((t) => !open.has(t.orchId))
-      .map((t) => ({ id: `thread:${t.thread.id}`, at: t.thread.createdAt, thread: { wsId: t.orchId, chatId: t.thread.id }, label: t.thread.title, sub: `${t.project.name} · thread`, ws: null, page: null }))
+      .map((t) => ({ id: `thread:${t.thread.id}`, at: t.thread.createdAt, thread: { wsId: t.orchId, chatId: t.thread.id }, label: t.thread.title, sub: `${t.project.name} · thread`, ws: null, page: null, addon: undefined, icon: undefined }))
     const pages = [...addonViews(addons, 'app').map((x) => ({ ...x, repoId: undefined as string | undefined })), ...addonViews(addons, 'repo').flatMap((x) => repos.map((r) => ({ ...x, repoId: r.id as string | undefined })))].map((x) => ({
       id: `${x.addon.key}/${x.view.id}/${x.repoId ?? ''}`,
       label: x.view.title,
       sub: x.repoId ? `${repos.find((r) => r.id === x.repoId)?.name ?? ''} · ${x.addon.name}` : x.addon.name,
       thread: null,
       ws: null,
-      page: { kind: 'addon', key: x.addon.key, viewId: x.view.id, ...(x.repoId ? { repoId: x.repoId } : {}) } as L.PaneView
+      page: { kind: 'addon', key: x.addon.key, viewId: x.view.id, ...(x.repoId ? { repoId: x.repoId } : {}) } as L.PaneView,
+      addon: x.addon,
+      icon: addonIcon(x.addon, x.view)
     }))
     const all = [...[...ws, ...threads].sort((a, b) => b.at - a.at), ...pages]
     const t = q.trim().toLowerCase()
@@ -550,7 +553,7 @@ function EmptyPane({ leaf, framed, focused }: { leaf: L.Leaf; framed: boolean; f
                 onClick={() => pick(i)}
                 className={`flex w-full items-center gap-2.5 px-3.5 py-1.5 text-left text-[12.5px] ${n === sel ? 'bg-hover' : ''}`}
               >
-                {i.ws ? <StatusDot ws={i.ws} /> : i.thread ? <span className="w-2 shrink-0 text-center text-faint">#</span> : <IconAddon width={13} height={13} className="shrink-0 text-violet-300" />}
+                {i.ws ? <StatusDot ws={i.ws} /> : i.thread ? <span className="w-2 shrink-0 text-center text-faint">#</span> : <AddonIcon addon={i.addon ?? { key: '' }} icon={i.icon} size={13} className="shrink-0 text-violet-300" />}
                 <span className="truncate text-fg">{i.label}</span>
                 <span className="truncate text-faint">{i.sub}</span>
                 {n === sel && <span className="ml-auto text-[11px] text-faint">↩</span>}
@@ -624,7 +627,7 @@ function AddonPane({ leaf, view, framed, focused }: { leaf: L.Leaf; view: Extrac
       title={`This page comes from the ${addon.name} add-on. Click to manage add-ons.`}
       onClick={manage}
     >
-      <IconAddon width={12} height={12} />
+      <AddonIcon addon={addon} icon={addonIcon(addon, v)} size={12} />
       {addon.name}
     </button>
   )

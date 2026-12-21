@@ -15,12 +15,13 @@ import { isMac } from '../platform'
 import { keyLabel, mod } from '../keys'
 import { useHoverCard, WorkspacePreviewCard } from './WorkspacePreview'
 import { IconAddon, IconArchive, IconBranch, IconDots, IconDown, IconGear, IconHome, IconLeft, IconMerged, IconOrchestrator, IconPlus, IconPR, IconRefresh, IconRepo, IconRight, IconSearch, IconSidebar, IconStack, IconUpNext, IconUsage } from '../icons'
+import { addonIcon } from '@shared/addons'
 import { StackRows } from './Stack'
 import { Stats } from './Stats'
 import { prMenuItems, usePrState } from '../prState'
 import { BrandMark } from './BrandMark'
 import { FooterUpdateButton, UpdateBanners } from './Updates'
-import { AddonActions, addonViews } from './Addons'
+import { AddonActions, AddonIcon, addonViews } from './Addons'
 import { ProjectsSection } from './Projects'
 import { askToQueue, setQueueDrag, useQueueDrop } from './ContinueWork'
 import { foldKey, inProject } from '@shared/projects'
@@ -260,7 +261,7 @@ export function Sidebar() {
         {appViews.map(({ addon, view }) => (
           <NavItem
             key={`${addon.key}/${view.id}`}
-            icon={<IconAddon />}
+            icon={<AddonIcon addon={addon} icon={addonIcon(addon, view)} />}
             label={view.title}
             title={`From the ${addon.name} add-on`}
             active={s.addonPage?.key === addon.key && s.addonPage.viewId === view.id && !s.addonPage.repoId}
@@ -427,7 +428,7 @@ export function Sidebar() {
                         {...paneDragProps({ kind: 'addon', key: addon.key, viewId: view.id, repoId: repo.id })}
                         className={`flex h-9 w-full items-center gap-2 rounded-md pr-2 pl-5 text-left ${on ? 'bg-raised text-fg' : 'text-muted hover:bg-hover hover:text-fg'}`}
                       >
-                        <IconAddon className="shrink-0" />
+                        <AddonIcon addon={addon} icon={addonIcon(addon, view)} className="shrink-0" />
                         <span className="flex-1 truncate">{view.title}</span>
                         <AddonActions place="view-row" repoId={repo.id} view={{ key: addon.key, viewId: view.id }} />
                         <PageSlot page={{ key: addon.key, viewId: view.id, repoId: repo.id }} />

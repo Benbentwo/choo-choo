@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Accepted |
+| Status | Accepted; icons amended by [0032](0032-add-ons-pick-their-own-icons.md) |
 | Date | 2026-11-10 |
 | Decided by | Ben asked for add-ons to add buttons to the app (2026-11-10: "buttons on a workspace, near the 'create PR button' etc. creating the framework for extension") and chose all five places. Claude (project thread) chose how, building on [0006](0006-add-ons-are-claude-code-plugins.md) and [0007](0007-add-on-tools-run-in-a-background-page.md). |
 
@@ -34,4 +34,4 @@ Add-ons come from anywhere, including private repos the app's authors never see.
 - **A frame in the place of each button** (the add-on renders its own button in a tiny sandboxed frame): full freedom for authors, but dozens of frames in the sidebar, buttons that don't match the app or each other, and a frame can draw anything, including a fake Create PR.
 - **Let add-ons inject components or CSS into the app window**: what browser-style extensions do. It gives up the sandbox, and every app release would break someone's add-on.
 - **Buttons only inside the add-on's own views**: what there was. It keeps add-ons out of the places where people actually work.
-- **Add-on supplied icons** (an SVG file from the add-on, drawn as an image): safe as an image, but it can't follow the theme's colors and invites look-alike icons. The app's set can grow instead.
+- **Add-on supplied icons** (an SVG file from the add-on, drawn as an image): safe as an image, but it can't follow the theme's colors and invites look-alike icons. The app's set can grow instead. *Later allowed by [0032](0032-add-ons-pick-their-own-icons.md): add-ons may name any Lucide icon or ship an image.*
