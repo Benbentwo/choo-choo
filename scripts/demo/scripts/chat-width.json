@@ -1,0 +1,20 @@
+{
+  "titles": [
+    {
+      "match": "currency",
+      "title": "Show expenses in home currency",
+      "branch": "budget-currency"
+    }
+  ],
+  "turns": [
+    {
+      "match": "currency",
+      "steps": [
+        {
+          "sleep": 500,
+          "text": "Added a currency column to the trip budget. Each expense keeps the amount you paid and shows it in the trip's home currency.\n\n| Expense | Paid | In EUR |\n|---|---|---|\n| Hotel, 3 nights | 420.00 USD | 386.40 EUR |\n| Train to the coast | 58.00 CHF | 61.10 EUR |\n| Museum pass | 35.00 EUR | 35.00 EUR |\n\nThe conversion lives in one helper:\n\n```ts\nexport function toHomeCurrency(expense: Expense, rates: RateTable, home: Currency): Money {\n  return { amount: round2(expense.amount * rates.get(expense.currency, home, expense.paidOn)), currency: home } // uses the rate from the day it was paid, not today's\n}\n```\n\nRates are cached per day, so reopening a trip doesn't fetch them again."
+        }
+      ]
+    }
+  ]
+}

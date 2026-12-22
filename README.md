@@ -224,7 +224,7 @@ Choo Choo is an open-source, community-driven option for people who want to keep
 - **Add-ons.** Claude Code plugins with a Choo Choo manifest add views, buttons and tools. Install them from any git repo, including private ones for your team. See [Writing an add-on](docs/addon-api.md).
 - **Claude artifacts, live.** A claude.ai artifact link in chat opens the artifact in a tab beside the chat, working just as it does on claude.ai, and stays loaded while you switch tabs. Sign in to claude.ai once, on its own page, to see private and shared artifacts. Add-ons can open one too, such as a visual plan next to their page.
 - **Integrations.** Start a workspace from a Slack thread or Notion page link; agents read it with the Slack and Notion connectors you already use in Claude Code, so there's nothing to set up. Sign in to Notion here to search pages too. MCP servers, plugins and skills are managed in Settings.
-- **Appearance.** Themes, accents, fonts, size and density, or build your own theme with a palette that recolors the app as you pick.
+- **Appearance.** Themes, accents, fonts, size and density, or build your own theme with a palette that recolors the app as you pick. Set Chat width to Full to let messages use the whole pane; long code lines wrap at either width.
 - **Output style.** Pick how Claude writes in every chat: Claude Code's built-in styles, ones from your plugins, or your own prompt. A chat can still pick its own from its model menu.
 - **Suggested next prompts.** After a reply, the message box shows Claude Code's guess at what you'll ask next. Press Tab to use it.
 - **Searchable Settings.** Press ⌘F in Settings and type; Enter jumps to the setting and highlights it.
@@ -249,6 +249,10 @@ Choo Choo is an open-source, community-driven option for people who want to keep
 
 <p align="center">
   <img src="docs/media/gifs/custom-theme.gif" alt="Settings › Appearance › Build your own closes Settings and docks a Custom theme palette beside a workspace. Start from Forest turns the app green, then typing new Background, Panels and Sidebar colors recolors it as each one is entered, and Done keeps the theme." width="900">
+</p>
+
+<p align="center">
+  <img src="docs/media/gifs/chat-width.gif" alt="A reply with a table and a code block sits in a centered column, its long line wrapped. In Settings › Appearance, Chat width is switched from Standard to Full, and back in the chat the messages, the code block and the message box stretch across the whole pane." width="900">
 </p>
 
 <p align="center">

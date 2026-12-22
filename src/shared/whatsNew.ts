@@ -157,6 +157,14 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   },
   {
     version: '0.5.1',
+    id: 'chat-width',
+    title: 'Let chats use the whole pane',
+    body: 'Set Chat width to Full in Settings › Appearance to stretch messages and the message box across the pane. Long lines in code blocks now wrap at either width instead of scrolling sideways.',
+    gif: 'chat-width.gif',
+    action: { kind: 'settings', tab: 'appearance' }
+  },
+  {
+    version: '0.5.1',
     id: 'file-editing',
     title: 'Edit files in their tab',
     body: 'Click Edit on a diff or a file from All files to change it right there. Edits save on their own, and if Claude changes the same file, the editor takes its change or asks which version to keep.',

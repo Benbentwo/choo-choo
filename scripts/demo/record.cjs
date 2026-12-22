@@ -770,6 +770,39 @@ const scenes = {
       await d.shot?.('6-orchestrator-chat')
     }),
 
+  // Settings › Appearance › Chat width: Full stretches messages and the message box across the pane,
+  // and long lines in chat code blocks wrap instead of scrolling sideways.
+  'chat-width': () =>
+    record('chat-width', { script: 'chat-width.json' }, async (d) => {
+      await d.wait(500)
+      await d.menu('toggle-terminal')
+      await startWorkspace(d, 'Show each expense in the trip currency')
+      await d.page.getByText('Rates are cached per day', { exact: false }).first().waitFor({ timeout: 40_000 })
+      // A wide pane, so the centered column and the full width look different.
+      await d.menu('toggle-right')
+      await d.wait(800)
+      d.startGif()
+      await d.moveTo(d.page.getByText('toHomeCurrency', { exact: false }).first(), 700)
+      await d.wait(1400)
+      await d.shot?.('1-standard')
+      await d.menu('settings')
+      await d.wait(700)
+      await d.click(d.page.getByText('Appearance', { exact: true }).first())
+      await d.wait(700)
+      const section = d.page.getByText('Chat width', { exact: true }).first()
+      await section.scrollIntoViewIfNeeded()
+      await d.wait(600)
+      // Chat format has a Full option too; Chat width's comes after it.
+      await d.click(d.page.getByRole('button', { name: 'Full', exact: true }).last())
+      await d.wait(900)
+      await d.shot?.('2-setting')
+      await d.page.keyboard.press('Escape')
+      await d.wait(1000)
+      await d.moveTo(d.page.getByText('toHomeCurrency', { exact: false }).first(), 700)
+      await d.wait(1800)
+      await d.shot?.('3-full')
+    }),
+
   // An update's card is dismissed before it downloads; the footer's Update button downloads it, then
   // restarts into it, with the card hidden until the restart.
   'update-dismiss': () =>
