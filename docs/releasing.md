@@ -47,4 +47,4 @@ Without the signing secrets the workflows still build, but the app is unsigned a
 
 ## Claude Code version
 
-Agents run the Claude Code binary bundled with the Agent SDK (the SDK's `claudeCodeVersion`), unless Settings > General > Claude Code picks your installed `claude`. Dependabot opens a PR whenever a new SDK is out; merge it and release to ship the newer Claude Code.
+Agents run the newer of the Claude Code bundled with the Agent SDK (the SDK's `claudeCodeVersion`) and your installed `claude`, unless Settings > General > Claude Code pins one. Dependabot opens a PR whenever a new SDK is out, and the hourly Merge SDK bumps workflow (`sdk-automerge.yml`) merges it once its checks pass and starts a Beta build. Cut a release to ship it to Stable.

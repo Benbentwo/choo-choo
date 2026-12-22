@@ -23,7 +23,7 @@ vi.mock('electron', () => ({
   ipcMain: { handle: () => {}, on: () => {} },
   protocol: { handle: () => {}, registerSchemesAsPrivileged: () => {} }
 }))
-vi.mock('../src/main/claudeBinary', () => ({ claudeExecutable: () => '/nonexistent/claude', claudeSdkExecutable: () => '/nonexistent/claude' }))
+vi.mock('../src/main/claudeBinary', () => ({ claudeExecutable: () => '/nonexistent/claude', claudeSdkExecutable: () => '/nonexistent/claude', installedClaudeRead: async () => {} }))
 mkdirSync(join(home, 'addon'), { recursive: true })
 writeFileSync(join(home, 'addon', 'choo-choo.addon.json'), JSON.stringify({ apiVersion: 1, permissions: ['workspaces:read'], background: 'background.html' }))
 vi.mock('../src/main/addons', async (orig) => ({

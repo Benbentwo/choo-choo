@@ -8,7 +8,7 @@ import { cleanSuggestion, resumesWork, shownSuggestion, waitsForSuggestion } fro
 const home = mkdtempSync(join(tmpdir(), 'choo-suggest-'))
 vi.mock('electron', () => ({ app: { getPath: () => home } }))
 vi.mock('node:os', async (orig) => ({ ...(await orig<typeof import('node:os')>()), homedir: () => home }))
-vi.mock('../src/main/claudeBinary', () => ({ claudeExecutable: () => '/nonexistent/claude', claudeSdkExecutable: () => '/nonexistent/claude' }))
+vi.mock('../src/main/claudeBinary', () => ({ claudeExecutable: () => '/nonexistent/claude', claudeSdkExecutable: () => '/nonexistent/claude', installedClaudeRead: async () => {} }))
 vi.mock('../src/main/git', () => ({ snapshot: async () => null }))
 
 /**

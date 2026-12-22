@@ -1,6 +1,9 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { delimiter, dirname, join } from 'node:path'
+import { parseVersion, pickClaude } from '@shared/updates'
+import { exec } from './exec'
+import { spawnPlan } from './shell'
 import * as store from './store'
 
 let bundled: string | null | undefined
@@ -64,10 +67,61 @@ export function sdkPath(path: string | undefined, fallback: () => string | undef
   return shimTarget(path) ?? fallback()
 }
 
-/** Which Claude Code agents run, following the Settings choice. Falls back to the bundled one if yours isn't found. */
+/** Runs your `claude`. On Windows an npm install is a .cmd shim, which only starts through cmd.exe. */
+export function runClaude(path: string, args: string[], timeout: number) {
+  const plan = spawnPlan(path, args)
+  return exec(plan.file, plan.args, { timeout, shell: plan.shell })
+}
+
+/** The Claude Code version the SDK bundles, from its package.json (its exports map hides that file from require). */
+export function bundledClaudeVersion(): string | undefined {
+  try {
+    const pkg = join(dirname(require.resolve('@anthropic-ai/claude-agent-sdk')), 'package.json')
+    return parseVersion(String(JSON.parse(readFileSync(pkg, 'utf8')).claudeCodeVersion ?? ''))
+  } catch {
+    return undefined
+  }
+}
+
+/** `claude --version` of a binary, or undefined when it can't be run. */
+export async function binaryVersion(path: string | undefined): Promise<string | undefined> {
+  if (!path) return undefined
+  try {
+    const { stdout } = await runClaude(path, ['--version'], 15_000)
+    return parseVersion(stdout)
+  } catch {
+    return undefined
+  }
+}
+
+// Your installed `claude` and its version, read at launch and on every update check (claudeSource is sync).
+let installed: { path: string; version?: string } | undefined
+let reading: Promise<void> | null = null
+
+/** Reads your installed `claude`'s version again, e.g. after `claude update`. */
+export function refreshInstalledClaude(): Promise<void> {
+  return (reading ??= (async () => {
+    const path = installedExecutable()
+    installed = path ? { path, version: await binaryVersion(path) } : undefined
+  })().finally(() => (reading = null)))
+}
+
+/** Resolves once your installed `claude`'s version has been read at least once (or reading failed). */
+let firstRead: Promise<void> | null = null
+export function installedClaudeRead(): Promise<void> {
+  return (firstRead ??= refreshInstalledClaude().catch(() => undefined))
+}
+
+/**
+ * Which Claude Code agents run, following the Settings choice (see pickClaude). Falls back to the
+ * bundled one if yours isn't found, or, with `newest`, until its version has been read.
+ */
 export function claudeSource(): { source: 'bundled' | 'installed'; path?: string } {
-  const mine = store.get().settings.claudeBinary === 'installed' ? installedExecutable() : undefined
-  return mine ? { source: 'installed', path: mine } : { source: 'bundled', path: bundledExecutable() }
+  const choice = store.get().settings.claudeBinary
+  // `installed` doesn't wait for the version read: it only needs the path.
+  const mine = choice === 'installed' ? (installed?.path ?? installedExecutable()) : installed?.path
+  const found = mine && existsSync(mine) ? { path: mine, version: installed?.path === mine ? installed.version : undefined } : undefined
+  return pickClaude(choice, found, bundledClaudeVersion()) === 'installed' && found ? { source: 'installed', path: found.path } : { source: 'bundled', path: bundledExecutable() }
 }
 
 /** The Claude Code binary to run from a command line. Undefined lets the SDK find its own. */

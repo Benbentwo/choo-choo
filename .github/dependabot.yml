@@ -1,7 +1,7 @@
 version: 2
 updates:
   # The bundled Claude Code comes from the Agent SDK, so a new SDK means a new Claude Code for every user.
-  # Merging this PR and cutting a release ships it; Settings > Updates shows when the bundled copy is behind.
+  # sdk-automerge.yml merges these PRs once their checks pass and starts a Beta build; a release ships it to Stable.
   - package-ecosystem: npm
     directory: /
     schedule:

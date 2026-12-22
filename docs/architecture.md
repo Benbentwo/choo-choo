@@ -36,7 +36,7 @@ Choo Choo is an Electron app built with electron-vite. Three processes, one shar
 | `projectEdits.ts` | Moves a workspace to a project or thread, saves a project, renames a thread, and tells the window and add-ons |
 | `store.ts` | Loads and saves `state.json` and per-chat item files with atomic writes and a debounce; fills defaults on load |
 | `agent.ts` | Runs a Claude turn with the Agent SDK: system prompt, permission mode, `canUseTool` prompts, resume/fork, streaming items to the renderer, auth hints |
-| `claudeBinary.ts` | Picks the Claude Code binary: bundled with the SDK (default) or the user's installed `claude` |
+| `claudeBinary.ts` | Picks the Claude Code binary: the newer of the SDK's bundled copy and the user's installed `claude` (default), or either one pinned |
 | `models.ts` | Reads what the opus/sonnet/haiku aliases currently resolve to |
 | `provider.ts`, `cliProvider.ts` | Unified CLI provider dispatch, binary resolution, temp image staging, and provider auth hints |
 | `gemini.ts` | Runs Gemini and Neon (`gemini-4-neon`) turns through the `gemini` CLI |
