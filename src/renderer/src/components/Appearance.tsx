@@ -176,6 +176,17 @@ export function AppearanceSettings() {
         />
       </Section>
 
+      <Section title="Chat width" hint="Standard keeps messages in a centered column. Full stretches them, and the message box, across the whole pane.">
+        <Segmented
+          value={s.chatWidth ?? 'standard'}
+          options={[
+            { id: 'standard', label: 'Standard' },
+            { id: 'full', label: 'Full' }
+          ]}
+          onChange={(v) => void save({ chatWidth: v })}
+        />
+      </Section>
+
       <Section title="Fonts">
         <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
           <label className="flex items-center gap-2 text-muted">

@@ -1,6 +1,7 @@
 import { ArtifactView, useArtifactTitle } from './ArtifactView'
 import { IconArtifact } from '../icons'
 import { lightsGap } from '../platform'
+import { useChatWidth } from '../chatWidth'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { TitleBarSpacer } from './TitleBarSpacer'
@@ -439,6 +440,7 @@ function WorkspaceMenu(p: { ws: Workspace; leaf: L.Leaf; framed: boolean; multiG
 
 /** One group of tabs inside a workspace pane: chat and terminal tabs, plus a diff, file or Reflect shown in place of the chat. */
 function GroupView({ ws, leaf, group, focused, accent }: { ws: Workspace; leaf: L.Leaf; group: L.Group; focused: boolean; accent: boolean }) {
+  const width = useChatWidth()
   // useShallow compares only the top-level values, so the selector returns the store's own chats array
   // and the group's chats are worked out below. A list built inside the selector is new on every call,
   // which never compares equal and re-renders forever (React error 185).
@@ -652,7 +654,7 @@ function GroupView({ ws, leaf, group, focused, accent }: { ws: Workspace; leaf: 
       {active && !activeTerm && doc?.kind !== 'reflect' && (doc === null || chats.length > 0) ? (
         <>
           {!doc && hasNextUnread && (
-            <div className="mx-auto -mb-1 flex w-full max-w-3xl justify-end px-8">
+            <div className={`mx-auto -mb-1 flex w-full ${width} justify-end px-8`}>
               <button className="flex items-center gap-1 rounded-md border border-line bg-panel px-2.5 py-1 text-[12px] hover:bg-hover" onClick={goToNextUnread}>
                 Next unread <IconRight />
               </button>

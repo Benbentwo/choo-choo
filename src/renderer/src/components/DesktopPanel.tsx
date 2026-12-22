@@ -1,10 +1,12 @@
 import { useState } from 'react'
 import type { Chat } from '@shared/types'
 import { useStore, reportError } from '../store'
+import { useChatWidth } from '../chatWidth'
 import { IconDesktop } from '../icons'
 
 /** Shown in place of the composer while a chat continues in the Claude desktop app. */
 export function DesktopPanel({ chat }: { chat: Chat }) {
+  const width = useChatWidth()
   const [busy, setBusy] = useState<'back' | 'open' | null>(null)
   const back = async () => {
     setBusy('back')
@@ -28,7 +30,7 @@ export function DesktopPanel({ chat }: { chat: Chat }) {
     }
   }
   return (
-    <div className="mx-auto w-full max-w-3xl px-8 pb-5">
+    <div className={`mx-auto w-full ${width} px-8 pb-5`}>
       <div className="flex items-start gap-4 rounded-xl border border-line bg-panel p-4">
         <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-line text-muted">
           <IconDesktop width={20} height={20} />

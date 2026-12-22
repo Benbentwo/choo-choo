@@ -71,6 +71,7 @@ export const SETTINGS_INDEX: SettingEntry[] = [
   { section: 'appearance', label: 'Interface size', hint: 'Scales text and controls together.', keywords: 'zoom text size font size bigger smaller scale' },
   { section: 'appearance', label: 'Density', hint: 'How much space sits around rows, buttons and panels.', keywords: 'compact comfortable spacing padding' },
   { section: 'appearance', label: 'Chat format', hint: 'Compact folds tool calls into one Working row.', keywords: 'compact verbose tool calls transcript' },
+  { section: 'appearance', label: 'Chat width', hint: 'Keep messages in a centered column, or stretch them across the whole pane.', keywords: 'full wide narrow column margins messages transcript' },
   { section: 'appearance', label: 'Fonts', keywords: 'typeface font family' },
   { section: 'appearance', label: 'Interface', hint: 'The font for menus, chats and buttons.', keywords: 'font ui typeface' },
   { section: 'appearance', label: 'Code and terminal', hint: 'The monospace font.', keywords: 'font mono monospace typeface' },
