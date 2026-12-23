@@ -4,6 +4,7 @@ import { inOpenFence } from '../markdown'
 import { isClaudeModel, MODEL_GROUPS, MODEL_LIST } from '@shared/models'
 import type { Chat, Effort, PrComment, ExtraAgentId, ModelId, OutputStyleInfo, Permission, SlashCommandInfo, Workspace } from '@shared/types'
 import { useStore, reportError, modelLabel, setCodeComments, codeCommentsMessage, destOf, reviewTarget, openDoc, setPrQueue } from '../store'
+import { useChatWidth } from '../chatWidth'
 import { feedbackWhere, prCommentsPrompt, prOfComment } from '@shared/prComments'
 import { IconDown, IconFile, IconImage, IconPlus, IconStop, IconUp, IconX } from '../icons'
 import { keyLabel } from '../keys'
@@ -112,6 +113,7 @@ function PrCommentChip({ c, remove }: { c: PrComment; remove: () => void }) {
 }
 
 export function Composer({ chat, ws }: { chat: Chat; ws: Workspace }) {
+  const width = useChatWidth()
   const limited = useStore((s) => !!s.usageLimit)
   const { mode } = useWorkspaceMode(ws)
   const [text, setTextState] = useState(drafts[chat.id] ?? '')
@@ -289,7 +291,7 @@ export function Composer({ chat, ws }: { chat: Chat; ws: Workspace }) {
   return (
     <div className="shrink-0 px-8 pb-5">
       <div
-        className={`relative mx-auto max-w-3xl rounded-xl border bg-panel focus-within:border-faint ${dragging ? 'border-sky-400' : chat.planMode ? 'border-amber-500/60' : 'border-line'}`}
+        className={`relative mx-auto ${width} rounded-xl border bg-panel focus-within:border-faint ${dragging ? 'border-sky-400' : chat.planMode ? 'border-amber-500/60' : 'border-line'}`}
         onDragOver={(e) => {
           if (e.dataTransfer.types.includes('Files')) {
             e.preventDefault()

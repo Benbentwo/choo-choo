@@ -1,10 +1,12 @@
 import { useState } from 'react'
 import type { Chat, Workspace } from '@shared/types'
 import { useStore, reportError } from '../store'
+import { useChatWidth } from '../chatWidth'
 import { TerminalView } from './TerminalView'
 
 /** Shown in place of the composer while a chat continues on your phone through Remote Control. */
 export function PhonePanel({ chat, ws }: { chat: Chat; ws: Workspace }) {
+  const width = useChatWidth()
   const url = chat.remote?.url
   // Until the link shows up, Claude Code may be asking something (sign-in, trust, first-run confirmation).
   const [showTerm, setShowTerm] = useState(false)
@@ -22,7 +24,7 @@ export function PhonePanel({ chat, ws }: { chat: Chat; ws: Workspace }) {
     }
   }
   return (
-    <div className="mx-auto w-full max-w-3xl px-8 pb-5">
+    <div className={`mx-auto w-full ${width} px-8 pb-5`}>
       <div className="rounded-xl border border-line bg-panel p-4">
         <div className="flex items-start gap-4">
           {chat.remote?.qr ? (

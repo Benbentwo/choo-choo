@@ -597,6 +597,8 @@ export interface Settings extends AppearanceSettings {
   promptSuggestions?: boolean
   /** How chats show Claude's work. Compact folds each stretch of tool calls into one collapsed Working row. */
   chatFormat?: 'full' | 'compact'
+  /** How wide the chat column gets: a centered reading column, or the whole pane. */
+  chatWidth?: 'standard' | 'full'
   /** Orgs ("owner") or repos ("owner/repo") left off the PRs page on this machine. */
   prsHidden?: string[]
   /** Repos ("owner/repo") folded on the PRs page: only the repo header and its PR count show. */
@@ -840,6 +842,7 @@ export const DEFAULT_SETTINGS: Settings = {
   whileRunning: 'steer',
   promptSuggestions: true,
   chatFormat: 'compact',
+  chatWidth: 'standard',
   branchPrefix: '',
   anthropicApiKey: '',
   geminiApiKey: '',

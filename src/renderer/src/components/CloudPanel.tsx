@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { Chat, Workspace } from '@shared/types'
 import { useStore, reportError } from '../store'
+import { useChatWidth } from '../chatWidth'
 import { TerminalView } from './TerminalView'
 import { Dialog } from './Dialog'
 
@@ -8,6 +9,7 @@ const terminalId = (chat: Chat) => `${chat.workspaceId}:cloud-${chat.id}`
 
 /** Shown in place of the composer while a chat runs in a Claude Code cloud session. */
 export function CloudPanel({ chat, ws }: { chat: Chat; ws: Workspace }) {
+  const width = useChatWidth()
   const remote = chat.remote!
   const url = remote.url
   const [text, setText] = useState('')
@@ -30,7 +32,7 @@ export function CloudPanel({ chat, ws }: { chat: Chat; ws: Workspace }) {
     })
   const terminal = !url || remote.teleporting || showTerm
   return (
-    <div className="mx-auto w-full max-w-3xl px-8 pb-5">
+    <div className={`mx-auto w-full ${width} px-8 pb-5`}>
       <div className="rounded-xl border border-line bg-panel p-4">
         <div className="flex items-start gap-4">
           {remote.qr ? (

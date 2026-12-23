@@ -7,6 +7,7 @@ import { isClaudeModel } from '@shared/models'
 import type { Chat, ChatItem, ReviewFinding } from '@shared/types'
 import { findingWhere } from '@shared/prReview'
 import { useStore, reportError, removePermission, openDoc, modelLabel } from '../store'
+import { useChatWidth } from '../chatWidth'
 import { splitFindingsBlock } from '../review'
 import { SEVERITY_STYLE, sendFix } from './RightTabs'
 import { setDraft } from './Composer'
@@ -39,6 +40,7 @@ export function ChatView({ chat }: { chat: Chat }) {
   }, [all])
   const pendingCount = useStore((s) => s.permissions[chat.id]?.length ?? 0)
   const compact = useStore((s) => s.settings.chatFormat !== 'full')
+  const width = useChatWidth()
   // /clear empties Claude's context, so everything before the latest one folds away behind a divider.
   const [showEarlier, setShowEarlier] = useState(false)
   const clearAt = useMemo(() => lastClear(items), [items])
@@ -54,7 +56,7 @@ export function ChatView({ chat }: { chat: Chat }) {
   useEffect(() => {
     const el = ref.current
     if (el && stick.current) el.scrollTop = el.scrollHeight
-  }, [items, pendingCount])
+  }, [items, pendingCount, width])
 
   const current = useMemo(
     () => items.slice(clearAt >= 0 ? clearAt + 1 : 0).filter((it, i) => !(clearAt >= 0 && i === 0 && it.kind === 'result' && !it.turns)),
@@ -98,7 +100,7 @@ export function ChatView({ chat }: { chat: Chat }) {
             stick.current = isAtBottom(el)
           }}
         >
-          <div data-find className="mx-auto max-w-3xl px-8 py-6">
+          <div data-find className={`chat-column mx-auto ${width} px-8 py-6`}>
             {items.length === 0 && (
               <div className="pt-24 text-center text-faint">
                 <div className="mb-1 text-[15px] text-muted">What should we build?</div>
@@ -384,7 +386,7 @@ const Item = memo(function Item({ item, chat, children, settled }: { item: ChatI
               )}
               {splitFences(stripAddon(stripRunMarker(stripRouted(item.text).text).text).text).map((part, i) =>
                 part.code ? (
-                  <pre key={i} className="my-1.5 overflow-x-auto rounded-md border border-line bg-bg px-3 py-2 font-mono text-[12px] leading-relaxed whitespace-pre" title={part.lang}>
+                  <pre key={i} className="my-1.5 rounded-md border border-line bg-bg px-3 py-2 font-mono text-[12px] leading-relaxed" title={part.lang}>
                     {part.text}
                   </pre>
                 ) : (

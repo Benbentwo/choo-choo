@@ -118,6 +118,15 @@ body,
   background: none;
   padding: 0;
 }
+/* Long code lines wrap in chat instead of scrolling sideways. File previews and diffs keep their lines. */
+.chat-column pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+/* Wrapped lines reach the right edge, so keep them clear of the copy button. */
+.chat-column .prose-chat pre {
+  padding-right: 2.5rem;
+}
 .prose-chat a {
   color: var(--color-accent);
   text-decoration: underline;

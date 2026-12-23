@@ -4,7 +4,7 @@
 |---|---|
 | Status | Shipped (PR #15; brand kit PR #17; custom theme) |
 | Requested by | Ben, 2026-11-06 |
-| Last updated | 2026-12-03 |
+| Last updated | 2026-12-22 |
 
 ## Problem
 
@@ -26,6 +26,7 @@ Settings > Appearance:
 - **UI font**: Manrope (bundled, default), System, Inter, Rounded, Serif. **Code font**: JetBrains Mono (bundled, default), SF Mono, Fira Code, Menlo.
 - **Reduce motion**.
 - **Chat format**: Full shows every tool call as its own row. Compact (default) folds each stretch of Claude's work (the tool calls up to the last one before Claude answers, and Claude's notes between them) into one collapsed Working row with a count of tool calls and failures; while it runs, the row shows the latest call and a spinner. Opening it shows the steps as in Full. Claude's answer, plan approvals and orchestrator routing stay in view. Not to be confused with Claude Code's output styles.
+- **Chat width**: Standard (default) keeps messages in a centered reading column. Full stretches the messages and the message box across the whole pane, for wide windows, code and tables. At either width, long lines in a chat's code blocks wrap instead of scrolling sideways; copying a block still gives the original lines.
 
 ## Requirements
 
@@ -37,7 +38,7 @@ Settings > Appearance:
 
 ## Design
 
-`src/shared/themes.ts` (`THEMES`, accents, fonts, `DEFAULT_APPEARANCE`, `resolveTheme`), `src/renderer/src/appearance.ts` and `appearanceCache.ts`, `components/Appearance.tsx`, `components/ThemeEditor.tsx` (custom theme palette). Brand assets in `docs/brand/`; logo component `BrandMark.tsx`; app icon `resources/icon.icns`. Fonts are bundled under OFL in `src/renderer/src/assets/fonts`.
+`src/shared/themes.ts` (`THEMES`, accents, fonts, `DEFAULT_APPEARANCE`, `resolveTheme`), `src/renderer/src/appearance.ts` and `appearanceCache.ts`, `components/Appearance.tsx`, `components/ThemeEditor.tsx` (custom theme palette). `src/renderer/src/chatWidth.ts` gives the chat column's width to the chat, the composer and the remote-session panels so their edges line up. Brand assets in `docs/brand/`; logo component `BrandMark.tsx`; app icon `resources/icon.icns`. Fonts are bundled under OFL in `src/renderer/src/assets/fonts`.
 
 ## Testing
 
