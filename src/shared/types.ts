@@ -32,6 +32,12 @@ export interface Repo {
   systemPrompt?: PromptCustom
   /** GitHub logins (often bots) whose PR comments are left out of "Address comments" and the comment list. */
   ignoredCommenters?: string[]
+  /**
+   * Where new workspaces work (shared/workspaceMode.ts). Missing or "worktree": a new git worktree and branch.
+   * "in-place": the repo's own checkout, for repos that can't use worktrees. Only honoured while
+   * Settings.experimentalInPlace is on. See docs/prd/in-place-workspaces.md.
+   */
+  workspaceMode?: 'worktree' | 'in-place'
 }
 
 /**
@@ -158,6 +164,11 @@ export interface Workspace {
   importedShare?: { id: string; link: string; sharedBy: string; sharedAt: number }
   /** Set when the workspace holds a stack of PRs, one branch each. `branch` is the one checked out. */
   stack?: Stack
+  /**
+   * Works in the repo's own checkout (path is the repo's path), not a worktree. No setup script, no
+   * per-turn snapshot, revert never resets or cleans, archive only closes chats. See shared/workspaceMode.ts.
+   */
+  inPlace?: boolean
 }
 
 /** One PR's branch in a stack. */
@@ -708,6 +719,8 @@ export interface Settings extends AppearanceSettings {
   /** Projects: project groups become projects, with threads and a repo › PR tree in the sidebar. On unless turned off
    *  (DEFAULT_SETTINGS); the name is kept from its Experimental days so earlier opt-outs still count. */
   experimentalProjects?: boolean
+  /** Experimental: lets a project choose in-place workspaces (Repo.workspaceMode). Off unless turned on. */
+  experimentalInPlace?: boolean
   /** Projects: resolve a thread on its own once every workspace it owns is merged, closed or archived. On unless turned off. */
   autoResolveThreads?: boolean
   /** Continue work: resuming chats when the usage window resets. See shared/continueWork.ts. */
@@ -1123,6 +1136,8 @@ export interface Api {
   setRepoIgnoredCommenters(repoId: string, logins: string[]): Promise<void>
   /** The branch new workspaces start from (and PRs target) in this repo. */
   setRepoBaseBranch(repoId: string, branch: string): Promise<void>
+  /** Experimental: where this repo's new workspaces work (a new worktree, or in place in its checkout). */
+  setRepoWorkspaceMode(repoId: string, mode: 'worktree' | 'in-place'): Promise<void>
   /** `folders` are extra directories the first chat may read and edit (linked workspaces, added folders). */
   createWorkspace(repoId: string, source?: WorkspaceSource, folders?: string[], opts?: { reuse?: boolean }): Promise<{ workspace: Workspace; chat: Chat; context?: string }>
   listSources(repoId: string, kind: WorkspaceSource['kind'], query: string): Promise<SourceOption[]>

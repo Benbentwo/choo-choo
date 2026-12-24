@@ -3,6 +3,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { ChatItem, Workspace, WorkspacePreview } from '@shared/types'
 import type { ChatActivity } from '@shared/homeRecent'
+import { deletesBranch } from '@shared/workspaceMode'
 import * as store from './store'
 import * as git from './git'
 import * as gh from './github'
@@ -69,10 +70,10 @@ async function branchDone(repoPath: string, ws: Workspace): Promise<boolean> {
 
 /**
  * Deletes a workspace's local branch when no commits would be lost. Returns whether the branch is gone.
- * Orchestrators (the main checkout) and stacks are never touched.
+ * Orchestrators (the main checkout), in-place workspaces (the person's own branch) and stacks are never touched.
  */
 export async function deleteBranchIfDone(repoPath: string, ws: Workspace): Promise<boolean> {
-  if (ws.orchestrator || ws.stack || !existsSync(repoPath)) return false
+  if (ws.orchestrator || !deletesBranch(ws) || ws.stack || !existsSync(repoPath)) return false
   if (!(await branchDone(repoPath, ws))) return false
   // git refuses when another worktree has the branch checked out.
   return (await git.deleteBranch(repoPath, ws.branch)) || !(await git.localBranchExists(repoPath, ws.branch))

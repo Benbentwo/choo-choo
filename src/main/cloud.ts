@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import type { Chat, ChatItem, Workspace } from '@shared/types'
+import { inPlaceRefusal } from '@shared/workspaceMode'
 import * as store from './store'
 import * as pty from './pty'
 import * as agent from './agent'
@@ -86,6 +87,9 @@ function changed(chat: Chat, emit: Emit) {
 
 /** Starts a cloud session for the workspace. The link arrives on the chat once Claude Code prints it. */
 export async function runInCloud(chat: Chat, ws: Workspace, task: string, env: Record<string, string>, emit: Emit, out: PtyOut): Promise<Chat> {
+  // Moving to the cloud commits everything with `git add -A` and pushes; never do that to a person's own checkout.
+  const refused = inPlaceRefusal(ws, 'Moving to a cloud session')
+  if (refused) throw new Error(refused)
   if (chat.remote)
     throw new Error(
       chat.remote.kind === 'cloud' ? 'This chat already runs in the cloud' : chat.remote.kind === 'desktop' ? 'Bring this chat back from Claude desktop first' : 'Bring this chat back from your phone first'
@@ -195,6 +199,8 @@ const polls = new Map<string, ReturnType<typeof setInterval>>()
  * chat resumes it from then on, with the cloud turns copied in.
  */
 export async function teleportBack(chat: Chat, ws: Workspace, env: Record<string, string>, emit: Emit, out: PtyOut): Promise<Chat> {
+  const refused = inPlaceRefusal(ws, 'Bringing a cloud session back')
+  if (refused) throw new Error(refused)
   const remote = chat.remote
   if (remote?.kind !== 'cloud' || !remote.sessionId) throw new Error('This chat is not in a cloud session')
   if (remote.teleporting) return chat
