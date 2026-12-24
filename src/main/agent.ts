@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { spawn } from 'node:child_process'
-import { existsSync } from 'node:fs'
-import { isAbsolute } from 'node:path'
+import { existsSync, mkdirSync } from 'node:fs'
+import { dirname, isAbsolute } from 'node:path'
 import type { BackgroundTask, Chat, ChatItem, PermissionDecision, PermissionRequest, Workspace } from '@shared/types'
 import * as store from './store'
 import * as git from './git'
@@ -19,6 +19,9 @@ import { resolveOutputStyle } from '@shared/outputStyle'
 import { onModelReported } from '@shared/modelSwitch'
 import { limitFromEvent, limitFromText, type ChatPause } from '@shared/continueWork'
 import type { InterruptReason } from '@shared/restart'
+import { hasLiveSession, sharedMemoryPrefix, usesSharedMemory } from '@shared/sharedMemory'
+import { reviewScope } from './reviewMemory'
+import { memoryPath, readMemory } from './orchestrator'
 import { killLeftovers, killTree, snapshotTree, type Proc } from './processTree'
 import { stoppedText } from '@shared/stop'
 import { SUGGESTION_WAIT_MS, cleanSuggestion, resumesWork, waitsForSuggestion } from '@shared/promptSuggestion'
@@ -531,11 +534,16 @@ export async function send(
   const resume = forkAt === null ? undefined : chat.sdkSessionId
   chat.forkAt = undefined
   // A fresh or forked session has none of what earlier turns were given (see shared/usageSavings.ts).
-  if (!resume || forkAt) chat.memoryHash = undefined
+  const cliSessionId = isClaudeModel(chat.model) ? undefined : providerOfModel(chat.model) === 'google' ? chat.geminiSessionId : chat.codexThreadId
+  if (!hasLiveSession({ claude: isClaudeModel(chat.model), resume, forkAt, cliSessionId })) chat.memoryHash = undefined
   const tools = new Map<string, Extract<ChatItem, { kind: 'tool' }>>()
   // A chat opened from a coworker's share starts with their transcript as context.
-  const prompt = chat.handoff ? `${chat.handoff}\n\n${text}` : text
+  let prompt = chat.handoff ? `${chat.handoff}\n\n${text}` : text
   chat.handoff = undefined
+  // Shared memory (experimental): the project's memory file, on any model, plus leave to edit it.
+  const memory = sharedMemoryForTurn(ws, chat)
+  if (memory?.prefix) prompt = `${memory.prefix}\n\n${prompt}`
+  const additionalDirectories = memory ? [...new Set([...(chat.additionalDirectories ?? []), memory.dir])] : chat.additionalDirectories
   let endTurn = () => {}
   const turnDone = new Promise<void>((r) => (endTurn = r))
   const put = (item: ChatItem) => {
@@ -564,7 +572,7 @@ export async function send(
           effort: chat.effort,
           readOnly: !!chat.planMode,
           permission: chat.permission,
-          additionalDirectories: chat.additionalDirectories,
+          additionalDirectories,
           sessionId,
           images,
           env,
@@ -668,7 +676,7 @@ export async function send(
         effort: chat.effort,
         resume,
         ...(forkAt ? { resumeSessionAt: forkAt, forkSession: true } : {}),
-        additionalDirectories: chat.additionalDirectories,
+        additionalDirectories,
         // Conductor runs agents unattended inside an isolated worktree.
         permissionMode: permissionMode(chat),
         allowDangerouslySkipPermissions: true,
@@ -1041,6 +1049,23 @@ async function advise(
   }
 }
 
+
+/**
+ * The shared-memory block for this turn (shared/sharedMemory.ts), or null when the switch is off or the
+ * chat is an orchestrator's. Uses the same memory the AI review would: the project's, else the repo's.
+ */
+function sharedMemoryForTurn(ws: Workspace, chat: Chat): { prefix?: string; dir: string } | null {
+  const state = store.get()
+  if (!usesSharedMemory(state.settings, ws)) return null
+  const s = reviewScope(ws, state)
+  if (!s) return null
+  const path = memoryPath(s.scope)
+  const dir = dirname(path)
+  mkdirSync(dir, { recursive: true })
+  const turn = sharedMemoryPrefix({ memory: readMemory(s.scope), path, lastHash: chat.memoryHash, newSession: chat.memoryHash === undefined })
+  chat.memoryHash = turn.hash
+  return { prefix: turn.prefix, dir }
+}
 
 /** Rewinds a chat to just before `itemId`: restores the files and forks the conversation there. */
 export async function revert(chat: Chat, ws: Workspace, itemId: string): Promise<string> {
