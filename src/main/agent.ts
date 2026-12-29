@@ -13,6 +13,7 @@ import * as orchestrator from './orchestrator'
 import * as localMcp from './localMcp'
 import { captureSdk, geminiAlias, geminiOrchestratorPolicy, geminiOrchestratorSettings, isCaptured, orchestratorTurn, toolsetFrom, type GeminiServer } from '@shared/geminiOrchestrator'
 import { claudeInstructions } from '@shared/workerInstructions'
+import { agyMcpConfig, agyOrchestratorSettings } from './antigravity'
 import { revisePlanMessage, reviewPlan as runPlanReview } from './planReview'
 import { planFileOf, readPlanFile, writePlanFile } from './plans'
 import { planTextOf, planVersions } from '@shared/plans'
@@ -456,7 +457,7 @@ async function geminiOrchestratorTurn(
   emit: Emit,
   onAsk: ((chat: Chat, req: PermissionRequest) => void) | undefined,
   extraOptions: (sdk: Awaited<ReturnType<typeof loadSdk>>) => Record<string, unknown>
-): Promise<{ prompt: string; cwd: string; readDirs: string[]; policyFiles: string[]; env: Record<string, string>; onSessionStart: () => void; release: () => void }> {
+): Promise<{ prompt: string; cwd: string; readDirs: string[]; policyFiles: string[]; agySettings: Record<string, unknown>; env: Record<string, string>; onSessionStart: () => void; release: () => void }> {
   const opts = extraOptions(captureSdk(await loadSdk())) as Record<string, unknown> & {
     mcpServers?: Record<string, unknown>
     systemPrompt?: { append?: string }
@@ -492,6 +493,9 @@ async function geminiOrchestratorTurn(
     writeFileSync(join(cwd, '.gemini', 'settings.json'), `${JSON.stringify(geminiOrchestratorSettings(servers), null, 2)}\n`, { mode: 0o600 })
     const policy = join(cwd, 'choo-orchestrator-policy.toml')
     writeFileSync(policy, geminiOrchestratorPolicy(), { mode: 0o600 })
+    // The same servers for Antigravity CLI, which reads `.agents/mcp_config.json` in a trusted workspace.
+    mkdirSync(join(cwd, '.agents'), { recursive: true, mode: 0o700 })
+    writeFileSync(join(cwd, '.agents', 'mcp_config.json'), `${JSON.stringify(agyMcpConfig(servers.map((s) => ({ name: s.alias, command: s.command, args: s.args, env: s.env, timeoutMs: s.timeoutMs }))), null, 2)}\n`, { mode: 0o600 })
     const repoDirs = opts.readDirs ?? []
     const turn = orchestratorTurn({ instructions: opts.systemPrompt?.append ?? '', repoDirs, lastHash: chat.orchestratorPromptHash, newSession, memoryPrefix: opts.turnPrefix, prompt })
     return {
@@ -499,6 +503,7 @@ async function geminiOrchestratorTurn(
       cwd,
       readDirs: repoDirs,
       policyFiles: [policy],
+      agySettings: agyOrchestratorSettings({ dir: cwd, servers: servers.map((s) => s.alias) }),
       // Our workspace settings only load in a trusted folder.
       env: { GEMINI_CLI_TRUST_WORKSPACE: 'true' },
       onSessionStart: () => {
@@ -689,6 +694,7 @@ export async function send(
           permission: chat.permission,
           additionalDirectories: orch ? [...new Set([...orch.readDirs, ...(chat.additionalDirectories ?? [])])] : chat.additionalDirectories,
           policyFiles: orch?.policyFiles,
+          agySettings: orch?.agySettings,
           sessionId,
           images,
           env: orch ? { ...env, ...orch.env } : env,
