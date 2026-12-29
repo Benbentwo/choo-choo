@@ -15,6 +15,10 @@ export interface ProviderRun {
   permission?: Permission
   /** Extra directories the agent may read and edit. */
   additionalDirectories?: string[]
+  /** Gemini CLI only: policy files (`--policy`). */
+  policyFiles?: string[]
+  /** Antigravity CLI only: per-session settings (`--settings`), such as an orchestrator's permission rules. */
+  agySettings?: Record<string, unknown>
   /** Existing provider session / thread id to resume. */
   sessionId?: string
   images: string[]
@@ -44,7 +48,7 @@ export function providerAuthHint(provider: ModelProvider, text: string | undefin
     case 'claude':
       return "Claude Code isn't signed in. Open Terminal, run `claude`, and type /login to sign in with your Claude account. Or add an Anthropic API key in Settings."
     case 'google':
-      return "Gemini CLI isn't signed in. Open Terminal and run `gemini` to sign in with your Google account, or add a Gemini API key in Settings."
+      return "Google's CLI isn't signed in. Open Terminal and run `agy login` (Antigravity CLI, personal Google accounts) or `gemini` (Gemini CLI), or add a Gemini API key in Settings."
     case 'openai':
       return "Codex CLI isn't signed in. Open Terminal and run `codex login` to sign in with your OpenAI account, or add an OpenAI API key in Settings."
   }

@@ -405,7 +405,9 @@ function WorkspaceMenu(p: { ws: Workspace; leaf: L.Leaf; framed: boolean; multiG
           p === 'claude' && active.sdkSessionId
             ? `claude --resume ${active.sdkSessionId}`
             : p === 'google' && active.geminiSessionId
-              ? `gemini --resume ${active.geminiSessionId}`
+              ? active.geminiSessionId.startsWith('agy:')
+                ? `agy --conversation ${active.geminiSessionId.slice(4)}`
+                : `gemini --resume ${active.geminiSessionId}`
               : p === 'openai' && active.codexThreadId
                 ? `codex resume ${active.codexThreadId}`
                 : null

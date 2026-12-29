@@ -97,6 +97,13 @@ describe('add-ons hear about moves and renames', () => {
     await settle()
     expect(events()).toHaveLength(2)
   })
+  it('keeps a project\'s extra folders as absolute paths, without duplicates', () => {
+    const abs = join(tmpdir(), 'shared-plugins')
+    const g = saveGroup(deps, { name: 'Folders', repoIds: ['r1'], folders: [abs, `${abs}/`, 'relative/path', 7] })
+    expect(g.folders).toEqual([abs])
+    saveGroup(deps, { id: g.id, name: 'Folders', repoIds: ['r1'], folders: [] })
+    expect(g.folders).toBeUndefined()
+  })
   it('when a project is renamed', async () => {
     saveGroup(deps, { id: 'g1', name: 'Launch v2', repoIds: ['r1'] })
     expect(s.groups![0].name).toBe('Launch v2')

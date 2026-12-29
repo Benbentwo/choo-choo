@@ -11,7 +11,8 @@ const home = mkdtempSync(join(tmpdir(), 'choo-stop-'))
 vi.mock('electron', () => ({ app: { getPath: () => home } }))
 vi.mock('node:os', async (orig) => ({ ...(await orig<typeof import('node:os')>()), homedir: () => home }))
 vi.mock('../src/main/claudeBinary', () => ({ claudeExecutable: () => '/nonexistent/claude', claudeSdkExecutable: () => '/nonexistent/claude', installedClaudeRead: async () => {} }))
-vi.mock('../src/main/git', () => ({ snapshot: async () => null }))
+const snap = { calls: 0, wait: null as Promise<void> | null }
+vi.mock('../src/main/git', () => ({ snapshot: async () => (snap.calls++, await snap.wait, null) }))
 
 /**
  * A stand-in for the Agent SDK's query(), driven by each test: `behave` decides how the fake Claude Code
@@ -361,5 +362,31 @@ describe('process tree', () => {
       }
     }
     await vi.waitFor(() => expect([parent.pid!, ...kids].filter(running)).toEqual([]))
+  })
+})
+
+describe('the message shows before the checkpoint', () => {
+  it('draws the message while a slow checkpoint runs, and skips checkpoints in orchestrator chats', async () => {
+    let release = () => {}
+    snap.wait = new Promise<void>((r) => (release = r))
+    snap.calls = 0
+    const chat = newChat('slow-snap')
+    const turn = agent.send(chat, ws, 'Hello', {}, () => {})
+    await vi.waitFor(() => expect(items(chat).some((x) => x.kind === 'user' && x.text === 'Hello')).toBe(true))
+    expect(snap.calls).toBe(1)
+    release()
+    snap.wait = null
+    await vi.waitFor(() => expect(items(chat).some((x) => x.kind === 'tool')).toBe(true))
+    await agent.stop(chat.id)
+    await turn.catch(() => {})
+    const orchWs = { ...ws, id: 'ows', orchestrator: true } as Workspace
+    const o = { ...newChat('orch-snap'), workspaceId: 'ows' } as Chat
+    snap.calls = 0
+    const t2 = agent.send(o, orchWs, 'Plan it', {}, () => {})
+    await vi.waitFor(() => expect(items(o).some((x) => x.kind === 'user')).toBe(true))
+    expect(snap.calls).toBe(0)
+    await vi.waitFor(() => expect(items(o).some((x) => x.kind === 'tool')).toBe(true))
+    await agent.stop(o.id)
+    await t2.catch(() => {})
   })
 })

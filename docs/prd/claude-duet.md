@@ -35,6 +35,7 @@ Settings › Integrations › **Claude Duet**:
 - **Start in auto mode**: on by default. The dispatcher runs in Claude Code's auto permission mode, so the Claude app's "Always allow messages" switch (on its "Message to Claude" prompt) works and the person stops approving each message Duet sends. That switch is greyed out unless the session is in auto mode. Off: `dontAsk`, as before.
 - **Dispatcher model** and **Thinking**: Sonnet at Low by default, since it only routes requests (Ben, 2026-12-10). Haiku, Opus and Fable can be picked. Changing the mode, model or thinking restarts the dispatcher.
 - **Restart**, and **Show terminal**.
+- **Let other apps on this computer use these tools** (experimental, off): an MCP client such as Antigravity gets the same tools and rules, plus project memory, through a local bridge. The repo list, plan mode and Ask me first show when either switch is on. See [Gemini project chats and the local tool server](gemini-orchestrator.md).
 
 In Duet: "Ask my Choo Choo dispatcher session to start a workspace in my-app that fixes the login redirect."
 

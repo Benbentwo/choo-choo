@@ -1,8 +1,8 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { z } from 'zod'
-import { MODEL_IDS } from '@shared/models'
+import { isClaudeModel, MODEL_IDS } from '@shared/models'
 import type { Chat, ChatItem, CheckRun, PrInfo, Repo, RepoGroup, Workspace, WorkspaceSource } from '@shared/types'
 import * as store from './store'
 import * as git from './git'
@@ -11,6 +11,8 @@ import { planFilesOnlyHook } from './plans'
 import { AUTO_UPDATE_PREFIX, ROUTED_NOTE, ROUTED_PREFIX, autoUpdateLine, ownByThread, personTurn, routedMessage, type AutoUpdateEntry } from '@shared/projects'
 import { diffBase } from '@shared/stack'
 import { memoryHash, memoryTurnPrefix, withHandoffReport } from '@shared/usageSavings'
+import { firstBusy, workerTask, type CommitRule } from '@shared/checkoutLock'
+import { repoStatus, statusTargets } from './repoStatus'
 
 /**
  * The orchestrator is a chat that lives in the repo's main checkout. The person tells it what
@@ -25,18 +27,51 @@ export interface Scope {
   name: string
   repos: Repo[]
   group?: boolean
+  /** The project's extra folders (RepoGroup.folders). */
+  folders?: string[]
 }
+
+/**
+ * Git repos inside a project folder, three levels down at most (a shared folder of plugin repos), as
+ * paths relative to it. The folder itself being a repo counts as '.'.
+ */
+export function gitReposIn(folder: string, depth = 3): string[] {
+  const found: string[] = []
+  const walk = (dir: string, rel: string, left: number) => {
+    if (found.length >= 30) return
+    if (existsSync(join(dir, '.git'))) {
+      found.push(rel || '.')
+      if (rel) return
+    }
+    if (left <= 0) return
+    let names: string[] = []
+    try {
+      names = readdirSync(dir, { withFileTypes: true })
+        .filter((e) => e.isDirectory() && !e.name.startsWith('.') && e.name !== 'node_modules')
+        .map((e) => e.name)
+        .slice(0, 100)
+    } catch {
+      return
+    }
+    for (const n of names) walk(join(dir, n), rel ? `${rel}/${n}` : n, left - 1)
+  }
+  walk(folder, '', depth)
+  return found
+}
+
+/** A folder's last path part, as orchestrators name it. */
+export const folderName = (path: string): string => path.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || path
 
 export const repoScope = (repo: Repo): Scope => ({ id: repo.id, name: repo.name, repos: [repo] })
 
 export function groupScope(group: RepoGroup, repos: Repo[]): Scope {
-  return { id: group.id, name: group.name, repos: group.repoIds.map((id) => repos.find((r) => r.id === id)).filter((r): r is Repo => !!r), group: true }
+  return { id: group.id, name: group.name, repos: group.repoIds.map((id) => repos.find((r) => r.id === id)).filter((r): r is Repo => !!r), group: true, folders: (group.folders ?? []).filter((f) => existsSync(f)) }
 }
 
 /** What the orchestrator needs from the app. Kept small so this file has no Electron imports. */
 export interface Host {
   /** With a source, the workspace checks out that PR's or branch's head instead of a new branch. */
-  createWorkspace(repoId: string, source?: WorkspaceSource): Promise<{ workspace: Workspace; chat: Chat }>
+  createWorkspace(repoId: string, source?: WorkspaceSource, folders?: string[]): Promise<{ workspace: Workspace; chat: Chat }>
   /** Starts a turn in a chat. Throws if the chat is busy. */
   sendToChat(chat: Chat, text: string): void
   stopChat(chatId: string): Promise<void>
@@ -113,8 +148,8 @@ export function renderToolResult(v: unknown): string {
 const TOOL_RESULT_LIMIT = 100_000
 
 const MEMORY_ROOT = () => join(homedir(), 'choo-choo', 'memory')
-const MEMORY_LIMIT = 20_000
-const MAX_WAIT_MIN = 30
+export const MEMORY_LIMIT = 20_000
+export const MAX_WAIT_MIN = 30
 
 /** Repo memory sits at memory/<repo>.md, a project group's at memory/groups/<group>.md. */
 export function memoryPath(scope: Scope): string {
@@ -144,6 +179,16 @@ export function systemPrompt(scope: Scope, memory: string, addons: AddonToolset[
         `You are the orchestrator for the ${scope.name} project in Choo Choo. It spans these repositories:`,
         ...scope.repos.map((r) => `- ${r.name} at ${r.path}`),
         'The person tells you what they want; you get it done by directing other agents. Pass `repo` to start_workspace to say which repository each piece of work belongs in. Work that spans repos gets one workspace per repo.',
+        ...(scope.folders?.length
+          ? [
+              'It also has these folders outside its repositories, which you can read:',
+              ...scope.folders.map((f) => {
+                const inner = gitReposIn(f)
+                return `- ${folderName(f)} at ${f}${inner.length ? ` (holds separate git repos: ${inner.join(', ')})` : ''}`
+              }),
+              'A workspace edits one of these only if you pass it in `folders` to start_workspace, and only one agent edits a folder at a time. To start workspaces in a git repo inside a folder, add it with add_repo_to_project and its full path.'
+            ]
+          : []),
         "The project isn't limited to these. When the docs, the code or what the person tells you point at another repository (a service named in a doc, a shared library, a client of this API), call find_repos. If it is already in Choo Choo, add it with add_repo_to_project and say so. If it isn't, ask with clone_repo, which shows the person an approval card. Don't add repos on a hunch."
       ]
     : [`You are the orchestrator for the ${scope.name} repository in Choo Choo. The person tells you what they want; you get it done by directing other agents.`]
@@ -154,6 +199,7 @@ export function systemPrompt(scope: Scope, memory: string, addons: AddonToolset[
     '- Each workspace is its own git worktree and branch with its own coding agent. Start one per independent piece of work with start_workspace, and give it a complete, self-contained task: the goal, the relevant files, constraints, and what "done" means (for example tests pass and a PR is open).',
     '- To continue an existing pull request or branch (fix review comments, rebase, finish it), pass pr or branch to start_workspace rather than asking the agent to check it out, so the workspace shows that PR.',
     '- Run independent tasks in parallel. Keep dependent work in one workspace, or wait for the first to finish before starting the next.',
+    '- Some repos have workspaces that share the repo\'s checkout instead of a worktree (list_workspaces shows checkout: shared). There only one agent edits or builds at a time: Choo Choo refuses a second one while the first runs. Agents started with plan_first only read and can run alongside. Give each writer a scope, and set commit to say whether it commits or leaves its changes for you to review. When work spans a shared library repo and a repo that uses it, finish and commit the library first.',
     savings
       ? '- After starting work, end your turn instead of waiting. Choo Choo wakes you with one automatic update when the workspaces you started have finished (sooner if one fails). Then read_workspace gives each one\'s handoff report and changed files; pass last only when you need the transcript. Use wait_for_workspaces only when your next step needs a result within a few minutes. Send corrections or next steps with message_workspace.'
       : '- After starting work, call wait_for_workspaces, then check results with read_workspace. Send corrections or next steps with message_workspace. You do not have to wait: when a workspace you started finishes while you are idle, Choo Choo wakes you with an automatic update so you can check it and report back.',
@@ -281,6 +327,12 @@ function mainChat(ws: Workspace): Chat {
   return chat
 }
 
+/** A workspace working in its repo's own checkout (in-place), so it shares the folder with others. */
+function inPlaceAt(ws: Workspace, scope: Scope): boolean {
+  const repo = scope.repos.find((r) => r.id === ws.repoId)
+  return !!repo && ws.path.replace(/[\\/]+$/, '') === repo.path.replace(/[\\/]+$/, '')
+}
+
 function summary(ws: Workspace, pending: Set<string>, scope: Scope, role?: ProjectRole) {
   markSeen(ws)
   const cloud = cloudChat(ws)?.remote
@@ -290,6 +342,9 @@ function summary(ws: Workspace, pending: Set<string>, scope: Scope, role?: Proje
     ...(scope.group ? { repo: scope.repos.find((r) => r.id === ws.repoId)?.name } : {}),
     ...(role ? { thread: role.threads.list().find((c) => c.id === ws.threadId)?.title ?? null, ...(role.kind === 'thread' ? { yours: ws.threadId === role.chatId } : {}) } : {}),
     branch: ws.branch,
+    ...(inPlaceAt(ws, scope) ? { checkout: 'shared (works in the repo checkout: one writer at a time)' } : {}),
+    model: workspaceChats(ws.id).find((c) => !c.review)?.model,
+    ...(ws.assignedScope ? { scope: ws.assignedScope } : {}),
     status: statusOf(ws, pending),
     ...(cloud ? { cloudSession: cloud.url ?? 'starting' } : {}),
     startedByOrchestrator: !!ws.orchestrated,
@@ -333,9 +388,26 @@ export function queryOptions(
     return r
   }
 
-  type StartArgs = { task: string; repo?: string; where?: 'local' | 'cloud'; model?: Chat['model']; plan_first?: boolean; pr?: number; branch?: string }
+  const pickFolders = (names: string[] | undefined): string[] =>
+    (names ?? []).map((n) => {
+      const f = (scope.folders ?? []).find((x) => x === n || folderName(x) === n) ?? (scope.folders ?? []).find((x) => folderName(x).toLowerCase() === n.toLowerCase())
+      if (!f) throw new Error(`No folder ${n} in this project. Use one of ${(scope.folders ?? []).map(folderName).join(', ') || '(none)'}.`)
+      return f
+    })
+
+  type StartArgs = { task: string; repo?: string; folders?: string[]; where?: 'local' | 'cloud'; model?: Chat['model']; plan_first?: boolean; pr?: number; branch?: string; scope?: string; commit?: CommitRule }
   const startWorkspace = async (a: StartArgs, finding?: { id: string; title: string }) => {
     const repo = pickRepo(a.repo)
+    const folders = a.where === 'cloud' ? [] : pickFolders(a.folders)
+    // A repo whose workspaces share its checkout takes one writer at a time, and so does each
+    // project folder (shared/checkoutLock.ts).
+    if (!a.plan_first && a.where !== 'cloud') {
+      const busy = firstBusy([{ path: repo.path, name: repo.name }, ...folders.map((f) => ({ path: f, name: folderName(f), nested: true }))], store.get().workspaces, store.get().chats)
+      if (busy) {
+        if (run && finding) run.release(finding.id)
+        return text(busy)
+      }
+    }
     const open = live().find((w) => w.repoId === repo.id && ((a.pr && w.prNumber === a.pr) || (!a.pr && a.branch && w.branch === a.branch)))
     if (open) {
       if (run && finding) run.release(finding.id)
@@ -345,7 +417,7 @@ export function queryOptions(
       )
     }
     const source: WorkspaceSource | undefined = a.pr ? { kind: 'pr', number: a.pr } : a.branch ? { kind: 'branch', name: a.branch } : undefined
-    const { workspace, chat } = await host.createWorkspace(repo.id, source)
+    const { workspace, chat } = await host.createWorkspace(repo.id, source, folders)
     ownByThread(workspace, scope.id, role?.kind === 'thread' ? role.chatId : undefined)
     if (run && finding) {
       workspace.threadId = run.chatId
@@ -361,8 +433,10 @@ export function queryOptions(
     if (pick) Object.assign(chat, pick)
     if (a.model) chat.model = a.model
     if (a.plan_first) chat.planMode = true
+    if (a.scope?.trim()) workspace.assignedScope = a.scope.trim().slice(0, 300)
     store.save()
-    host.sendToChat(chat, savings ? withHandoffReport(a.task) : a.task)
+    const task = workerTask(a.task, { scope: a.scope, commit: a.commit, folders: folders.map((f) => ({ path: f, repos: gitReposIn(f) })) })
+    host.sendToChat(chat, savings ? withHandoffReport(task) : task)
     return text(JSON.stringify({ id: workspace.id, name: workspace.name, repo: repo.name, branch: workspace.branch, status: 'running' }))
   }
 
@@ -398,6 +472,14 @@ export function queryOptions(
         plan_first: z.boolean().optional().describe('Start in plan mode: the agent proposes a plan and waits instead of editing. Local only.'),
         pr: z.number().int().positive().optional().describe('Work on this existing pull request: the workspace checks out its branch.'),
         branch: z.string().optional().describe('Work on this existing branch on origin instead of a new one. Ignored when pr is set.'),
+        ...(scope.folders?.length
+          ? { folders: z.array(z.string()).max(20).optional().describe(`Project folders this workspace may edit as well as its repo: ${scope.folders.map(folderName).join(', ')}. Leave out for none.`) }
+          : {}),
+        scope: z.string().max(300).optional().describe('What this workspace may touch (folders, modules, files). Shown to other chats in list_workspaces so work does not collide, and the agent is told to stay inside it.'),
+        commit: z
+          .enum(['worker', 'leave'])
+          .optional()
+          .describe('Who commits: worker (the agent commits and pushes when done) or leave (it leaves changes uncommitted for you to review). Unset: the agent decides as usual.'),
         ...(run
           ? {
               finding_id: z.string().min(1).describe('A stable id for what this workspace handles: an issue key, URL or PR number. Runs skip ids already handled.'),
@@ -433,6 +515,11 @@ export function queryOptions(
         }
         const chat = mainChat(ws)
         if (chat.status === 'running') throw new Error(`${ws.title} is still running. Call wait_for_workspaces first.`)
+        if (!chat.planMode) {
+          const at = [{ path: ws.path, name: scope.repos.find((r) => r.id === ws.repoId)?.name ?? ws.title }, ...(chat.additionalDirectories ?? []).map((d) => ({ path: d, name: folderName(d), nested: true }))]
+          const busy = firstBusy(at, store.get().workspaces, store.get().chats, ws.id)
+          if (busy) return text(busy)
+        }
         host.sendToChat(chat, a.message)
         return text(`Sent to ${ws.title}.`)
       }
@@ -495,6 +582,16 @@ export function queryOptions(
         const out = wss.map((w) => summary(w, pending, scope, role))
         const still = out.filter((o) => o.status === 'running').length
         return text((still ? `Timed out with ${still} still running.\n` : '') + JSON.stringify(out, null, 2))
+      }
+    ),
+    tool(
+      'repo_status',
+      `Is everything up to date? For every repo${scope.group ? ' and folder in this project (and the git repos inside folders)' : ''}: branch, last commit, ahead/behind its upstream after fetching, uncommitted changes and submodules. Folders that aren't git repos say so. Only reads: it fetches remote-tracking refs and never changes files, branches or the index. Use this instead of a shell script.`,
+      { fetch: z.boolean().optional().describe('Fetch from the remote first (default true). false is faster but shows ahead/behind as of the last fetch.') },
+      async (a) => {
+        const targets = statusTargets(scope.repos.map((r) => ({ name: r.name, path: r.path })), scope.folders ?? [], gitReposIn)
+        const out = await Promise.all(targets.map((t) => repoStatus(t.path, t.name, { fetch: a.fetch })))
+        return text(JSON.stringify(out, null, 2))
       }
     ),
     tool(
@@ -597,8 +694,8 @@ export function queryOptions(
           ),
           tool(
             'add_repo_to_project',
-            'Add a repository that is already in Choo Choo (find_repos lists it under local) to this project, so you can start workspaces in it.',
-            { repo: z.string().describe('The repo name from find_repos local.') },
+            "Add a repository to this project, so you can start workspaces in it: one already in Choo Choo (find_repos lists it under local), or a git repo inside one of the project's folders, by its full path.",
+            { repo: z.string().describe("The repo name from find_repos local, or the full path of a git repo inside a project folder.") },
             async (a) => joined(await add(scope.id, a.repo, { clone: false }))
           ),
           tool(
@@ -662,12 +759,14 @@ export function queryOptions(
   )
 
   // Usage savings: memory rides along with the turn only when this session hasn't seen this version.
-  const turn = savings ? memoryTurnPrefix({ memory, path: memoryPath(scope), lastHash: savings.chat.memoryHash, newSession: !savings.chat.sdkSessionId }) : undefined
+  const turn = savings ? memoryTurnPrefix({ memory, path: memoryPath(scope), lastHash: savings.chat.memoryHash, newSession: !(isClaudeModel(savings.chat.model) ? savings.chat.sdkSessionId : savings.chat.geminiSessionId) }) : undefined
 
   return {
     ...(turn?.prefix ? { turnPrefix: turn.prefix } : {}),
     // Recorded once Claude Code has started the session, so a turn that never ran sends it again.
     ...(turn ? { onSessionStart: () => (savings!.chat.memoryHash = turn.hash) } : {}),
+    // Ours, not the SDK's: the repos a chat that doesn't run in the checkout (Gemini) should read. agent.ts drops it for Claude.
+    readDirs: [...scope.repos.map((r) => r.path), ...(scope.folders ?? [])],
     mcpServers: {
       choo: createSdkMcpServer({ name: 'choo', version: '1.0.0', tools: ownTools, alwaysLoad: true, timeout: (MAX_WAIT_MIN + 2) * 60_000 }),
       ...addonServers
@@ -741,7 +840,7 @@ function routerTools(tool: typeof import('@anthropic-ai/claude-agent-sdk').tool,
 }
 
 /** Tools that only read, so they never need the person's OK. */
-export const READ_ONLY = ['list_workspaces', 'read_workspace', 'wait_for_workspaces', 'pr_status', 'list_threads', 'find_repos'].map((t) => `mcp__choo__${t}`)
+export const READ_ONLY = ['list_workspaces', 'read_workspace', 'wait_for_workspaces', 'pr_status', 'repo_status', 'list_threads', 'find_repos'].map((t) => `mcp__choo__${t}`)
 
 /** The message that wakes an idle orchestrator when workspaces it started finish. */
 export function autoUpdatePrompt(done: AutoUpdateEntry[]): string {

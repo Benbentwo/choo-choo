@@ -1,4 +1,4 @@
-import { isClaudeModel, MODEL_GROUPS } from '@shared/models'
+import { MODEL_GROUPS } from '@shared/models'
 import type { Effort, ModelDetails, ModelId } from '@shared/types'
 import { MODEL_ROLES, type ModelPick, type ModelRole, type RoleModels } from '@shared/roleModels'
 import { modelLabel } from '../store'
@@ -16,7 +16,8 @@ export function RoleModelPickers({
   inheritLabel,
   onChange,
   details,
-  compact
+  compact,
+  gemini
 }: {
   value: RoleModels
   inherited: Record<ModelRole, { model: ModelId; effort: Effort }>
@@ -24,7 +25,10 @@ export function RoleModelPickers({
   onChange: (next: RoleModels) => void
   details: Partial<Record<ModelId, ModelDetails>>
   compact?: boolean
+  /** Project chats and threads may run on Gemini (Settings › Projects, experimental). */
+  gemini?: boolean
 }) {
+  const allowed = (role: ModelRole, provider: string) => role === 'workspace' || provider === 'claude' || (gemini === true && provider === 'google')
   const set = (role: ModelRole, patch: ModelPick) => {
     const pick = { ...value[role], ...patch }
     if (!pick.model) delete pick.model
@@ -45,9 +49,9 @@ export function RoleModelPickers({
             <option value="">
               {inheritLabel} ({modelLabel(inherited[role].model, details)})
             </option>
-            {MODEL_GROUPS.filter((g) => role === 'workspace' || g.provider === 'claude').map((g) => (
+            {MODEL_GROUPS.filter((g) => allowed(role, g.provider)).map((g) => (
               <optgroup key={g.provider} label={g.label}>
-                {g.models.filter((m) => role === 'workspace' || isClaudeModel(m.id)).map((m) => (
+                {g.models.map((m) => (
                   <option key={m.id} value={m.id}>
                     {modelLabel(m.id, details)}
                   </option>

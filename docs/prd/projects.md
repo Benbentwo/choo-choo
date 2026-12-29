@@ -78,6 +78,8 @@ Projects are on by default. Settings › Projects › Project threads turns them
 
 ![Right-click menu on a project row](../media/projects/row-menu.png)
 
+New project and Edit project take *Folders*: folders the project works in (git or not); git repos found inside can join the project with a tick. See [Gemini project chats and the local tool server](gemini-orchestrator.md#user-experience).
+
 ## Requirements
 
 1. On by default (`Settings.experimentalProjects`, `true` in `DEFAULT_SETTINGS`; the key keeps its old name so earlier opt-outs still count). Off, everything behaves as before.

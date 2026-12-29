@@ -55,6 +55,12 @@ export interface RepoGroup {
   color?: string
   /** Model and effort for this project's chat, threads and workspaces, over Settings.roleModels (shared/roleModels.ts). */
   models?: import('./roleModels').RoleModels
+  /**
+   * Folders outside the project's repos (git or not), such as a plugin folder several projects
+   * share. The project chat and threads read them; a workspace edits one only when it is started
+   * with it. One writer at a time per folder (shared/checkoutLock.ts).
+   */
+  folders?: string[]
 }
 
 /** What a new workspace starts from, besides a fresh branch off the default branch. */
@@ -140,6 +146,8 @@ export interface Workspace {
   orchestrator?: boolean
   /** Started by the orchestrator. */
   orchestrated?: boolean
+  /** What the orchestrator said this workspace may touch (start_workspace scope), shown to other chats so work doesn't collide. */
+  assignedScope?: string
   /** Started by the Claude Duet dispatcher (shared/duet.ts). */
   duetStarted?: boolean
   /** Which orchestrator started it: a repo id or a project group id. */
@@ -306,6 +314,8 @@ export interface Chat {
   sdkSessionId?: string
   /** Usage savings: hash of the project memory this chat's session was last given, so it is sent again only when it changes. */
   memoryHash?: string
+  /** Gemini orchestrator chats: hash of the instructions this session last got (shared/geminiOrchestrator.ts). */
+  orchestratorPromptHash?: string
   /** This project chat was given its role's model once (shared/roleModels.ts); after that the person's pick stands. */
   rolePicked?: boolean
   status: 'idle' | 'running' | 'error'
@@ -710,6 +720,14 @@ export interface Settings extends AppearanceSettings {
   experimentalProjects?: boolean
   /** Projects: resolve a thread on its own once every workspace it owns is merged, closed or archived. On unless turned off. */
   autoResolveThreads?: boolean
+  /** Experimental: project chats and threads may run on Gemini, with Choo Choo's tools over the local tool server (docs/prd/gemini-orchestrator.md). Off unless turned on. */
+  experimentalGeminiOrchestrator?: boolean
+  /**
+   * What Google project chats and threads may run on Antigravity CLI. read-only (default): single
+   * read-only git and gh commands. auto: Antigravity's own auto mode decides on commands, so a script
+   * can change files; its edit tools stay denied either way.
+   */
+  geminiProjectChatPermissions?: 'read-only' | 'auto'
   /** Continue work: resuming chats when the usage window resets. See shared/continueWork.ts. */
   continueWork?: Partial<ContinueSettings>
   /** Usage history behind the Usage page. On by default, kept 12 months. See shared/usageHistory.ts. */
@@ -1131,6 +1149,10 @@ export interface Api {
   duetStatus(): Promise<import('./duet').DuetStatus>
   /** Starts the Claude Duet dispatcher again now. */
   duetRestart(): Promise<void>
+  /** Other apps' MCP config (Settings › Integrations › Claude Duet), or null while off. */
+  outsideAppsConfig(): Promise<unknown>
+  /** New token for other apps; returns the config. */
+  outsideAppsReset(): Promise<unknown>
   /** Opens the service's sign-in page in the browser and resolves once the app has a token. */
   connectIntegration(id: IntegrationId): Promise<IntegrationStatus>
   disconnectIntegration(id: IntegrationId): Promise<void>
@@ -1139,7 +1161,7 @@ export interface Api {
   /** Opens a project group's orchestrator, creating it the first time. */
   openGroupOrchestrator(groupId: string): Promise<{ workspace: Workspace; chat: Chat }>
   /** Creates or updates a project group. */
-  saveGroup(group: { id?: string; name: string; repoIds: string[]; icon?: string; color?: string; models?: import('./roleModels').RoleModels }): Promise<RepoGroup>
+  saveGroup(group: { id?: string; name: string; repoIds: string[]; icon?: string; color?: string; models?: import('./roleModels').RoleModels; folders?: string[] }): Promise<RepoGroup>
   /** Deletes the group and hides its orchestrator. Workspaces and memory stay. */
   deleteGroup(groupId: string): Promise<void>
   /** Creates or updates an automation. */
@@ -1335,6 +1357,8 @@ export interface Api {
   /** Clones into `dir` (default ~/choo-choo/repos); `~` is expanded. */
   cloneRepo(url: string, dir?: string): Promise<Repo>
   pickFolder(): Promise<string | null>
+  /** Git repos in a folder (itself, or up to three levels down), as full paths. */
+  folderRepos(path: string): Promise<string[]>
   /** Plan limits for Claude and Codex, whichever are signed in. Cached for a minute unless force. */
   subscriptionLimits(force?: boolean): Promise<SubscriptionLimits[]>
   /** The Usage page: window history, where usage went, by model, busiest hours. Reads new transcript lines first. */

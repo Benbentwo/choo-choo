@@ -20,7 +20,9 @@ import {
   sameSecret,
   TOOLS,
   type DuetHost,
-  type DuetOverview
+  type DuetOverview,
+  lastWords,
+  signedOut
 } from '../src/shared/duet'
 
 const ov: DuetOverview = {
@@ -62,7 +64,11 @@ describe('duet settings', () => {
       askFirst: false,
       autoMode: true,
       model: 'sonnet',
-      effort: 'low'
+      effort: 'low',
+      outsideApps: false,
+      outsideHttp: false,
+      outsideHttpPort: 47790,
+      machineLabel: ''
     })
     expect(normalizeDuet({ model: 'codex' as never, effort: 'huge' as never, autoMode: false })).toMatchObject({ model: 'sonnet', effort: 'low', autoMode: false })
     expect(normalizeDuet({ model: 'haiku', effort: 'max' })).toMatchObject({ model: 'haiku', effort: 'max' })
@@ -235,5 +241,15 @@ describe('bridge script', () => {
     expect(JSON.parse(out.result.content[0].text).projects[0].name).toBe('Launch v2 onboarding')
     child.kill()
     server.close()
+  })
+})
+
+describe('why the dispatcher stopped', () => {
+  it('takes the last thing Claude Code printed, not our echoed command', () => {
+    expect(lastWords('$ claude remote-control --name x\nChecking...\nError: You must be logged in with a claude.ai account\n\n')).toBe('Error: You must be logged in with a claude.ai account')
+    expect(lastWords('$ claude remote-control\n')).toBe('')
+    expect(lastWords('x'.repeat(500))).toHaveLength(241)
+    expect(signedOut('Error: You are not logged in. Run claude auth login')).toBe(true)
+    expect(signedOut('Remote Control connected')).toBe(false)
   })
 })

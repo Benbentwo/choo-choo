@@ -28,6 +28,8 @@ import { CHECK_IN_QUESTION, formatElapsed, liveStatus } from '@shared/liveStatus
 
 export function ChatView({ chat }: { chat: Chat }) {
   const all = useStore((s) => s.items[chat.id])
+  const emptyWs = useStore((s) => s.workspaces.find((w) => w.id === chat.workspaceId))
+  const emptyRepoPath = useStore((s) => s.repos.find((r) => r.id === emptyWs?.repoId)?.path)
   // Calls a subagent made are shown inside the card of the Agent call that started it.
   const { items, children } = useMemo(() => {
     const children = new Map<string, Extract<ChatItem, { kind: 'tool' }>[]>()
@@ -87,6 +89,11 @@ export function ChatView({ chat }: { chat: Chat }) {
   // Messages before a /clear are only in the outline while they're shown.
   const outline = useMemo(() => chatOutline(clearAt >= 0 && showEarlier ? items : current), [items, current, clearAt, showEarlier])
 
+  const emptyHint = emptyWs?.orchestrator
+    ? 'This chat plans and hands the work to threads and workspaces; it reads your repos but doesn’t edit them.'
+    : emptyWs?.path && emptyRepoPath && emptyWs.path === emptyRepoPath
+      ? 'The agent works right in your repo’s checkout, on whatever branch it is on.'
+      : 'The agent works in this workspace’s own worktree and branch.'
   return (
     <ChatWorkspace.Provider value={chat.workspaceId}>
     <div className="flex min-h-0 flex-1">
@@ -104,7 +111,7 @@ export function ChatView({ chat }: { chat: Chat }) {
             {items.length === 0 && (
               <div className="pt-24 text-center text-faint">
                 <div className="mb-1 text-[15px] text-muted">What should we build?</div>
-                <div>The agent works in this workspace's own worktree and branch.</div>
+                <div>{emptyHint}</div>
               </div>
             )}
             {clearAt >= 0 && (
@@ -374,7 +381,7 @@ const Item = memo(function Item({ item, chat, children, settled }: { item: ChatI
                 <div className="mb-1 text-[11px] text-faint">Not sent: the turn was stopped first. It's back in the message box.</div>
               ) : (
                 item.sentWhileRunning && (
-                  <div className="mb-1 text-[11px] text-faint">{item.sentWhileRunning === 'steer' ? 'Sent while Claude was working · steered in' : 'Sent while Claude was working · queued'}</div>
+                  <div className="mb-1 text-[11px] text-faint">{item.sentWhileRunning === 'steer' ? 'Sent while it was working · steered in' : 'Sent while it was working · queued'}</div>
                 )
               )}
               {item.images && item.images.length > 0 && (

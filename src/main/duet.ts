@@ -9,6 +9,7 @@
  * - The dispatcher itself: the official `claude` binary in a terminal, restarted if it exits.
  *   Remote Control connects out to Anthropic under the person's sign-in; nothing listens online.
  */
+import { cleanOutput } from '@shared/runInTerminal'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -23,7 +24,9 @@ import {
   dispatcherInstructions,
   dispatcherSettings,
   handleRpc,
+  lastWords,
   launchKey,
+  signedOut,
   lineReader,
   mcpConfig,
   restartDelay,
@@ -160,11 +163,13 @@ function launch() {
   const args = dispatcherArgs(settingsFile(r), how)
   const command = claudeLine([claudeCommand(), ...args])
   let seen = ''
+  let tail = ''
   let found = false
   startedAt = Date.now()
   setStatus({ state: 'starting', url: undefined, error: undefined })
   const onData = (i: string, d: string) => {
     r.onData(i, d)
+    tail = (tail + d).slice(-4000)
     if (found) return
     seen = (seen + d).slice(-8000)
     const url = findSessionUrl(seen)
@@ -179,12 +184,19 @@ function launch() {
     r.onExit(i, code)
     if (!rt) return
     const next = restartDelay(failures, Date.now() - startedAt)
+    const said = lastWords(cleanOutput(tail))
+    const out = cleanOutput(tail)
+    const why = signedOut(out)
+      ? ' Claude Code isn\'t signed in: run `claude auth login` in Terminal.'
+      : said
+        ? ` Claude Code said: "${said}"`
+        : ''
     if (!next) {
-      setStatus({ state: 'stopped', url: undefined, error: `The dispatcher keeps stopping (last exit code ${code}). Check the terminal below, then turn it off and on again.` })
+      setStatus({ state: 'stopped', url: undefined, error: `The dispatcher keeps stopping (last exit code ${code}).${why} Check the terminal below, then turn it off and on again.` })
       return
     }
     failures = next.failures
-    setStatus({ state: 'starting', url: undefined, error: `Stopped (exit code ${code}). Starting again in ${Math.round(next.delay / 1000)}s.`, restarts: status.restarts + 1 })
+    setStatus({ state: 'starting', url: undefined, error: `Stopped (exit code ${code}).${why} Starting again in ${Math.round(next.delay / 1000)}s.`, restarts: status.restarts + 1 })
     restartTimer = setTimeout(() => {
       restartTimer = null
       launch()

@@ -77,6 +77,7 @@ Worktrees live at `~/choo-choo/workspaces/<repo>/<city-name>`, like Conductor's 
 - ✅ Revert to here: restores files and forks the conversation
 - ✅ Codex agent (via the `codex` CLI), including GPT-6.3 Astra
 - ✅ Gemini agent (beyond Conductor): Gemini and Gemini 4 Neon via the `gemini` CLI; model menus grouped by provider
+- 🧪 Gemini project chats and threads (choo-choo addition, experimental): Settings › Projects lets a project's chat and threads run on Gemini with Choo Choo's tools over a private socket. Other apps on the computer (Antigravity, Cursor) can use the dispatcher's tools and project memory the same way. In shared checkouts and project folders (extra folders outside the repos) only one agent edits at a time, and Gemini and Codex workspaces get the repo's CLAUDE.md. See [PRD](prd/gemini-orchestrator.md).
 - ✅ Per-tool permission prompts (Full access, Auto, Ask for commands, Ask for edits and commands)
 - ✅ Clickable question cards when Claude asks the user something (`AskUserQuestion`), in every permission mode
 

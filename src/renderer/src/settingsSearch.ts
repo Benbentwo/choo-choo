@@ -161,6 +161,9 @@ export const SETTINGS_INDEX: SettingEntry[] = [
   { section: 'integrations', label: 'Claude Duet', hint: 'Let Claude Duet hand work to your projects, threads and workspaces.', keywords: 'duet remote control dispatcher delegate phone claude.ai assistant' },
   { section: 'integrations', label: 'Repos it may use', hint: 'All repos, or picked repos and GitHub orgs.', keywords: 'duet allowlist repositories limit org organization owner', needs: DUET_ON },
   { section: 'integrations', label: 'Start new workspaces in plan mode', hint: 'Duet workspaces propose a plan and wait.', keywords: 'duet plan approve', needs: DUET_ON },
+  { section: 'integrations', label: 'Let other apps on this computer use these tools (experimental)', hint: 'Let MCP clients such as Antigravity start workspaces and update project memory.', keywords: 'antigravity cursor gemini cli mcp outside apps bridge socket token' },
+  { section: 'integrations', label: "This computer's name", hint: 'Shown to apps that connect to Choo Choo.', keywords: 'machine label hostname name computer', needs: 'Shown once other apps are on.' },
+  { section: 'integrations', label: 'Also answer over HTTP on this computer', hint: 'Streamable HTTP on 127.0.0.1 for apps that only connect to a URL.', keywords: 'http port localhost 127.0.0.1 url streamable mcp token', needs: 'Shown once other apps are on.' },
   { section: 'integrations', label: 'Ask me first', hint: 'Approve each workspace or message Claude Duet sends.', keywords: 'duet approve confirm permission prompt', needs: DUET_ON },
   { section: 'integrations', label: 'Start in auto mode', hint: 'Lets the Claude app always allow messages to the dispatcher.', keywords: 'duet auto mode permission always allow messages approve', needs: DUET_ON },
   { section: 'integrations', label: 'Dispatcher model', hint: 'The Claude Duet dispatcher’s model and thinking level.', keywords: 'duet dispatcher model thinking effort haiku sonnet cheap tokens', needs: DUET_ON },
@@ -188,6 +191,8 @@ export const SETTINGS_INDEX: SettingEntry[] = [
   { section: 'telemetry', label: 'Include tool output', keywords: 'privacy otel', needs: 'Shown once Include tool inputs is on.' },
 
   { section: 'projects', label: 'Project threads', hint: 'Orchestrator chats that route work to threads, plus Automations. On by default.', keywords: 'experimental orchestrator threads automations beta flag projects' },
+  { section: 'projects', label: 'Project chat permissions', hint: 'Read-only or Auto commands for Gemini project chats on Antigravity CLI.', keywords: 'gemini antigravity agy auto mode shell scripts commands permissions read only orchestrator' },
+  { section: 'projects', label: 'Gemini project chats and threads (experimental)', hint: 'Run project chats and threads on Gemini with the same Choo Choo tools.', keywords: 'gemini google orchestrator brain router thread model provider experimental antigravity' },
   { section: 'projects', label: 'Resolve finished threads', hint: 'Hide a project thread once all its work is merged or closed.', keywords: 'resolve resolved threads done hide archive auto merged closed' }
 ]
 

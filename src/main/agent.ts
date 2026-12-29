@@ -1,15 +1,19 @@
 import { randomUUID } from 'node:crypto'
 import { spawn } from 'node:child_process'
-import { existsSync } from 'node:fs'
-import { isAbsolute } from 'node:path'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { isAbsolute, join } from 'node:path'
 import type { BackgroundTask, Chat, ChatItem, PermissionDecision, PermissionRequest, Workspace } from '@shared/types'
 import * as store from './store'
 import * as git from './git'
 import { claudeSdkExecutable, installedClaudeRead } from './claudeBinary'
 import { providerAuthHint, runCliProvider } from './provider'
-import { isClaudeModel, providerOfModel } from '@shared/models'
+import { isClaudeModel, modelName, providerOfModel } from '@shared/models'
 import { BUILTIN_ADVISOR_TOOL, builtinAdvisorResult, enabledSubagents, expandShortcuts, renderTurn, runAdvisor, steerMessage, systemAppend } from './extras'
 import * as orchestrator from './orchestrator'
+import * as localMcp from './localMcp'
+import { captureSdk, geminiAlias, geminiOrchestratorPolicy, geminiOrchestratorSettings, isCaptured, orchestratorTurn, toolsetFrom, type GeminiServer } from '@shared/geminiOrchestrator'
+import { claudeInstructions } from '@shared/workerInstructions'
+import { agyMcpConfig, agyOrchestratorSettings } from './antigravity'
 import { revisePlanMessage, reviewPlan as runPlanReview } from './planReview'
 import { planFileOf, readPlanFile, writePlanFile } from './plans'
 import { planTextOf, planVersions } from '@shared/plans'
@@ -244,6 +248,34 @@ export function needsApproval(permission: Chat['permission'], alwaysAllow: strin
   return true
 }
 
+/**
+ * Shows a permission card for a tool call and waits for the answer. "Always allow" is saved on the
+ * chat and answers the same tool's other open cards. Any of `signals` aborting counts as deny.
+ */
+async function askPerson(chat: Chat, toolName: string, input: Record<string, unknown>, signals: AbortSignal[], emit: Emit, onAsk?: (chat: Chat, req: PermissionRequest) => void): Promise<Answer> {
+  const req: PermissionRequest = { id: randomUUID(), chatId: chat.id, toolName, input }
+  const answer = await new Promise<Answer>((resolve) => {
+    pending.set(req.id, { req, resolve })
+    const cancel = () => respondPermission(req.id, 'deny')
+    for (const s of signals) s.addEventListener('abort', cancel, { once: true })
+    emit(chat.id, { permission: req })
+    onAsk?.(chat, req)
+  })
+  emit(chat.id, { permissionDone: req.id })
+  if (answer.decision === 'always') {
+    chat.alwaysAllow = [...new Set([...(chat.alwaysAllow ?? []), toolName])]
+    store.save()
+    // Calls made side by side are already waiting on their own cards: this answers them too.
+    for (const p of [...pending.values()]) if (p.req.chatId === chat.id && p.req.toolName === toolName) respondPermission(p.req.id, 'allow')
+  }
+  return answer
+}
+
+/** Whether an orchestrator tool call may go ahead without asking, given the caller's allow and ask lists. */
+export function toolOk(chat: Pick<Chat, 'permission' | 'alwaysAllow'>, toolName: string, autoAllow: Set<string>, alwaysAsk: Set<string>): boolean {
+  return alwaysAsk.has(toolName) ? !alwaysAskNeedsOk(chat.alwaysAllow, toolName) : autoAllow.has(toolName) || !needsApproval(chat.permission, chat.alwaysAllow, toolName)
+}
+
 /** Slash commands the agent reported at startup, per workspace. */
 export const reportedCommands = new Map<string, string[]>()
 
@@ -411,6 +443,86 @@ function inputChannel(first: object, done: Promise<void>) {
 }
 
 /**
+ * Sets up one orchestrator turn on Gemini: the orchestrator's tools (and add-on tools) are captured
+ * from queryOptions and served over the local tool server with a token for this turn, Gemini CLI
+ * gets a system settings file naming those servers with its write tools off, and the prompt carries
+ * the orchestrator's instructions and memory. Tool calls ask the person as they would on Claude.
+ */
+async function geminiOrchestratorTurn(
+  chat: Chat,
+  prompt: string,
+  newSession: boolean,
+  signal: AbortSignal,
+  emit: Emit,
+  onAsk: ((chat: Chat, req: PermissionRequest) => void) | undefined,
+  extraOptions: (sdk: Awaited<ReturnType<typeof loadSdk>>) => Record<string, unknown>
+): Promise<{ prompt: string; cwd: string; readDirs: string[]; policyFiles: string[]; agySettings: Record<string, unknown>; env: Record<string, string>; onSessionStart: () => void; release: () => void }> {
+  const opts = extraOptions(captureSdk(await loadSdk())) as Record<string, unknown> & {
+    mcpServers?: Record<string, unknown>
+    systemPrompt?: { append?: string }
+    autoAllowTools?: string[]
+    alwaysAskTools?: string[]
+    turnPrefix?: string
+    onSessionStart?: () => void
+    readDirs?: string[]
+  }
+  const autoAllow = new Set(opts.autoAllowTools ?? [])
+  const alwaysAsk = new Set(opts.alwaysAskTools ?? [])
+  const ask = async (toolName: string, input: Record<string, unknown>) =>
+    toolOk(chat, toolName, autoAllow, alwaysAsk) || (await askPerson(chat, toolName, input, [signal], emit, onAsk)).decision !== 'deny'
+  const releases: (() => void)[] = []
+  const servers: GeminiServer[] = []
+  try {
+    for (const server of Object.values(opts.mcpServers ?? {})) {
+      if (!isCaptured(server)) continue
+      const reg = await localMcp.register(toolsetFrom(server, { ask, signal }))
+      releases.push(reg.release)
+      servers.push({
+        alias: geminiAlias(server.name),
+        // The launcher runs the bridge on Choo Choo's own Electron, as plain Node (localMcp.launcherScript).
+        command: reg.launcher,
+        args: [],
+        env: { CHOO_MCP_SOCKET: reg.socket, CHOO_MCP_TOKEN: reg.token },
+        timeoutMs: (orchestrator.MAX_WAIT_MIN + 2) * 60_000
+      })
+    }
+    // A folder of Choo Choo's own per chat (stable, so Gemini CLI can resume the session), never the repo.
+    const cwd = join(localMcp.dataDir(), 'gemini', chat.id)
+    mkdirSync(join(cwd, '.gemini'), { recursive: true, mode: 0o700 })
+    writeFileSync(join(cwd, '.gemini', 'settings.json'), `${JSON.stringify(geminiOrchestratorSettings(servers), null, 2)}\n`, { mode: 0o600 })
+    const policy = join(cwd, 'choo-orchestrator-policy.toml')
+    writeFileSync(policy, geminiOrchestratorPolicy(), { mode: 0o600 })
+    // The same servers for Antigravity CLI, which reads `.agents/mcp_config.json` in a trusted workspace.
+    mkdirSync(join(cwd, '.agents'), { recursive: true, mode: 0o700 })
+    writeFileSync(join(cwd, '.agents', 'mcp_config.json'), `${JSON.stringify(agyMcpConfig(servers.map((s) => ({ name: s.alias, command: s.command, args: s.args, env: s.env, timeoutMs: s.timeoutMs }))), null, 2)}\n`, { mode: 0o600 })
+    const repoDirs = opts.readDirs ?? []
+    // Auto: Antigravity's auto mode decides on commands (agyOrchestratorSettings); edit tools stay denied.
+    const auto = store.get().settings.geminiProjectChatPermissions === 'auto'
+    const turn = orchestratorTurn({ instructions: opts.systemPrompt?.append ?? '', repoDirs, lastHash: chat.orchestratorPromptHash, newSession, memoryPrefix: opts.turnPrefix, prompt, autoShell: auto })
+    return {
+      prompt: turn.text,
+      cwd,
+      readDirs: repoDirs,
+      policyFiles: [policy],
+      agySettings: agyOrchestratorSettings({ dir: cwd, servers: servers.map((s) => s.alias), auto }),
+      // Our workspace settings only load in a trusted folder.
+      env: { GEMINI_CLI_TRUST_WORKSPACE: 'true' },
+      onSessionStart: () => {
+        chat.orchestratorPromptHash = turn.hash
+        opts.onSessionStart?.()
+      },
+      release: () => {
+        for (const r of releases) r()
+      }
+    }
+  } catch (e) {
+    for (const r of releases) r()
+    throw e
+  }
+}
+
+
+/**
  * Sends a message into a running Claude turn. "steer" folds it in at the next tool step, as
  * Claude Code does when you type while it works; "queue" runs it after the current turn.
  * Returns false when there is no turn that can take it (not running, Codex, or just ending).
@@ -452,20 +564,25 @@ export async function send(
           : 'This chat is continuing on your phone. Bring it back first.'
     )
   const now = Date.now()
-  const checkpoint = (await git.snapshot(ws.path)) ?? undefined
-  const userItem: ChatItem = {
+  const userItem: Extract<ChatItem, { kind: 'user' }> = {
     id: randomUUID(),
     kind: 'user',
     text,
     images: images.length ? images : undefined,
     ts: now,
-    checkpoint,
     resumeAt: chat.lastUuid,
     ...(opts.fromAdvisor ? { fromAdvisor: true } : {}),
     ...(opts.afterRestart ? { afterRestart: true } : {})
   }
+  // The message shows at once; the checkpoint (a `git add -A` into a side index) can take a while in a big checkout.
   store.upsertItem(chat.id, userItem)
   emit(chat.id, { item: userItem })
+  // Orchestrator chats don't edit, and they run in the person's own checkout: no checkpoints there.
+  const checkpoint = ws.orchestrator ? undefined : ((await git.snapshot(ws.path)) ?? undefined)
+  if (checkpoint) {
+    userItem.checkpoint = checkpoint
+    store.upsertItem(chat.id, userItem)
+  }
 
   if (chat.title === 'New chat') chat.title = text.slice(0, 40).replace(/\s+/g, ' ').trim() || 'New chat'
   chat.status = 'running'
@@ -531,7 +648,11 @@ export async function send(
   const resume = forkAt === null ? undefined : chat.sdkSessionId
   chat.forkAt = undefined
   // A fresh or forked session has none of what earlier turns were given (see shared/usageSavings.ts).
-  if (!resume || forkAt) chat.memoryHash = undefined
+  const providerSession = isClaudeModel(chat.model) ? resume : forkAt === null ? undefined : providerOfModel(chat.model) === 'google' ? chat.geminiSessionId : chat.codexThreadId
+  if (!providerSession || forkAt) {
+    chat.memoryHash = undefined
+    chat.orchestratorPromptHash = undefined
+  }
   const tools = new Map<string, Extract<ChatItem, { kind: 'tool' }>>()
   // A chat opened from a coworker's share starts with their transcript as context.
   const prompt = chat.handoff ? `${chat.handoff}\n\n${text}` : text
@@ -543,6 +664,8 @@ export async function send(
     emit(chat.id, { item })
   }
   let turnOk = false
+  /** Run when the turn ends, however it ends. */
+  const cleanups: (() => void)[] = []
   let lingerTimer: ReturnType<typeof setTimeout> | undefined
   let taskWaitTimer: ReturnType<typeof setTimeout> | undefined
   const stopWaitingOnTasks = () => {
@@ -554,24 +677,70 @@ export async function send(
     if (!isClaudeModel(chat.model)) {
       const provider = providerOfModel(chat.model)
       const sessionId = forkAt === null ? undefined : provider === 'google' ? chat.geminiSessionId : chat.codexThreadId
+      // An orchestrator chat on Gemini: its tools over the local tool server (shared/geminiOrchestrator.ts).
+      const orch = extraOptions && provider === 'google' ? await geminiOrchestratorTurn(chat, prompt, !sessionId, abort.signal, emit, onAsk, extraOptions) : null
+      if (orch) cleanups.push(orch.release)
+      // A workspace's first turn carries the repo's CLAUDE.md, which Gemini and Codex don't read themselves.
+      const rules = !orch && !sessionId && !ws.orchestrator ? claudeInstructions(ws.path, (p) => (existsSync(p) ? readFileSync(p, 'utf8') : null)) : ''
       const started = Date.now()
-      const res = await Promise.race([
+      const firstPrompt = orch?.prompt ?? (rules ? `${rules}\n\n${prompt}` : prompt)
+      // Steering a Google chat: the CLIs take no message mid-turn from here, so a steered message
+      // stops the running step (the process exits before the next starts) and the same conversation
+      // resumes with it. Codex and queued messages still wait for the turn to end.
+      const steered: { text: string; images: string[] }[] = []
+      let run = new AbortController()
+      const stopRun = () => run.abort()
+      abort.signal.addEventListener('abort', stopRun)
+      cleanups.push(() => abort.signal.removeEventListener('abort', stopRun))
+      if (provider === 'google')
+        r.push = (t, imgs, mode) => {
+          if (mode !== 'steer' || abort.signal.aborted || r.stopping) return false
+          steered.push({ text: t, images: imgs })
+          run.abort()
+          return true
+        }
+      let turnPrompt = firstPrompt
+      let turnImages = images
+      let res!: Awaited<ReturnType<typeof runCliProvider>>
+      let turnSession = sessionId
+      for (;;) {
+        try {
+          res = await runOnce()
+        } catch (e) {
+          if (!steered.length || abort.signal.aborted) throw e
+          put({ id: randomUUID(), kind: 'note', text: `Stopped ${modelName(chat.model)}'s current step to take your message. The conversation continues from there.`, ts: Date.now() })
+        }
+        if (!steered.length || abort.signal.aborted) break
+        const next = steered.splice(0)
+        const said = next.map((m) => m.text).join('\n\n')
+        const session = provider === 'google' ? chat.geminiSessionId : chat.codexThreadId
+        // Nothing to resume if it stopped before the CLI started a session: send the first message too.
+        turnPrompt = session ? said : `${firstPrompt}\n\n${said}`
+        turnSession = session
+        turnImages = next.flatMap((m) => m.images)
+        run = new AbortController()
+      }
+      function runOnce() {
+        return Promise.race([
         forced,
         runCliProvider({
           model: chat.model,
-          cwd: ws.path,
-          prompt,
+          cwd: orch?.cwd ?? ws.path,
+          prompt: turnPrompt,
           effort: chat.effort,
           readOnly: !!chat.planMode,
           permission: chat.permission,
-          additionalDirectories: chat.additionalDirectories,
-          sessionId,
-          images,
-          env,
-          signal: abort.signal,
+          additionalDirectories: orch ? [...new Set([...orch.readDirs, ...(chat.additionalDirectories ?? [])])] : chat.additionalDirectories,
+          policyFiles: orch?.policyFiles,
+          agySettings: orch?.agySettings,
+          sessionId: turnSession,
+          images: turnImages,
+          env: orch ? { ...env, ...orch.env } : env,
+          signal: run.signal,
           onSession: (id) => {
             if (provider === 'google') chat.geminiSessionId = id
             else chat.codexThreadId = id
+            orch?.onSessionStart()
             store.save()
           },
           onModel: (reported) => {
@@ -583,7 +752,8 @@ export async function send(
           onSpawn: (pid) => (r.pid = pid),
           put
         })
-      ])
+        ])
+      }
       put({ id: randomUUID(), kind: 'result', ok: res.ok, durationMs: res.durationMs ?? Date.now() - started, ts: Date.now() })
       turnOk = res.ok
       chat.status = 'idle'
@@ -602,12 +772,15 @@ export async function send(
     // `alwaysAskTools`: tools that need the person's OK even when the chat allows everything.
     // `turnPrefix`: context for Claude sent ahead of this turn's message but not shown in the chat.
     // `onSessionStart`: runs once Claude Code reports the session started.
-    const { autoAllowTools, alwaysAskTools, turnPrefix, onSessionStart, ...extra } = (extraOptions?.(sdkMod) ?? {}) as Record<string, unknown> & {
+    const { autoAllowTools, alwaysAskTools, turnPrefix, onSessionStart, readDirs, ...extra } = (extraOptions?.(sdkMod) ?? {}) as Record<string, unknown> & {
       autoAllowTools?: string[]
       alwaysAskTools?: string[]
       turnPrefix?: string
       onSessionStart?: () => void
+      readDirs?: string[]
     }
+    // An orchestrator chat reads its project's repos and extra folders as well as its own checkout.
+    const extraDirs = [...new Set([...(chat.additionalDirectories ?? []), ...(readDirs ?? [])])].filter((d) => d !== ws.path)
     const autoAllow = new Set(autoAllowTools ?? [])
     const alwaysAsk = new Set(alwaysAskTools ?? [])
     const canUseTool = async (toolName: string, input: Record<string, unknown>, opts: { signal: AbortSignal; suggestions?: unknown[] }) => {
@@ -618,26 +791,11 @@ export async function send(
       // A question for the user always goes to the user, whatever the permission setting:
       // allowing it without answers makes Claude carry on as if nobody replied.
       const question = toolName === 'AskUserQuestion'
-      const ok = alwaysAsk.has(toolName) ? !alwaysAskNeedsOk(chat.alwaysAllow, toolName) : autoAllow.has(toolName) || !needsApproval(chat.permission, chat.alwaysAllow, toolName)
+      const ok = toolOk(chat, toolName, autoAllow, alwaysAsk)
       if (!question && ok) return { behavior: 'allow', updatedInput: input }
-      const req: PermissionRequest = { id: randomUUID(), chatId: chat.id, toolName, input }
-      const { decision, answers } = await new Promise<Answer>((resolve) => {
-        pending.set(req.id, { req, resolve })
-        const cancel = () => respondPermission(req.id, 'deny')
-        opts.signal.addEventListener('abort', cancel, { once: true })
-        abort.signal.addEventListener('abort', cancel, { once: true })
-        emit(chat.id, { permission: req })
-        onAsk?.(chat, req)
-      })
-      emit(chat.id, { permissionDone: req.id })
+      const { decision, answers } = await askPerson(chat, toolName, input, [opts.signal, abort.signal], emit, onAsk)
       if (question) return questionReply(input, decision, answers)
       if (decision === 'deny') return { behavior: 'deny', message: 'The user declined this tool call.' }
-      if (decision === 'always') {
-        chat.alwaysAllow = [...new Set([...(chat.alwaysAllow ?? []), toolName])]
-        store.save()
-        // Calls made side by side are already waiting on their own cards: this answers them too.
-        for (const p of [...pending.values()]) if (p.req.chatId === chat.id && p.req.toolName === toolName) respondPermission(p.req.id, 'allow')
-      }
       return { behavior: 'allow', updatedInput: input }
     }
     const session = chatSettings(chat, extras, style.style)
@@ -668,7 +826,7 @@ export async function send(
         effort: chat.effort,
         resume,
         ...(forkAt ? { resumeSessionAt: forkAt, forkSession: true } : {}),
-        additionalDirectories: chat.additionalDirectories,
+        additionalDirectories: extraDirs.length ? extraDirs : undefined,
         // Conductor runs agents unattended inside an isolated worktree.
         permissionMode: permissionMode(chat),
         allowDangerouslySkipPermissions: true,
@@ -943,6 +1101,7 @@ export async function send(
       })
     }
   } finally {
+    for (const c of cleanups.splice(0)) c()
     clearTimeout(lingerTimer)
     stopWaitingOnTasks()
     endTurn()
