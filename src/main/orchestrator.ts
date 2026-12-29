@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { z } from 'zod'
@@ -28,6 +28,34 @@ export interface Scope {
   group?: boolean
   /** The project's extra folders (RepoGroup.folders). */
   folders?: string[]
+}
+
+/**
+ * Git repos inside a project folder, three levels down at most (a shared folder of plugin repos), as
+ * paths relative to it. The folder itself being a repo counts as '.'.
+ */
+export function gitReposIn(folder: string, depth = 3): string[] {
+  const found: string[] = []
+  const walk = (dir: string, rel: string, left: number) => {
+    if (found.length >= 30) return
+    if (existsSync(join(dir, '.git'))) {
+      found.push(rel || '.')
+      if (rel) return
+    }
+    if (left <= 0) return
+    let names: string[] = []
+    try {
+      names = readdirSync(dir, { withFileTypes: true })
+        .filter((e) => e.isDirectory() && !e.name.startsWith('.') && e.name !== 'node_modules')
+        .map((e) => e.name)
+        .slice(0, 100)
+    } catch {
+      return
+    }
+    for (const n of names) walk(join(dir, n), rel ? `${rel}/${n}` : n, left - 1)
+  }
+  walk(folder, '', depth)
+  return found
 }
 
 /** A folder's last path part, as orchestrators name it. */
@@ -153,7 +181,10 @@ export function systemPrompt(scope: Scope, memory: string, addons: AddonToolset[
         ...(scope.folders?.length
           ? [
               'It also has these folders outside its repositories, which you can read:',
-              ...scope.folders.map((f) => `- ${folderName(f)} at ${f}`),
+              ...scope.folders.map((f) => {
+                const inner = gitReposIn(f)
+                return `- ${folderName(f)} at ${f}${inner.length ? ` (holds separate git repos: ${inner.join(', ')})` : ''}`
+              }),
               'A workspace edits one of these only if you pass it in `folders` to start_workspace, and only one agent edits a folder at a time.'
             ]
           : []),
@@ -370,7 +401,7 @@ export function queryOptions(
     // A repo whose workspaces share its checkout takes one writer at a time, and so does each
     // project folder (shared/checkoutLock.ts).
     if (!a.plan_first && a.where !== 'cloud') {
-      const busy = firstBusy([{ path: repo.path, name: repo.name }, ...folders.map((f) => ({ path: f, name: folderName(f) }))], store.get().workspaces, store.get().chats)
+      const busy = firstBusy([{ path: repo.path, name: repo.name }, ...folders.map((f) => ({ path: f, name: folderName(f), nested: true }))], store.get().workspaces, store.get().chats)
       if (busy) {
         if (run && finding) run.release(finding.id)
         return text(busy)
@@ -403,7 +434,7 @@ export function queryOptions(
     if (a.plan_first) chat.planMode = true
     if (a.scope?.trim()) workspace.assignedScope = a.scope.trim().slice(0, 300)
     store.save()
-    const task = workerTask(a.task, { scope: a.scope, commit: a.commit })
+    const task = workerTask(a.task, { scope: a.scope, commit: a.commit, folders: folders.map((f) => ({ path: f, repos: gitReposIn(f) })) })
     host.sendToChat(chat, savings ? withHandoffReport(task) : task)
     return text(JSON.stringify({ id: workspace.id, name: workspace.name, repo: repo.name, branch: workspace.branch, status: 'running' }))
   }
@@ -484,7 +515,7 @@ export function queryOptions(
         const chat = mainChat(ws)
         if (chat.status === 'running') throw new Error(`${ws.title} is still running. Call wait_for_workspaces first.`)
         if (!chat.planMode) {
-          const at = [{ path: ws.path, name: scope.repos.find((r) => r.id === ws.repoId)?.name ?? ws.title }, ...(chat.additionalDirectories ?? []).map((d) => ({ path: d, name: folderName(d) }))]
+          const at = [{ path: ws.path, name: scope.repos.find((r) => r.id === ws.repoId)?.name ?? ws.title }, ...(chat.additionalDirectories ?? []).map((d) => ({ path: d, name: folderName(d), nested: true }))]
           const busy = firstBusy(at, store.get().workspaces, store.get().chats, ws.id)
           if (busy) return text(busy)
         }

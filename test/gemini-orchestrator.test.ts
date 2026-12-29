@@ -292,6 +292,21 @@ describe('one writer per checkout', () => {
     await expect(call('start_workspace', { task: 'x', repo: 'game', folders: ['nope'] })).rejects.toThrow(/No folder nope/)
   })
 
+  it('sees git repos inside a project folder, and keeps a folder and a repo inside it to one writer', async () => {
+    const { mkdirSync } = await import('node:fs')
+    const shared = mkdtempSync(join(tmpdir(), 'shared-'))
+    for (const r of ['Plugins/One', 'Plugins/Two']) mkdirSync(join(shared, r, '.git'), { recursive: true })
+    mkdirSync(join(shared, 'Plugins/One/node_modules/x/.git'), { recursive: true })
+    expect(orch.gitReposIn(shared).sort()).toEqual(['Plugins/One', 'Plugins/Two'])
+    const t = lock.workerTask('Fix it', { folders: [{ path: shared, repos: ['Plugins/One'] }] })
+    expect(t).toContain('separate git repos (Plugins/One)')
+    const wss = [ws('a', '/wt/a'), ws('p', join(shared, 'Plugins/One'))]
+    const holding = [{ ...chat('a', 'running'), additionalDirectories: [shared] }]
+    expect(lock.writerIn(join(shared, 'Plugins/One'), wss, holding)?.id).toBe('a')
+    expect(lock.writerIn(shared, wss, [chat('p', 'running')])).toBeUndefined()
+    expect(lock.writerIn(shared, wss, [chat('p', 'running')], undefined, true)?.id).toBe('p')
+  })
+
   it('adds the scope and commit rule to the task', () => {
     expect(lock.workerTask('Do it', {})).toBe('Do it')
     const t = lock.workerTask('Do it', { scope: 'Source/Player only', commit: 'leave' })
