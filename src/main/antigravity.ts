@@ -59,7 +59,9 @@ export function agyArgs(o: {
   if (o.model) args.push('--model', o.model)
   if (o.readOnly) args.push('--mode', 'plan')
   else if (o.settings) {
-    // An orchestrator: no mode flag, so the settings' default mode and rules decide.
+    // An orchestrator: no mode flag, so the settings' default mode and rules decide. Its own
+    // embedded server, so a shared `agy` server already running can't bring other settings.
+    args.push('--no-server')
   } else {
     args.push('--mode', 'accept-edits')
     if (o.permission !== 'edits') args.push('--dangerously-skip-permissions')
@@ -79,7 +81,9 @@ export function agyArgs(o: {
  */
 export function agyOrchestratorSettings(o: { dir: string; servers: string[] }): Record<string, unknown> {
   return {
-    agentMode: 'default',
+    // "" is Antigravity's default mode (ask before edits and commands, so headless soft-denies
+    // them). Left out, it would fall back to "auto" where available, which edits on its own.
+    agentMode: '',
     toolPermission: 'request-review',
     trustedWorkspaces: [o.dir],
     permissions: {
@@ -87,6 +91,18 @@ export function agyOrchestratorSettings(o: { dir: string; servers: string[] }): 
       deny: ['write_file(*)', 'unsandboxed(*)', 'execute_url(*)']
     }
   }
+}
+
+/**
+ * `--model` for a Choo Choo model on `agy`. Antigravity names carry the effort
+ * (`gemini-4-neon-medium`, as `agy models` lists them), so the effort goes into the name and no
+ * `--effort` flag is passed. Neon comes in low to xhigh; max uses xhigh. The plain "Gemini" entry
+ * passes no `--model`, so `agy` uses its own default.
+ */
+export function agyModel(cliModel: string | undefined, effort: Effort): string | undefined {
+  if (!cliModel) return undefined
+  const level = effort === 'max' ? 'xhigh' : effort
+  return /-(low|medium|high|xhigh)$/.test(cliModel) ? cliModel : `${cliModel}-${level}`
 }
 
 /** Commands an orchestrator on `agy` may run without asking: reading repos and PRs, never changing them. */
@@ -154,13 +170,13 @@ export function createAgyParser(nextId: () => string = randomUUID) {
   function feed(ev: any, now = Date.now()): AgyParsed {
     if (!ev || typeof ev !== 'object') return { items: [] }
     if (ev.event === 'init') {
-      const init = ev.init ?? {}
+      const init = ev.init ?? ev
       const sessionId = typeof ev.conversation_id === 'string' ? ev.conversation_id : typeof init.conversation_id === 'string' ? init.conversation_id : undefined
       if (typeof init.model === 'string' && init.model) model = init.model
       return { items: [], sessionId, model: typeof init.model === 'string' ? init.model : undefined }
     }
     if (ev.event === 'step_update') {
-      const s = ev.step_update ?? {}
+      const s = ev.step_update ?? ev
       const i = Number(s.step_index ?? -1)
       const sessionId = typeof s.conversation_id === 'string' ? s.conversation_id : undefined
       if (s.step_type === 'agent_response') {
@@ -190,10 +206,10 @@ export function createAgyParser(nextId: () => string = randomUUID) {
       return { items: [], sessionId }
     }
     if (ev.event === 'result') {
-      const r = ev.result ?? {}
+      const r = ev.result && typeof ev.result === 'object' ? ev.result : ev
       const items = flush()
       const ok = r.status === 'SUCCESS' || (!r.error && r.status !== 'ERROR' && r.status !== 'CANCELED' && r.status !== 'INTERRUPTED' && r.status !== 'INVALID')
-      if (!ok) items.push({ id: `err-${now}`, kind: 'error', text: String(r.error || `Antigravity stopped (${r.status ?? 'error'})`), ts: now })
+      if (!ok) items.push({ id: `err-${now}`, kind: 'error', text: String((typeof r.error === 'object' && r.error ? r.error.message : r.error) || `Antigravity stopped (${r.status ?? 'error'})`), ts: now })
       const u = r.usage as { input_tokens?: number; output_tokens?: number } | undefined
       return {
         items,
