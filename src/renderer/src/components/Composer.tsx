@@ -255,6 +255,8 @@ export function Composer({ chat, ws }: { chat: Chat; ws: Workspace }) {
     try {
       await window.api.sendMessage(chat.id, t, imgs)
     } catch (e) {
+      // Not sent: give the words back so nothing typed is lost.
+      setText(typed)
       reportError(e)
     }
   }

@@ -557,20 +557,25 @@ export async function send(
           : 'This chat is continuing on your phone. Bring it back first.'
     )
   const now = Date.now()
-  const checkpoint = (await git.snapshot(ws.path)) ?? undefined
-  const userItem: ChatItem = {
+  const userItem: Extract<ChatItem, { kind: 'user' }> = {
     id: randomUUID(),
     kind: 'user',
     text,
     images: images.length ? images : undefined,
     ts: now,
-    checkpoint,
     resumeAt: chat.lastUuid,
     ...(opts.fromAdvisor ? { fromAdvisor: true } : {}),
     ...(opts.afterRestart ? { afterRestart: true } : {})
   }
+  // The message shows at once; the checkpoint (a `git add -A` into a side index) can take a while in a big checkout.
   store.upsertItem(chat.id, userItem)
   emit(chat.id, { item: userItem })
+  // Orchestrator chats don't edit, and they run in the person's own checkout: no checkpoints there.
+  const checkpoint = ws.orchestrator ? undefined : ((await git.snapshot(ws.path)) ?? undefined)
+  if (checkpoint) {
+    userItem.checkpoint = checkpoint
+    store.upsertItem(chat.id, userItem)
+  }
 
   if (chat.title === 'New chat') chat.title = text.slice(0, 40).replace(/\s+/g, ' ').trim() || 'New chat'
   chat.status = 'running'
