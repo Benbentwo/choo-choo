@@ -79,11 +79,13 @@ export function agyArgs(o: {
  * trusted so `agy` loads its `.agents/mcp_config.json`. Headless `agy` soft-denies any other command
  * or action that would need approval, so nothing else runs.
  */
-export function agyOrchestratorSettings(o: { dir: string; servers: string[] }): Record<string, unknown> {
+export function agyOrchestratorSettings(o: { dir: string; servers: string[]; auto?: boolean }): Record<string, unknown> {
   return {
     // "" is Antigravity's default mode (ask before edits and commands, so headless soft-denies
     // them). Left out, it would fall back to "auto" where available, which edits on its own.
-    agentMode: '',
+    // With the Auto setting, Antigravity's auto mode runs what it judges safe; explicit rules still
+    // win over the mode (Deny > Ask > Allow), so write_file stays denied.
+    agentMode: o.auto ? 'auto' : '',
     toolPermission: 'request-review',
     trustedWorkspaces: [o.dir],
     permissions: {

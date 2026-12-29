@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useWorkspaceMode } from '../prReview'
 import { inOpenFence } from '../markdown'
-import { isClaudeModel, MODEL_GROUPS, MODEL_LIST } from '@shared/models'
+import { isClaudeModel, MODEL_GROUPS, MODEL_LIST, providerOfModel } from '@shared/models'
 import type { Chat, Effort, PrComment, ExtraAgentId, ModelId, OutputStyleInfo, Permission, SlashCommandInfo, Workspace } from '@shared/types'
 import { useStore, reportError, modelLabel, setCodeComments, codeCommentsMessage, destOf, reviewTarget, openDoc, setPrQueue } from '../store'
 import { useChatWidth } from '../chatWidth'
@@ -146,6 +146,8 @@ export function Composer({ chat, ws }: { chat: Chat; ws: Workspace }) {
   const defaultStyle = useStore((s) => s.settings.outputStyle)
   const customStyle = useStore((s) => !!s.settings.outputStyleCustom?.trim())
   const claude = isClaudeModel(chat.model)
+  // Google chats steer by stopping the current step and resuming the conversation (main/agent.ts).
+  const google = providerOfModel(chat.model) === 'google'
   const suggestionsOn = useStore((s) => s.settings.promptSuggestions !== false)
   const suggestion = shownSuggestion(chat.suggestion, text, running, suggestionsOn)
   const advisorOn = extras.advisor && chat.advisor !== false
@@ -505,7 +507,7 @@ export function Composer({ chat, ws }: { chat: Chat; ws: Workspace }) {
             if (e.key === 'Escape' && running) void stopChat(chat)
             return false
           }}
-          placeholder={limited && claude ? "You're out of usage for this window. A message goes to Up next and is sent when it resets." : mode === 'review' ? "Ask about this PR, or click a line in a diff to comment" : running ? (claude ? 'Steer Claude, or /btw to ask what it’s doing without interrupting' : 'Type a follow-up to send when this turn finishes') : 'Ask to make changes, @mention files, run /commands'}
+          placeholder={limited && claude ? "You're out of usage for this window. A message goes to Up next and is sent when it resets." : mode === 'review' ? "Ask about this PR, or click a line in a diff to comment" : running ? (claude ? 'Steer Claude, or /btw to ask what it’s doing without interrupting' : google && whileRunning === 'steer' ? 'Steer: stops the current step and continues with your message' : 'Type a follow-up to send when this turn finishes') : 'Ask to make changes, @mention files, run /commands'}
         />
         {inCode && <div className="px-4 pt-1 text-[11px] text-faint">{keyLabel('Code block · Enter adds a line · close it with ``` or press ⌘Enter to send')}</div>}
         <div className="flex items-center gap-2 px-3 pb-2.5">
