@@ -137,6 +137,8 @@ export function orchestratorTurn(o: { instructions: string; repoDirs?: string[];
         ...(dirs.length
           ? [`Your shell starts in a scratch folder, not a repo. The repos are readable at: ${dirs.join(', ')}. Run git and gh there (git -C <path>, or cd <path> && gh ...).`]
           : []),
+        'Your shell runs only single read-only commands: git status, log, diff, show, rev-parse, rev-list, ls-remote or submodule status (as git -C <path> <command>), and gh pr or gh issue view, list, diff or checks. Choo Choo refuses scripts, loops, command substitution and any other command, so run one command at a time.',
+        'To see whether the repos are up to date (branch, ahead/behind the remote, uncommitted changes, submodules), call repo_status instead of git.',
         '',
         o.instructions.trim(),
         '</choo-choo-instructions>'

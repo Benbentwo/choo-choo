@@ -105,8 +105,28 @@ export function agyModel(cliModel: string | undefined, effort: Effort): string |
   return /-(low|medium|high|xhigh)$/.test(cliModel) ? cliModel : `${cliModel}-${level}`
 }
 
-/** Commands an orchestrator on `agy` may run without asking: reading repos and PRs, never changing them. */
-export const READ_ONLY_COMMANDS = ['git status', 'git log', 'git diff', 'git show', 'gh pr view', 'gh pr list', 'gh pr diff', 'gh pr checks', 'gh issue view', 'gh issue list']
+/** git subcommands that only read. Not branch, remote, fetch or submodule update, which can change things. */
+const GIT_READS = 'status|log|diff|show|rev-parse|rev-list|ls-remote'
+
+/**
+ * Commands an orchestrator on `agy` may run without asking: reading repos and PRs, never changing
+ * them. `agy` matches a plain target word by word as a prefix, and a `regex:` target token by token,
+ * each token anchored; so `git -C <any path> log …` matches the regex rule and `git -C <path> commit`
+ * matches nothing and is soft-denied.
+ */
+export const READ_ONLY_COMMANDS = [
+  'cd',
+  ...GIT_READS.split('|').map((c) => `git ${c}`),
+  'git submodule status',
+  `regex:git -C .+ (${GIT_READS})`,
+  'regex:git -C .+ submodule status',
+  'gh pr view',
+  'gh pr list',
+  'gh pr diff',
+  'gh pr checks',
+  'gh issue view',
+  'gh issue list'
+]
 
 /** `<dir>/.agents/mcp_config.json` for an orchestrator turn: the same servers Gemini CLI gets. */
 export function agyMcpConfig(servers: { name: string; command: string; args: string[]; env: Record<string, string>; timeoutMs: number }[]) {
@@ -142,9 +162,17 @@ function toolInput(name: string, params: unknown): unknown {
   const rec = params as Record<string, unknown>
   const path = rec.file_path ?? rec.AbsolutePath ?? rec.TargetFile ?? rec.path
   if ((name === 'Read' || name === 'Edit' || name === 'Write') && !rec.file_path && typeof path === 'string') return { ...rec, file_path: path }
-  if (name === 'Bash' && !rec.command && typeof rec.CommandLine === 'string') return { ...rec, command: rec.CommandLine }
+  if (name === 'Bash' && typeof rec.CommandLine === 'string') {
+    // One copy of the command, not agy's CommandLine beside our command.
+    const { CommandLine, ...rest } = rec
+    return { ...rest, command: rec.command ?? CommandLine }
+  }
   return rec
 }
+
+/** A command the orchestrator's rules turned down: agy repeats the whole script; one line says enough. */
+const REFUSED = /permission check failed|denied permission|soft-denied|requires approval/i
+export const REFUSED_LINE = 'Not allowed in project chats: only single read-only git and gh commands run here.'
 
 const out = (v: unknown) => (typeof v === 'string' ? v : v == null ? '' : JSON.stringify(v)).slice(0, 20000)
 
@@ -198,7 +226,8 @@ export function createAgyParser(nextId: () => string = randomUUID) {
           tools.set(i, t)
         }
         if (s.state === 'DONE' || info.output !== undefined || info.error) {
-          t.result = out(info.error ? (info.error.message ?? info.error) : info.output)
+          const err = info.error ? out(info.error.message ?? info.error) : ''
+          t.result = err && REFUSED.test(err) ? REFUSED_LINE : err || out(info.output)
           t.isError = !!info.error
         }
         return { items: [...flush(), { ...t }], sessionId }
