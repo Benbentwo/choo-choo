@@ -791,8 +791,8 @@ const orchestratorHost: orchestrator.Host = {
   modelFor: (role: ModelRole, groupId?: string) => pickFor(role, store.get().settings, groupId ? store.get().groups?.find((g) => g.id === groupId) : undefined),
   findRepos: (groupId, query) => findRepos(groupId, query),
   addRepoToProject,
-  createWorkspace: async (repoId, source) => {
-    const r = await createWorkspace(repoId, source)
+  createWorkspace: async (repoId, source, folders) => {
+    const r = await createWorkspace(repoId, source, folders ?? [])
     send('state:changed')
     return r
   },
@@ -1519,7 +1519,7 @@ function registerIpc() {
   h('ws:archive', (id: string) => archiveWorkspace(id))
   h('ws:orchestrator', (repoId: string) => openOrchestrator(repoId))
   h('group:orchestrator', (groupId: string) => openGroupOrchestrator(groupId))
-  h('group:save', (g: { id?: string; name: string; repoIds: string[]; icon?: string; color?: string; models?: unknown }) => projectEdits.saveGroup(projectDeps, g))
+  h('group:save', (g: { id?: string; name: string; repoIds: string[]; icon?: string; color?: string; models?: unknown; folders?: unknown }) => projectEdits.saveGroup(projectDeps, g))
   h('group:delete', (groupId: string) => deleteGroup(groupId))
   h('automation:save', (a: Parameters<typeof automations.save>[0]) => automations.save(a))
   h('automation:enable', (id: string, on: boolean) => automations.setEnabled(id, on))

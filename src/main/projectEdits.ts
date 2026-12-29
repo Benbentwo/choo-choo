@@ -4,6 +4,7 @@
  * the window and, through it, add-ons (addonHost.appEvent). Kept out of index.ts so it can be tested.
  */
 import { randomUUID } from 'node:crypto'
+import { isAbsolute } from 'node:path'
 import { MODEL_IDS } from '@shared/models'
 import { cleanRoleModels } from '@shared/roleModels'
 export { MODEL_IDS }
@@ -56,7 +57,7 @@ export function setWorkspaceProject(deps: Deps, ws: Workspace, groupId: string |
   return ws
 }
 
-export function saveGroup(deps: Pick<Deps, 'changed'>, input: { id?: string; name: string; repoIds: string[]; icon?: string; color?: string; models?: unknown }): RepoGroup {
+export function saveGroup(deps: Pick<Deps, 'changed'>, input: { id?: string; name: string; repoIds: string[]; icon?: string; color?: string; models?: unknown; folders?: unknown }): RepoGroup {
   const s = store.get()
   const name = String(input?.name ?? '').trim()
   const known = new Set(s.repos.map((r) => r.id))
@@ -83,6 +84,10 @@ export function saveGroup(deps: Pick<Deps, 'changed'>, input: { id?: string; nam
     const models = cleanRoleModels(input.models, MODEL_IDS, EFFORT_IDS)
     group.models = Object.keys(models).length ? models : undefined
   }
+  if (input.folders !== undefined) {
+    const folders = projectFolders(input.folders)
+    group.folders = folders.length ? folders : undefined
+  }
   const orch = s.workspaces.find((w) => w.orchestrator && w.groupId === group.id)
   if (orch) orch.title = name
   store.save()
@@ -97,4 +102,17 @@ export function renameChat(deps: Pick<Deps, 'changed'>, chat: Chat, title: strin
   chat.title = t
   store.save()
   if (chat.thread) deps.changed()
+}
+
+/** A project's extra folders as saved: absolute paths, no duplicates, at most 20. */
+export function projectFolders(input: unknown): string[] {
+  if (!Array.isArray(input)) return []
+  const out: string[] = []
+  for (const f of input) {
+    if (typeof f !== 'string') continue
+    const p = f.trim().replace(/[\\/]+$/, '')
+    if (!p || !isAbsolute(p) || out.includes(p)) continue
+    out.push(p)
+  }
+  return out.slice(0, 20)
 }

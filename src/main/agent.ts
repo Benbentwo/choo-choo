@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { spawn } from 'node:child_process'
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { isAbsolute, join } from 'node:path'
 import type { BackgroundTask, Chat, ChatItem, PermissionDecision, PermissionRequest, Workspace } from '@shared/types'
 import * as store from './store'
@@ -12,6 +12,7 @@ import { BUILTIN_ADVISOR_TOOL, builtinAdvisorResult, enabledSubagents, expandSho
 import * as orchestrator from './orchestrator'
 import * as localMcp from './localMcp'
 import { captureSdk, geminiAlias, geminiOrchestratorPolicy, geminiOrchestratorSettings, isCaptured, orchestratorTurn, toolsetFrom, type GeminiServer } from '@shared/geminiOrchestrator'
+import { claudeInstructions } from '@shared/workerInstructions'
 import { revisePlanMessage, reviewPlan as runPlanReview } from './planReview'
 import { planFileOf, readPlanFile, writePlanFile } from './plans'
 import { planTextOf, planVersions } from '@shared/plans'
@@ -669,13 +670,15 @@ export async function send(
       // An orchestrator chat on Gemini: its tools over the local tool server (shared/geminiOrchestrator.ts).
       const orch = extraOptions && provider === 'google' ? await geminiOrchestratorTurn(chat, prompt, !sessionId, abort.signal, emit, onAsk, extraOptions) : null
       if (orch) cleanups.push(orch.release)
+      // A workspace's first turn carries the repo's CLAUDE.md, which Gemini and Codex don't read themselves.
+      const rules = !orch && !sessionId && !ws.orchestrator ? claudeInstructions(ws.path, (p) => (existsSync(p) ? readFileSync(p, 'utf8') : null)) : ''
       const started = Date.now()
       const res = await Promise.race([
         forced,
         runCliProvider({
           model: chat.model,
           cwd: orch?.cwd ?? ws.path,
-          prompt: orch?.prompt ?? prompt,
+          prompt: orch?.prompt ?? (rules ? `${rules}\n\n${prompt}` : prompt),
           effort: chat.effort,
           readOnly: !!chat.planMode,
           permission: chat.permission,
@@ -719,12 +722,15 @@ export async function send(
     // `alwaysAskTools`: tools that need the person's OK even when the chat allows everything.
     // `turnPrefix`: context for Claude sent ahead of this turn's message but not shown in the chat.
     // `onSessionStart`: runs once Claude Code reports the session started.
-    const { autoAllowTools, alwaysAskTools, turnPrefix, onSessionStart, readDirs: _readDirs, ...extra } = (extraOptions?.(sdkMod) ?? {}) as Record<string, unknown> & {
+    const { autoAllowTools, alwaysAskTools, turnPrefix, onSessionStart, readDirs, ...extra } = (extraOptions?.(sdkMod) ?? {}) as Record<string, unknown> & {
       autoAllowTools?: string[]
       alwaysAskTools?: string[]
       turnPrefix?: string
       onSessionStart?: () => void
+      readDirs?: string[]
     }
+    // An orchestrator chat reads its project's repos and extra folders as well as its own checkout.
+    const extraDirs = [...new Set([...(chat.additionalDirectories ?? []), ...(readDirs ?? [])])].filter((d) => d !== ws.path)
     const autoAllow = new Set(autoAllowTools ?? [])
     const alwaysAsk = new Set(alwaysAskTools ?? [])
     const canUseTool = async (toolName: string, input: Record<string, unknown>, opts: { signal: AbortSignal; suggestions?: unknown[] }) => {
@@ -770,7 +776,7 @@ export async function send(
         effort: chat.effort,
         resume,
         ...(forkAt ? { resumeSessionAt: forkAt, forkSession: true } : {}),
-        additionalDirectories: chat.additionalDirectories,
+        additionalDirectories: extraDirs.length ? extraDirs : undefined,
         // Conductor runs agents unattended inside an isolated worktree.
         permissionMode: permissionMode(chat),
         allowDangerouslySkipPermissions: true,

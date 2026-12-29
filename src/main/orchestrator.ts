@@ -11,7 +11,7 @@ import { planFilesOnlyHook } from './plans'
 import { AUTO_UPDATE_PREFIX, ROUTED_NOTE, ROUTED_PREFIX, autoUpdateLine, ownByThread, personTurn, routedMessage, type AutoUpdateEntry } from '@shared/projects'
 import { diffBase } from '@shared/stack'
 import { memoryHash, memoryTurnPrefix, withHandoffReport } from '@shared/usageSavings'
-import { busyReason, workerTask, writerIn, type CommitRule } from '@shared/checkoutLock'
+import { firstBusy, workerTask, type CommitRule } from '@shared/checkoutLock'
 
 /**
  * The orchestrator is a chat that lives in the repo's main checkout. The person tells it what
@@ -26,18 +26,23 @@ export interface Scope {
   name: string
   repos: Repo[]
   group?: boolean
+  /** The project's extra folders (RepoGroup.folders). */
+  folders?: string[]
 }
+
+/** A folder's last path part, as orchestrators name it. */
+export const folderName = (path: string): string => path.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || path
 
 export const repoScope = (repo: Repo): Scope => ({ id: repo.id, name: repo.name, repos: [repo] })
 
 export function groupScope(group: RepoGroup, repos: Repo[]): Scope {
-  return { id: group.id, name: group.name, repos: group.repoIds.map((id) => repos.find((r) => r.id === id)).filter((r): r is Repo => !!r), group: true }
+  return { id: group.id, name: group.name, repos: group.repoIds.map((id) => repos.find((r) => r.id === id)).filter((r): r is Repo => !!r), group: true, folders: (group.folders ?? []).filter((f) => existsSync(f)) }
 }
 
 /** What the orchestrator needs from the app. Kept small so this file has no Electron imports. */
 export interface Host {
   /** With a source, the workspace checks out that PR's or branch's head instead of a new branch. */
-  createWorkspace(repoId: string, source?: WorkspaceSource): Promise<{ workspace: Workspace; chat: Chat }>
+  createWorkspace(repoId: string, source?: WorkspaceSource, folders?: string[]): Promise<{ workspace: Workspace; chat: Chat }>
   /** Starts a turn in a chat. Throws if the chat is busy. */
   sendToChat(chat: Chat, text: string): void
   stopChat(chatId: string): Promise<void>
@@ -145,6 +150,13 @@ export function systemPrompt(scope: Scope, memory: string, addons: AddonToolset[
         `You are the orchestrator for the ${scope.name} project in Choo Choo. It spans these repositories:`,
         ...scope.repos.map((r) => `- ${r.name} at ${r.path}`),
         'The person tells you what they want; you get it done by directing other agents. Pass `repo` to start_workspace to say which repository each piece of work belongs in. Work that spans repos gets one workspace per repo.',
+        ...(scope.folders?.length
+          ? [
+              'It also has these folders outside its repositories, which you can read:',
+              ...scope.folders.map((f) => `- ${folderName(f)} at ${f}`),
+              'A workspace edits one of these only if you pass it in `folders` to start_workspace, and only one agent edits a folder at a time.'
+            ]
+          : []),
         "The project isn't limited to these. When the docs, the code or what the person tells you point at another repository (a service named in a doc, a shared library, a client of this API), call find_repos. If it is already in Choo Choo, add it with add_repo_to_project and say so. If it isn't, ask with clone_repo, which shows the person an approval card. Don't add repos on a hunch."
       ]
     : [`You are the orchestrator for the ${scope.name} repository in Choo Choo. The person tells you what they want; you get it done by directing other agents.`]
@@ -344,12 +356,21 @@ export function queryOptions(
     return r
   }
 
-  type StartArgs = { task: string; repo?: string; where?: 'local' | 'cloud'; model?: Chat['model']; plan_first?: boolean; pr?: number; branch?: string; scope?: string; commit?: CommitRule }
+  const pickFolders = (names: string[] | undefined): string[] =>
+    (names ?? []).map((n) => {
+      const f = (scope.folders ?? []).find((x) => x === n || folderName(x) === n) ?? (scope.folders ?? []).find((x) => folderName(x).toLowerCase() === n.toLowerCase())
+      if (!f) throw new Error(`No folder ${n} in this project. Use one of ${(scope.folders ?? []).map(folderName).join(', ') || '(none)'}.`)
+      return f
+    })
+
+  type StartArgs = { task: string; repo?: string; folders?: string[]; where?: 'local' | 'cloud'; model?: Chat['model']; plan_first?: boolean; pr?: number; branch?: string; scope?: string; commit?: CommitRule }
   const startWorkspace = async (a: StartArgs, finding?: { id: string; title: string }) => {
     const repo = pickRepo(a.repo)
-    // A repo whose workspaces share its checkout takes one writer at a time (shared/checkoutLock.ts).
+    const folders = a.where === 'cloud' ? [] : pickFolders(a.folders)
+    // A repo whose workspaces share its checkout takes one writer at a time, and so does each
+    // project folder (shared/checkoutLock.ts).
     if (!a.plan_first && a.where !== 'cloud') {
-      const busy = busyReason(writerIn(repo.path, store.get().workspaces, store.get().chats), repo.name)
+      const busy = firstBusy([{ path: repo.path, name: repo.name }, ...folders.map((f) => ({ path: f, name: folderName(f) }))], store.get().workspaces, store.get().chats)
       if (busy) {
         if (run && finding) run.release(finding.id)
         return text(busy)
@@ -364,7 +385,7 @@ export function queryOptions(
       )
     }
     const source: WorkspaceSource | undefined = a.pr ? { kind: 'pr', number: a.pr } : a.branch ? { kind: 'branch', name: a.branch } : undefined
-    const { workspace, chat } = await host.createWorkspace(repo.id, source)
+    const { workspace, chat } = await host.createWorkspace(repo.id, source, folders)
     ownByThread(workspace, scope.id, role?.kind === 'thread' ? role.chatId : undefined)
     if (run && finding) {
       workspace.threadId = run.chatId
@@ -419,6 +440,9 @@ export function queryOptions(
         plan_first: z.boolean().optional().describe('Start in plan mode: the agent proposes a plan and waits instead of editing. Local only.'),
         pr: z.number().int().positive().optional().describe('Work on this existing pull request: the workspace checks out its branch.'),
         branch: z.string().optional().describe('Work on this existing branch on origin instead of a new one. Ignored when pr is set.'),
+        ...(scope.folders?.length
+          ? { folders: z.array(z.string()).max(20).optional().describe(`Project folders this workspace may edit as well as its repo: ${scope.folders.map(folderName).join(', ')}. Leave out for none.`) }
+          : {}),
         scope: z.string().max(300).optional().describe('What this workspace may touch (folders, modules, files). Shown to other chats in list_workspaces so work does not collide, and the agent is told to stay inside it.'),
         commit: z
           .enum(['worker', 'leave'])
@@ -460,7 +484,8 @@ export function queryOptions(
         const chat = mainChat(ws)
         if (chat.status === 'running') throw new Error(`${ws.title} is still running. Call wait_for_workspaces first.`)
         if (!chat.planMode) {
-          const busy = busyReason(writerIn(ws.path, store.get().workspaces, store.get().chats, ws.id), scope.repos.find((r) => r.id === ws.repoId)?.name ?? ws.title)
+          const at = [{ path: ws.path, name: scope.repos.find((r) => r.id === ws.repoId)?.name ?? ws.title }, ...(chat.additionalDirectories ?? []).map((d) => ({ path: d, name: folderName(d) }))]
+          const busy = firstBusy(at, store.get().workspaces, store.get().chats, ws.id)
           if (busy) return text(busy)
         }
         host.sendToChat(chat, a.message)
@@ -699,7 +724,7 @@ export function queryOptions(
     // Recorded once Claude Code has started the session, so a turn that never ran sends it again.
     ...(turn ? { onSessionStart: () => (savings!.chat.memoryHash = turn.hash) } : {}),
     // Ours, not the SDK's: the repos a chat that doesn't run in the checkout (Gemini) should read. agent.ts drops it for Claude.
-    readDirs: scope.repos.map((r) => r.path),
+    readDirs: [...scope.repos.map((r) => r.path), ...(scope.folders ?? [])],
     mcpServers: {
       choo: createSdkMcpServer({ name: 'choo', version: '1.0.0', tools: ownTools, alwaysLoad: true, timeout: (MAX_WAIT_MIN + 2) * 60_000 }),
       ...addonServers

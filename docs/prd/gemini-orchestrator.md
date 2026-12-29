@@ -32,6 +32,10 @@ Projects whose repos can't use worktrees (very large or LFS-heavy checkouts) nee
 
 **Gemini project chats.** Settings › Projects › *Gemini project chats and threads (experimental)*. With it on, Models in projects (Settings › General and each project's Edit project) offers Gemini and Neon for the project chat and threads, and a chat's own model menu can switch to them. A project chat on Gemini behaves like one on Claude: it routes to threads; threads start workspaces on any model, read their reports, and save memory. Tool calls that need an OK show the usual permission card. Usage graphs and the context ring stay Claude only.
 
+**Project folders.** Edit project (and New project) › *Other folders*: add folders outside the project's repos, git or not, such as a plugin folder several projects share or a `.claude` folder elsewhere. The project chat and threads read them. `start_workspace` takes `folders` (by name) for a workspace that should edit one as well as its repo; it gets them as extra directories (Claude `additionalDirectories`, Gemini `--include-directories`, Codex `--add-dir`). One agent edits a folder at a time: a second writer is refused like in a shared checkout. Folders that no longer exist are skipped. A project still needs at least one repo.
+
+**CLAUDE.md for Gemini and Codex workspaces.** Gemini CLI reads GEMINI.md and Codex CLI reads AGENTS.md, not CLAUDE.md. A Gemini or Codex workspace's first turn carries the repo's `CLAUDE.md` and `.claude/CLAUDE.md` (24 KB at most). Skills, hooks and MCP servers under `.claude` stay Claude-only.
+
 **Other apps.** Settings › Integrations › Claude Duet › *Let other apps on this computer use these tools (experimental)*. It shows a JSON block to paste into the app's MCP config (Antigravity: `mcp_config.json`), with Copy and Reset access. The app gets the dispatcher's tools (overview, send to project or thread, start or message a workspace, read) plus `read_memory` and `update_memory`, limited by the same repo list, plan-first and Ask me first settings as the dispatcher. Choo Choo must be open. Turning the switch off or pressing Reset access disconnects apps that are connected now.
 
 *This computer's name* (default: the computer's host name) is shown to apps that connect. *Also answer over HTTP on this computer* (off) adds a second JSON block with `serverUrl` `http://127.0.0.1:<port>/mcp` (port 47790 by default, editable) and the access token in an `Authorization` header, for apps that only connect to a URL. If the port is taken, the row says so.
@@ -68,7 +72,7 @@ Projects whose repos can't use worktrees (very large or LFS-heavy checkouts) nee
 
 ## Testing
 
-- `test/gemini-orchestrator.test.ts`: tool capture and schemas, argument checks and asks, settings and policy, instructions sent once, the socket and bridge end to end (tokens, wrong token, release, other apps' token file and reset), the checkout lock through the real tools, the HTTP endpoint (Host, Origin and token checks, MCP calls, reset), and JSON results Gemini CLI accepts.
+- `test/gemini-orchestrator.test.ts`: tool capture and schemas, argument checks and asks, settings and policy, instructions sent once, the socket and bridge end to end (tokens, wrong token, release, other apps' token file and reset), the checkout lock through the real tools, the HTTP endpoint (Host, Origin and token checks, MCP calls, reset), JSON results Gemini CLI accepts, project folders (read dirs, `folders` on start_workspace, one writer per folder) and CLAUDE.md for Gemini and Codex.
 - `test/gemini-orchestrator.e2e.test.ts`: the real Gemini CLI against a stand-in Gemini API on localhost. It checks that the Choo Choo tools are offered, the write tools aren't, and a tool call goes through the bridge. CI's Mac job installs Gemini CLI and runs it.
 - Not yet tried in `npm run dev` with a real Gemini sign-in.
 

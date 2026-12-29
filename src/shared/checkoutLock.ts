@@ -4,7 +4,8 @@
  * workspace of that repo, so two agents editing or building there at once would trip over each
  * other. Orchestrator tools refuse to start or message a second writer in a checkout while one is
  * running; plan-first agents only read, so they may run alongside. Worktree workspaces each have
- * their own folder, so this never stops them.
+ * their own folder, so this never stops them. A project's extra folders (RepoGroup.folders) are
+ * shared the same way: a workspace started with one holds it in its chat's additionalDirectories.
  */
 import type { Chat, Workspace } from './types'
 
@@ -14,24 +15,38 @@ const norm = (p: string) => p.replace(/[\\/]+$/, '')
 export function writerIn(
   path: string,
   workspaces: Pick<Workspace, 'id' | 'path' | 'archived' | 'orchestrator' | 'title'>[],
-  chats: Pick<Chat, 'workspaceId' | 'status' | 'planMode' | 'remote'>[],
+  chats: Pick<Chat, 'workspaceId' | 'status' | 'planMode' | 'remote' | 'additionalDirectories'>[],
   exceptId?: string
 ): Pick<Workspace, 'id' | 'title'> | undefined {
   const at = norm(path)
+  const writing = (c: (typeof chats)[number]) => c.status === 'running' && !c.planMode && c.remote?.kind !== 'cloud'
   return workspaces.find(
     (w) =>
       w.id !== exceptId &&
       !w.archived &&
       !w.orchestrator &&
-      norm(w.path) === at &&
-      chats.some((c) => c.workspaceId === w.id && c.status === 'running' && !c.planMode && c.remote?.kind !== 'cloud')
+      chats.some((c) => c.workspaceId === w.id && writing(c) && (norm(w.path) === at || (c.additionalDirectories ?? []).some((d) => norm(d) === at)))
   )
+}
+
+/** The first folder among `paths` that another running agent may be editing, with that agent. */
+export function firstBusy(
+  paths: { path: string; name: string }[],
+  workspaces: Parameters<typeof writerIn>[1],
+  chats: Parameters<typeof writerIn>[2],
+  exceptId?: string
+): string | null {
+  for (const p of paths) {
+    const busy = busyReason(writerIn(p.path, workspaces, chats, exceptId), p.name)
+    if (busy) return busy
+  }
+  return null
 }
 
 /** Why an orchestrator may not start (or message) another writer here, or null when it may. */
 export function busyReason(writer: Pick<Workspace, 'id' | 'title'> | undefined, repoName: string): string | null {
   if (!writer) return null
-  return `Not sent: ${writer.title} (${writer.id}) is editing ${repoName}'s checkout right now, and workspaces in this repo share that checkout. Wait for it with wait_for_workspaces, hand this to it with message_workspace once it stops, or pass plan_first to start an agent that only reads.`
+  return `Not sent: ${writer.title} (${writer.id}) is editing ${repoName} right now, and agents share that folder. Wait for it with wait_for_workspaces, hand this to it with message_workspace once it stops, or pass plan_first to start an agent that only reads.`
 }
 
 /** Who commits a workspace's changes. */
