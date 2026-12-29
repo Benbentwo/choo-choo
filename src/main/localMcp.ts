@@ -218,8 +218,9 @@ export function loopbackHost(host: string | undefined, port: number): boolean {
 /** Whether an HTTP request may reach the tools: loopback Host, no Origin, the right bearer token. */
 export function httpAllowed(h: { host?: string; origin?: string; authorization?: string }, port: number, token: string): 'ok' | 'forbidden' | 'unauthorized' {
   if (!loopbackHost(h.host, port) || h.origin) return 'forbidden'
-  const m = /^Bearer\s+(.+)$/i.exec(h.authorization ?? '')
-  return m && sameSecret(m[1].trim(), token) ? 'ok' : 'unauthorized'
+  const auth = (h.authorization ?? '').trim()
+  const given = auth.slice(0, 7).toLowerCase() === 'bearer ' ? auth.slice(7).trim() : ''
+  return given && sameSecret(given, token) ? 'ok' : 'unauthorized'
 }
 
 async function onHttp(req: IncomingMessage, res: ServerResponse) {
