@@ -515,3 +515,19 @@ export function restartDelay(failures: number, ranMs: number): { delay: number; 
   if (n > 5) return null
   return { delay: Math.min(5 * 60_000, 3000 * 2 ** n), failures: n }
 }
+
+/**
+ * The last line Claude Code printed before it stopped, for the status line, so the person sees why
+ * without opening the terminal. Skips our own echoed command and blank lines.
+ */
+export function lastWords(output: string): string {
+  const lines = output
+    .split('\n')
+    .map((l) => l.trim())
+    .filter((l) => l && !l.startsWith('$ claude'))
+  const last = lines.at(-1) ?? ''
+  return last.length > 240 ? `${last.slice(0, 240)}…` : last
+}
+
+/** Whether Claude Code stopped because it has no sign-in (Remote Control needs the claude.ai one). */
+export const signedOut = (output: string): boolean => /not (logged|signed) in|please (log|sign) in|auth login|\/login\b|not authenticated|invalid api key|oauth token (has )?expired/i.test(output)
