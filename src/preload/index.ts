@@ -175,6 +175,7 @@ const api: Api = {
   setZoom: (f) => webFrame.setZoomFactor(f),
   cloneRepo: inv('repo:clone') as Api['cloneRepo'],
   pickFolder: inv('folder:pick') as Api['pickFolder'],
+  folderRepos: inv('folder:repos') as Api['folderRepos'],
   subscriptionLimits: inv('limits:get') as Api['subscriptionLimits'],
   usageDashboard: inv('usage:dashboard') as Api['usageDashboard'],
   usageWindow: inv('usage:window') as Api['usageWindow'],

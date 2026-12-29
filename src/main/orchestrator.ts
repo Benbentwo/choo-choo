@@ -185,7 +185,7 @@ export function systemPrompt(scope: Scope, memory: string, addons: AddonToolset[
                 const inner = gitReposIn(f)
                 return `- ${folderName(f)} at ${f}${inner.length ? ` (holds separate git repos: ${inner.join(', ')})` : ''}`
               }),
-              'A workspace edits one of these only if you pass it in `folders` to start_workspace, and only one agent edits a folder at a time.'
+              'A workspace edits one of these only if you pass it in `folders` to start_workspace, and only one agent edits a folder at a time. To start workspaces in a git repo inside a folder, add it with add_repo_to_project and its full path.'
             ]
           : []),
         "The project isn't limited to these. When the docs, the code or what the person tells you point at another repository (a service named in a doc, a shared library, a client of this API), call find_repos. If it is already in Choo Choo, add it with add_repo_to_project and say so. If it isn't, ask with clone_repo, which shows the person an approval card. Don't add repos on a hunch."
@@ -683,8 +683,8 @@ export function queryOptions(
           ),
           tool(
             'add_repo_to_project',
-            'Add a repository that is already in Choo Choo (find_repos lists it under local) to this project, so you can start workspaces in it.',
-            { repo: z.string().describe('The repo name from find_repos local.') },
+            "Add a repository to this project, so you can start workspaces in it: one already in Choo Choo (find_repos lists it under local), or a git repo inside one of the project's folders, by its full path.",
+            { repo: z.string().describe("The repo name from find_repos local, or the full path of a git repo inside a project folder.") },
             async (a) => joined(await add(scope.id, a.repo, { clone: false }))
           ),
           tool(

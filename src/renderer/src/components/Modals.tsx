@@ -115,6 +115,23 @@ function GroupModal({ onClose }: { onClose: () => void }) {
   const [look, setLook] = useState<{ icon?: string; color?: string }>({ icon: existing?.icon, color: existing?.color })
   const [models, setModels] = useState<RoleModels>(existing?.models ?? {})
   const [folders, setFolders] = useState<string[]>(existing?.folders ?? [])
+  // Git repos found in each folder, and the ones picked that aren't in Choo Choo yet.
+  const [found, setFound] = useState<Record<string, string[]>>({})
+  const [newPaths, setNewPaths] = useState<string[]>([])
+  useEffect(() => {
+    for (const f of folders) if (!(f in found)) void window.api.folderRepos(f).then((r) => setFound((x) => ({ ...x, [f]: r })))
+  }, [folders, found])
+  const repoAt = (path: string) => repos.find((r) => r.path === path)
+  const addFolder = (f: string) => {
+    if (folders.includes(f)) return
+    setFolders((x) => [...x, f])
+    // A new folder's repos start picked: the project works in them.
+    void window.api.folderRepos(f).then((r) => {
+      setFound((x) => ({ ...x, [f]: r }))
+      setPicked((p) => [...new Set([...p, ...r.map((path) => repoAt(path)?.id).filter((id): id is string => !!id)])])
+      setNewPaths((p) => [...new Set([...p, ...r.filter((path) => !repoAt(path))])])
+    })
+  }
   const settings = useStore((s) => s.settings)
   const modelDetails = useStore((s) => s.modelDetails)
   const [busy, setBusy] = useState(false)
@@ -124,7 +141,9 @@ function GroupModal({ onClose }: { onClose: () => void }) {
   const submit = async () => {
     setBusy(true)
     try {
-      const g = await window.api.saveGroup({ id: existing?.id, name, repoIds: picked, ...(projects ? { icon: look.icon ?? '', color: look.color ?? '', models, folders } : {}) })
+      const added = []
+      for (const path of newPaths) added.push((await window.api.addRepo(path)).id)
+      const g = await window.api.saveGroup({ id: existing?.id, name, repoIds: [...new Set([...picked, ...added])], ...(projects ? { icon: look.icon ?? '', color: look.color ?? '', models, folders } : {}) })
       await refreshState()
       onClose()
       if (!existing) await openGroupOrchestrator(g.id)
@@ -150,7 +169,7 @@ function GroupModal({ onClose }: { onClose: () => void }) {
       <div className="max-h-[calc(100vh-15rem)] space-y-4 overflow-y-auto px-5 py-4">
         <div className="text-[12px] text-muted">
           {projects
-            ? "A project is one goal across one or more repositories. You talk to its orchestrator chat, which sends each message to the right thread; threads start workspaces in whichever repo the work belongs to."
+            ? "A project is one goal across one or more folders and repositories. You talk to its orchestrator chat, which sends each message to the right thread; threads start workspaces in whichever repo the work belongs to."
             : 'A project group gives several repositories one orchestrator and one shared memory. It starts workspaces in whichever repo each piece of work belongs to.'}
         </div>
         <div className="flex items-center gap-2">
@@ -171,6 +190,60 @@ function GroupModal({ onClose }: { onClose: () => void }) {
         {projects && <ProjectIconPicker icon={look.icon} color={look.color} onChange={setLook} />}
         {projects && (
           <div>
+            <div className="mb-1.5 text-[12px] text-muted">
+              Folders this project works in, git or not. The project chat and threads read them. Ticked git repos inside get their own workspaces; anything else in a folder is
+              edited by one agent at a time.
+            </div>
+            {folders.length > 0 && (
+              <div className="mb-1.5 rounded-md border border-line">
+                {folders.map((f) => (
+                  <div key={f} className="border-b border-line px-3 py-1.5 last:border-0">
+                    <div className="flex items-center gap-2">
+                      <span className="selectable flex-1 truncate font-mono text-[11px]" title={f}>
+                        {f}
+                      </span>
+                      <button aria-label={`Remove ${f}`} className="rounded px-1.5 text-faint hover:bg-hover hover:text-fg" onClick={() => setFolders(folders.filter((x) => x !== f))}>
+                        ×
+                      </button>
+                    </div>
+                    {(found[f] ?? []).map((path) => {
+                      const r = repoAt(path)
+                      const on = r ? picked.includes(r.id) : newPaths.includes(path)
+                      const rel = path === f ? '(this folder)' : path.slice(f.length + 1)
+                      return (
+                        <label key={path} className="flex cursor-pointer items-center gap-2 py-0.5 pl-3 text-[12px]">
+                          <input
+                            type="checkbox"
+                            checked={on}
+                            onChange={() => (r ? toggle(r.id) : setNewPaths(on ? newPaths.filter((p) => p !== path) : [...newPaths, path]))}
+                          />
+                          <span className="truncate">{rel}</span>
+                          <span className="text-[11px] text-faint">git repo</span>
+                        </label>
+                      )
+                    })}
+                  </div>
+                ))}
+              </div>
+            )}
+            <button
+              className="rounded-md border border-line px-2.5 py-1 text-[12px] hover:bg-hover"
+              onClick={() =>
+                void window.api
+                  .pickFolder()
+                  .then((f) => f && addFolder(f))
+                  .catch(reportError)
+              }
+            >
+              Add folder…
+            </button>
+            {folders.length > 0 && !picked.length && !newPaths.length && (
+              <div className="mt-1 text-[11px] text-faint">A project needs at least one git repo for now. Tick one above, or pick one below.</div>
+            )}
+          </div>
+        )}
+        {projects && (
+          <div>
             <div className="mb-1.5 text-[12px] text-muted">Models for new chats in this project. Each chat's model menu can still change it.</div>
             <RoleModelPickers
               compact
@@ -188,10 +261,11 @@ function GroupModal({ onClose }: { onClose: () => void }) {
             )}
           </div>
         )}
+        {projects && <div className="-mb-2.5 text-[12px] text-muted">Repositories</div>}
         <div className="max-h-64 overflow-y-auto rounded-md border border-line">
           {repos.length === 0 && (
             <div className="flex items-center gap-2 px-3 py-2 text-faint">
-              <span className="flex-1">Add a repository first.</span>
+              <span className="flex-1">{projects ? 'No repositories yet. Add a folder above, or a repository here.' : 'Add a repository first.'}</span>
               <button
                 className="rounded-md border border-line px-2.5 py-1 text-[12px] text-fg hover:bg-hover"
                 onClick={() =>
@@ -216,39 +290,6 @@ function GroupModal({ onClose }: { onClose: () => void }) {
             </label>
           ))}
         </div>
-        {projects && (
-          <div>
-            <div className="mb-1.5 text-[12px] text-muted">
-              Other folders, git or not, such as a plugin folder several projects share. The project chat and threads read them; a workspace edits one when a thread starts it with
-              that folder, one agent at a time.
-            </div>
-            {folders.length > 0 && (
-              <div className="mb-1.5 rounded-md border border-line">
-                {folders.map((f) => (
-                  <div key={f} className="flex items-center gap-2 border-b border-line px-3 py-1.5 last:border-0">
-                    <span className="selectable flex-1 truncate font-mono text-[11px]" title={f}>
-                      {f}
-                    </span>
-                    <button aria-label={`Remove ${f}`} className="rounded px-1.5 text-faint hover:bg-hover hover:text-fg" onClick={() => setFolders(folders.filter((x) => x !== f))}>
-                      ×
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
-            <button
-              className="rounded-md border border-line px-2.5 py-1 text-[12px] hover:bg-hover"
-              onClick={() =>
-                void window.api
-                  .pickFolder()
-                  .then((f) => f && setFolders((x) => (x.includes(f) ? x : [...x, f])))
-                  .catch(reportError)
-              }
-            >
-              Add folder…
-            </button>
-          </div>
-        )}
       </div>
       <div className="flex items-center gap-2 border-t border-line px-5 py-3">
         {existing && (
@@ -260,7 +301,7 @@ function GroupModal({ onClose }: { onClose: () => void }) {
         <button className="rounded-md px-2.5 py-1 hover:bg-hover" onClick={onClose}>
           Cancel
         </button>
-        <button className="rounded-md bg-fg px-3 py-1 font-medium text-bg disabled:opacity-40" disabled={busy || !name.trim() || !picked.length} onClick={() => void submit()}>
+        <button className="rounded-md bg-fg px-3 py-1 font-medium text-bg disabled:opacity-40" disabled={busy || !name.trim() || !(picked.length || newPaths.length)} onClick={() => void submit()}>
           {existing ? 'Save' : 'Create and open orchestrator'}
         </button>
       </div>

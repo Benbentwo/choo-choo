@@ -1366,6 +1366,8 @@ export interface Api {
   /** Clones into `dir` (default ~/choo-choo/repos); `~` is expanded. */
   cloneRepo(url: string, dir?: string): Promise<Repo>
   pickFolder(): Promise<string | null>
+  /** Git repos in a folder (itself, or up to three levels down), as full paths. */
+  folderRepos(path: string): Promise<string[]>
   /** Plan limits for Claude and Codex, whichever are signed in. Cached for a minute unless force. */
   subscriptionLimits(force?: boolean): Promise<SubscriptionLimits[]>
   /** The Usage page: window history, where usage went, by model, busiest hours. Reads new transcript lines first. */
