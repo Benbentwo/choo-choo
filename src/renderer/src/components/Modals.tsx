@@ -180,6 +180,11 @@ function GroupModal({ onClose }: { onClose: () => void }) {
               details={modelDetails}
               onChange={setModels}
             />
+            {settings.experimentalGeminiOrchestrator !== true && (
+              <div className="mt-1 text-[11px] text-faint">
+                Project chat and threads run on Claude. To offer Gemini there, turn on Settings › Projects › Gemini project chats and threads (experimental).
+              </div>
+            )}
           </div>
         )}
         <div className="max-h-64 overflow-y-auto rounded-md border border-line">
