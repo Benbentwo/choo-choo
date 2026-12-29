@@ -492,6 +492,12 @@ function SettingsModal({ onClose }: { onClose: () => void }) {
                 <input type="checkbox" checked={settings.autoResolveThreads !== false} onChange={(e) => void save({ autoResolveThreads: e.target.checked })} />
               </Row>
             )}
+            <Row
+              label="Shared memory for every agent (experimental)"
+              hint="Workspace chats on any model (Claude, Codex, Gemini) start with their project's memory, the same file the orchestrator keeps, and may add to it with their own file tools. Each chat gets it when it starts and again whenever it changes. Off by default."
+            >
+              <input type="checkbox" checked={settings.experimentalSharedMemory === true} onChange={(e) => void save({ experimentalSharedMemory: e.target.checked })} />
+            </Row>
             <ProjectsSettings />
           </>
         ) : tab === 'continue' ? (
