@@ -55,6 +55,12 @@ export interface RepoGroup {
   color?: string
   /** Model and effort for this project's chat, threads and workspaces, over Settings.roleModels (shared/roleModels.ts). */
   models?: import('./roleModels').RoleModels
+  /**
+   * Folders outside the project's repos (git or not), such as a plugin folder several projects
+   * share. The project chat and threads read them; a workspace edits one only when it is started
+   * with it. One writer at a time per folder (shared/checkoutLock.ts).
+   */
+  folders?: string[]
 }
 
 /** What a new workspace starts from, besides a fresh branch off the default branch. */
@@ -1149,7 +1155,7 @@ export interface Api {
   /** Opens a project group's orchestrator, creating it the first time. */
   openGroupOrchestrator(groupId: string): Promise<{ workspace: Workspace; chat: Chat }>
   /** Creates or updates a project group. */
-  saveGroup(group: { id?: string; name: string; repoIds: string[]; icon?: string; color?: string; models?: import('./roleModels').RoleModels }): Promise<RepoGroup>
+  saveGroup(group: { id?: string; name: string; repoIds: string[]; icon?: string; color?: string; models?: import('./roleModels').RoleModels; folders?: string[] }): Promise<RepoGroup>
   /** Deletes the group and hides its orchestrator. Workspaces and memory stay. */
   deleteGroup(groupId: string): Promise<void>
   /** Creates or updates an automation. */

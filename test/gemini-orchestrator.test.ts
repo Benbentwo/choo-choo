@@ -175,6 +175,18 @@ describe('tool results Gemini CLI accepts', () => {
   })
 })
 
+describe('CLAUDE.md for Gemini and Codex workspaces', () => {
+  it('passes on CLAUDE.md and .claude/CLAUDE.md, or nothing', async () => {
+    const { claudeInstructions } = await import('../src/shared/workerInstructions')
+    const files: Record<string, string> = { '/r/CLAUDE.md': 'Use tabs.', '/r/.claude/CLAUDE.md': 'Run the tests.' }
+    const t = claudeInstructions('/r/', (p) => files[p] ?? null)
+    expect(t).toContain('<project-instructions file="CLAUDE.md">\nUse tabs.')
+    expect(t).toContain('file=".claude/CLAUDE.md"')
+    expect(claudeInstructions('/other', () => null)).toBe('')
+    expect(claudeInstructions('/r', () => 'x'.repeat(30_000))).toContain('[cut:')
+  })
+})
+
 describe('HTTP endpoint for other apps', () => {
   afterAll(() => localMcp.stop())
   const set = {
@@ -233,7 +245,51 @@ describe('one writer per checkout', () => {
     expect(lock.writerIn('/repos/game', wss, [chat('b', 'running')])?.id).toBe('b')
     expect(lock.writerIn('/repos/game', wss, [chat('b', 'running')], 'b')).toBeUndefined()
     expect(lock.busyReason(undefined, 'game')).toBeNull()
-    expect(lock.busyReason({ id: 'b', title: 'Fix jump' }, 'game')).toMatch(/Fix jump \(b\) is editing game's checkout/)
+    expect(lock.busyReason({ id: 'b', title: 'Fix jump' }, 'game')).toMatch(/Fix jump \(b\) is editing game right now/)
+  })
+
+  it('treats a folder another agent was started with as taken', () => {
+    const wss = [ws('a', '/wt/a'), ws('b', '/wt/b')]
+    const chats = [{ ...chat('a', 'running'), additionalDirectories: ['/shared/plugins/'] }]
+    expect(lock.writerIn('/shared/plugins', wss, chats)?.id).toBe('a')
+    expect(lock.firstBusy([{ path: '/repos/game', name: 'game' }, { path: '/shared/plugins', name: 'plugins' }], wss, chats)).toMatch(/a \(a\) is editing plugins/)
+    expect(lock.firstBusy([{ path: '/shared/plugins', name: 'plugins' }], wss, chats, 'a')).toBeNull()
+  })
+
+  it('gives a project its extra folders: readable by the project chat, editable by a workspace started with one, one writer at a time', async () => {
+    const shared = mkdtempSync(join(tmpdir(), 'plugins-'))
+    store.load()
+    const s = store.get()
+    s.workspaces.splice(0)
+    s.chats.splice(0)
+    const project = orch.groupScope({ id: 'g1', name: 'Demo game', repoIds: ['r1'], createdAt: 1, folders: [shared, '/no/such/folder'] }, [{ id: 'r1', name: 'game', path: '/repos/game', defaultBranch: 'main' }])
+    expect(project.folders).toEqual([shared])
+    const got: string[][] = []
+    let n = 0
+    const host = {
+      pendingChatIds: () => new Set(),
+      createWorkspace: async (_r: string, _s: unknown, folders: string[]) => {
+        got.push(folders)
+        const w = ws(`n${++n}`, `/wt/n${n}`)
+        const c = { id: `nc${n}`, workspaceId: w.id, status: 'idle', model: 'opus', additionalDirectories: folders } as Chat
+        store.get().workspaces.push(w)
+        store.get().chats.push(c)
+        return { workspace: w, chat: c }
+      },
+      sendToChat: (c: Chat) => (c.status = 'running')
+    }
+    const o = orch.queryOptions(g.captureSdk(sdk), project, host as never) as { mcpServers: Record<string, unknown>; systemPrompt: { append: string }; readDirs: string[] }
+    expect(o.readDirs).toEqual(['/repos/game', shared])
+    expect(o.systemPrompt.append).toContain(`at ${shared}`)
+    const server = o.mcpServers.choo
+    if (!g.isCaptured(server)) throw new Error('not captured')
+    const call = async (name: string, a: unknown) => (await server.tools.find((t) => t.name === name)!.handler(a as never, {})).content[0].text!
+    const name = shared.split(/[\\/]/).pop()!
+    expect(await call('start_workspace', { task: 'Fix the plugin', repo: 'game', folders: [name] })).toContain('running')
+    expect(got[0]).toEqual([shared])
+    expect(await call('start_workspace', { task: 'Also the plugin', repo: 'game', folders: [name] })).toMatch(/is editing/)
+    expect(await call('start_workspace', { task: 'Only the game', repo: 'game' })).toContain('running')
+    await expect(call('start_workspace', { task: 'x', repo: 'game', folders: ['nope'] })).rejects.toThrow(/No folder nope/)
   })
 
   it('adds the scope and commit rule to the task', () => {
@@ -252,9 +308,9 @@ describe('one writer per checkout', () => {
     let created = 0
     const { server } = captured({ createWorkspace: async () => (created++, {}) })
     const call = async (name: string, a: unknown) => (await server.tools.find((t) => t.name === name)!.handler(a as never, {})).content[0].text!
-    expect(await call('start_workspace', { task: 'Add a jump' })).toMatch(/w1 \(w1\) is editing game's checkout/)
+    expect(await call('start_workspace', { task: 'Add a jump' })).toMatch(/w1 \(w1\) is editing game right now/)
     expect(created).toBe(0)
-    expect(await call('message_workspace', { workspace_id: 'w2', message: 'go' })).toMatch(/is editing game's checkout/)
+    expect(await call('message_workspace', { workspace_id: 'w2', message: 'go' })).toMatch(/is editing game right now/)
     const list = JSON.parse(await call('list_workspaces', {})) as { id: string; checkout?: string }[]
     expect(list.find((x) => x.id === 'w1')?.checkout).toMatch(/shared/)
   })
