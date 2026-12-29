@@ -64,6 +64,7 @@ Start here when you join the project, human or agent. These docs hold what the c
 | [Chat outline and jump to latest](prd/chat-outline.md) | In progress |
 | [Split panels](prd/split-panels.md) | Shipped (PR #73, #144) |
 | [Build and Review workspace modes](prd/workspace-modes.md) | Shipped |
+| [In-place workspaces (experimental)](prd/in-place-workspaces.md) | In progress, behind an Experimental switch |
 | [Resizable sidebar and right panel](prd/resizable-panels.md) | Shipped (PR #112, #124) |
 | [Continue work (resume at usage reset)](prd/continue-work.md) | Shipped (PR #103, #105) |
 | [Usage history and the Usage page](prd/usage-history.md) | Shipped (PR #107) |

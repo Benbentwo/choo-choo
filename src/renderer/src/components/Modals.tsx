@@ -492,6 +492,12 @@ function SettingsModal({ onClose }: { onClose: () => void }) {
                 <input type="checkbox" checked={settings.autoResolveThreads !== false} onChange={(e) => void save({ autoResolveThreads: e.target.checked })} />
               </Row>
             )}
+            <Row
+              label="In-place workspaces (experimental)"
+              hint="Lets a project's new workspaces work in its own checkout instead of a new git worktree, for repos that can't use worktrees. Choose it per project below. In place there's no new branch or setup script, no snapshot before each turn, revert rewinds only the conversation and never resets or cleans files, and archive only closes the chats. Off by default; turning it off sends new workspaces back to worktrees."
+            >
+              <input type="checkbox" checked={settings.experimentalInPlace === true} onChange={(e) => void save({ experimentalInPlace: e.target.checked })} />
+            </Row>
             <ProjectsSettings />
           </>
         ) : tab === 'continue' ? (

@@ -23,6 +23,7 @@ const api: Api = {
   setRepoPrompt: inv('repo:prompt') as Api['setRepoPrompt'],
   setRepoIgnoredCommenters: inv('repo:ignoredCommenters') as Api['setRepoIgnoredCommenters'],
   setRepoBaseBranch: inv('repo:base') as Api['setRepoBaseBranch'],
+  setRepoWorkspaceMode: inv('repo:workspaceMode') as Api['setRepoWorkspaceMode'],
   createWorkspace: inv('ws:create') as Api['createWorkspace'],
   openOrchestrator: inv('ws:orchestrator') as Api['openOrchestrator'],
   openGroupOrchestrator: inv('group:orchestrator') as Api['openGroupOrchestrator'],
