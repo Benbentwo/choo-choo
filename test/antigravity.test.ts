@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { agyArgs, agyInstalled, agyMcpConfig, agyModel, agyOrchestratorSettings, createAgyParser } from '../src/main/antigravity'
+import { REFUSED_LINE, agyArgs, agyInstalled, agyMcpConfig, agyModel, agyOrchestratorSettings, createAgyParser } from '../src/main/antigravity'
 import { checkAgy, AGY_MODELS } from './agy-1.6.4'
 import { googleCli } from '../src/main/provider'
 
@@ -19,7 +19,8 @@ describe('Antigravity CLI for Google models', () => {
     const s = agyOrchestratorSettings({ dir: '/data/agy/chat1', servers: ['choo'] }) as { permissions: { allow: string[]; deny: string[] }; trustedWorkspaces: string[]; agentMode: string }
     expect(s.permissions.allow[0]).toBe('mcp(choo/*)')
     expect(s.permissions.allow).toContain('command(git log)')
-    expect(s.permissions.allow.some((r) => /commit|push|checkout|reset|-C/.test(r))).toBe(false)
+    expect(s.permissions.allow.some((r) => /\b(commit|push|checkout|reset|fetch|pull|branch|update)\b|git remote/.test(r))).toBe(false)
+    expect(s.permissions.allow).toContain('command(regex:git -C .+ (status|log|diff|show|rev-parse|rev-list|ls-remote))')
     expect(s.permissions.deny).toContain('write_file(*)')
     expect(s.trustedWorkspaces).toEqual(['/data/agy/chat1'])
     expect(s.agentMode).toBe('')
@@ -36,6 +37,9 @@ describe('Antigravity CLI for Google models', () => {
     expect(tool[1]).toMatchObject({ kind: 'tool', name: 'Bash', input: { command: 'ls' }, result: 'a.txt', isError: false })
     const r = p.feed({ event: 'result', result: { status: 'SUCCESS', duration_seconds: 2, usage: { input_tokens: 3, output_tokens: 4 } } })
     expect(r.result).toMatchObject({ ok: true, durationMs: 2000, usage: { input_tokens: 3, output_tokens: 4 }, model: 'gemini-4-neon' })
+    const refused = createAgyParser().feed({ event: 'step_update', step_update: { step_index: 2, state: 'DONE', step_type: 'tool', tool_name: 'run_command', tool_info: { parameters: { CommandLine: 'for r in a b; do git -C $r status; done' }, error: 'permission check failed for unsandboxed "for r in a b…": user denied permission to run command: for r in a b; do git -C $r status; done' } } }).items[0] as { input: Record<string, unknown>; result: string }
+    expect(refused.input).toEqual({ command: 'for r in a b; do git -C $r status; done' })
+    expect(refused.result).toBe(REFUSED_LINE)
     const bad = createAgyParser().feed({ event: 'result', result: { status: 'ERROR', error: 'invalid model selection' } })
     expect(bad.result?.ok).toBe(false)
     expect(bad.items[0]).toMatchObject({ kind: 'error', text: 'invalid model selection' })

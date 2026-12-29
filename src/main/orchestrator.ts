@@ -12,6 +12,7 @@ import { AUTO_UPDATE_PREFIX, ROUTED_NOTE, ROUTED_PREFIX, autoUpdateLine, ownByTh
 import { diffBase } from '@shared/stack'
 import { memoryHash, memoryTurnPrefix, withHandoffReport } from '@shared/usageSavings'
 import { firstBusy, workerTask, type CommitRule } from '@shared/checkoutLock'
+import { repoStatus, statusTargets } from './repoStatus'
 
 /**
  * The orchestrator is a chat that lives in the repo's main checkout. The person tells it what
@@ -584,6 +585,16 @@ export function queryOptions(
       }
     ),
     tool(
+      'repo_status',
+      `Is everything up to date? For every repo${scope.group ? ' and folder in this project (and the git repos inside folders)' : ''}: branch, last commit, ahead/behind its upstream after fetching, uncommitted changes and submodules. Folders that aren't git repos say so. Only reads: it fetches remote-tracking refs and never changes files, branches or the index. Use this instead of a shell script.`,
+      { fetch: z.boolean().optional().describe('Fetch from the remote first (default true). false is faster but shows ahead/behind as of the last fetch.') },
+      async (a) => {
+        const targets = statusTargets(scope.repos.map((r) => ({ name: r.name, path: r.path })), scope.folders ?? [], gitReposIn)
+        const out = await Promise.all(targets.map((t) => repoStatus(t.path, t.name, { fetch: a.fetch })))
+        return text(JSON.stringify(out, null, 2))
+      }
+    ),
+    tool(
       'pr_status',
       "Show the pull request for a workspace's branch and its CI checks. With wait_for_checks, waits until no check is pending (or the PR merges or closes).",
       {
@@ -829,7 +840,7 @@ function routerTools(tool: typeof import('@anthropic-ai/claude-agent-sdk').tool,
 }
 
 /** Tools that only read, so they never need the person's OK. */
-export const READ_ONLY = ['list_workspaces', 'read_workspace', 'wait_for_workspaces', 'pr_status', 'list_threads', 'find_repos'].map((t) => `mcp__choo__${t}`)
+export const READ_ONLY = ['list_workspaces', 'read_workspace', 'wait_for_workspaces', 'pr_status', 'repo_status', 'list_threads', 'find_repos'].map((t) => `mcp__choo__${t}`)
 
 /** The message that wakes an idle orchestrator when workspaces it started finish. */
 export function autoUpdatePrompt(done: AutoUpdateEntry[]): string {
