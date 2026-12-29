@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { homedir, hostname } from 'node:os'
 import { basename, join } from 'node:path'
 import { closeSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, writeFileSync, rmSync } from 'node:fs'
-import { isAbsolute, relative, resolve } from 'node:path'
+import { isAbsolute, relative, resolve, sep } from 'node:path'
 import { saveFile } from './fileSave'
 import type { LinkPreviewResult, SourceOption, WorkspaceSource } from '@shared/types'
 import type { Automation, PrEvent } from '@shared/automations'
@@ -728,6 +728,8 @@ async function addRepoToProject(groupId: string, ref: string, opts: { clone: boo
   const want = ref.trim().replace(/^https:\/\/github\.com\//, '').replace(/\.git$/, '')
   let repo = s.repos.find((r) => r.id === want || r.name === want || r.path === want) ?? s.repos.find((r) => r.name.toLowerCase() === want.toLowerCase())
   if (!repo) for (const r of s.repos) if ((await repoSlug(r))?.toLowerCase() === want.toLowerCase()) repo = r
+  // A git repo inside one of the project's folders (a plugin repo in a shared folder), by path.
+  if (!repo && isAbsolute(want) && (group.folders ?? []).some((f) => resolve(want) === resolve(f) || resolve(want).startsWith(resolve(f) + sep))) repo = await addRepo(want)
   if (!repo) {
     if (!opts.clone) throw new Error(`${ref} isn't in Choo Choo yet. Ask the person to clone it with clone_repo.`)
     if (!/^[\w.-]+\/[\w.-]+$/.test(want)) throw new Error('Pass the GitHub repo as owner/name.')
@@ -1799,6 +1801,7 @@ function registerIpc() {
     }
     return s.settings
   })
+  h('folder:repos', (path: string) => (typeof path === 'string' && isAbsolute(path) && existsSync(path) ? orchestrator.gitReposIn(path).map((r) => (r === '.' ? path : join(path, r))) : []))
   h('folder:pick', async () => {
     const r = await dialog.showOpenDialog(win!, { properties: ['openDirectory', 'createDirectory'] })
     return r.canceled ? null : (r.filePaths[0] ?? null)
