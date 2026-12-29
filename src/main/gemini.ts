@@ -4,6 +4,7 @@ import { createInterface } from 'node:readline'
 import type { ChatItem, Effort, Permission } from '@shared/types'
 import { killTree } from './processTree'
 import { cliSpawnPlan, writeTempImages, type ProviderResult } from './cliProvider'
+import { AGY_MISSING } from './antigravity'
 
 export interface GeminiRun {
   cwd: string
@@ -284,7 +285,7 @@ export function runGemini(o: GeminiRun): Promise<ProviderResult> {
       reject(
         new Error(
           (e as NodeJS.ErrnoException).code === 'ENOENT'
-            ? 'Gemini CLI not found. Install it with `npm i -g @google/gemini-cli` and run `gemini` to sign in, or add a Gemini API key in Settings.'
+            ? AGY_MISSING
             : e.message
         )
       )
