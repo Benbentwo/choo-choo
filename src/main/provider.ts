@@ -18,6 +18,7 @@ export function runCliProvider(o: ProviderRun): Promise<ProviderResult> {
       readOnly: o.readOnly,
       permission: o.permission,
       additionalDirectories: o.additionalDirectories,
+      policyFiles: o.policyFiles,
       sessionId: o.sessionId,
       images: o.images,
       env: o.env,

@@ -20,6 +20,8 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
+      # Gemini project chats against the real Gemini CLI and a stand-in Gemini API (test/gemini-orchestrator.e2e.test.ts).
+      - run: npm i -g @google/gemini-cli && CHOO_GEMINI_CLI="$(command -v gemini)" npx vitest run test/gemini-orchestrator.e2e.test.ts
       - run: npm run build
       # Package (unsigned, no installer) for both CPUs to catch packaging problems before a release.
       - run: node scripts/install-mac-binaries.cjs

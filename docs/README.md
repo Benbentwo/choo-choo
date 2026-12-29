@@ -35,6 +35,7 @@ Start here when you join the project, human or agent. These docs hold what the c
 | [Review plan](prd/plan-review.md) | Shipped |
 | [Plan document](prd/plan-document.md) | Shipped |
 | [Claude Duet dispatcher](prd/claude-duet.md) | In review (PR #221) |
+| [Gemini project chats, local tool server, one writer per checkout](prd/gemini-orchestrator.md) | In review (experimental) |
 | [Integrations](prd/integrations.md) | Notion shipped; Slack and Notion links without sign-in shipped (PR #193); Linear not merged |
 | [Pick up where you left off, and Slack and Notion mentions on Home](prd/home-recent.md) | In review |
 | [Add PR comments to chat](prd/pr-comments.md) | Shipped (PRs #48, #212) |
@@ -116,6 +117,7 @@ New feature? Copy [prd/TEMPLATE.md](prd/TEMPLATE.md) to `prd/<feature>.md` and a
 | [0031](decisions/0031-automation-rules-act-in-the-app.md) | Automations are When/If/Then rules: conditions and routing run in the app for free, and only actions start agents |
 | [0032](decisions/0032-add-ons-pick-their-own-icons.md) | Add-ons pick their own icons: any Lucide icon by name, or an image file from the add-on, shown with `<img>` |
 | [0033](decisions/0033-new-claude-models-without-a-hand-merge.md) | New Claude models without a hand merge: Agent SDK bumps merge themselves once green, and agents run the newer of the bundled and installed Claude Code |
+| [0036](decisions/0036-local-tool-server.md) | Choo Choo's tools reach other agents (Gemini CLI, other apps) over a private token-checked socket, plus opt-in HTTP on 127.0.0.1; local network later, with pairing |
 
 New decision? Copy [decisions/TEMPLATE.md](decisions/TEMPLATE.md) to the next number.
 

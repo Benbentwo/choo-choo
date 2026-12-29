@@ -62,7 +62,11 @@ describe('duet settings', () => {
       askFirst: false,
       autoMode: true,
       model: 'sonnet',
-      effort: 'low'
+      effort: 'low',
+      outsideApps: false,
+      outsideHttp: false,
+      outsideHttpPort: 47790,
+      machineLabel: ''
     })
     expect(normalizeDuet({ model: 'codex' as never, effort: 'huge' as never, autoMode: false })).toMatchObject({ model: 'sonnet', effort: 'low', autoMode: false })
     expect(normalizeDuet({ model: 'haiku', effort: 'max' })).toMatchObject({ model: 'haiku', effort: 'max' })

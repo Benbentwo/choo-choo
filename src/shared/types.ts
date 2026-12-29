@@ -140,6 +140,8 @@ export interface Workspace {
   orchestrator?: boolean
   /** Started by the orchestrator. */
   orchestrated?: boolean
+  /** What the orchestrator said this workspace may touch (start_workspace scope), shown to other chats so work doesn't collide. */
+  assignedScope?: string
   /** Started by the Claude Duet dispatcher (shared/duet.ts). */
   duetStarted?: boolean
   /** Which orchestrator started it: a repo id or a project group id. */
@@ -306,6 +308,8 @@ export interface Chat {
   sdkSessionId?: string
   /** Usage savings: hash of the project memory this chat's session was last given, so it is sent again only when it changes. */
   memoryHash?: string
+  /** Gemini orchestrator chats: hash of the instructions this session last got (shared/geminiOrchestrator.ts). */
+  orchestratorPromptHash?: string
   /** This project chat was given its role's model once (shared/roleModels.ts); after that the person's pick stands. */
   rolePicked?: boolean
   status: 'idle' | 'running' | 'error'
@@ -710,6 +714,8 @@ export interface Settings extends AppearanceSettings {
   experimentalProjects?: boolean
   /** Projects: resolve a thread on its own once every workspace it owns is merged, closed or archived. On unless turned off. */
   autoResolveThreads?: boolean
+  /** Experimental: project chats and threads may run on Gemini, with Choo Choo's tools over the local tool server (docs/prd/gemini-orchestrator.md). Off unless turned on. */
+  experimentalGeminiOrchestrator?: boolean
   /** Continue work: resuming chats when the usage window resets. See shared/continueWork.ts. */
   continueWork?: Partial<ContinueSettings>
   /** Usage history behind the Usage page. On by default, kept 12 months. See shared/usageHistory.ts. */
@@ -1131,6 +1137,10 @@ export interface Api {
   duetStatus(): Promise<import('./duet').DuetStatus>
   /** Starts the Claude Duet dispatcher again now. */
   duetRestart(): Promise<void>
+  /** Other apps' MCP config (Settings › Integrations › Claude Duet), or null while off. */
+  outsideAppsConfig(): Promise<unknown>
+  /** New token for other apps; returns the config. */
+  outsideAppsReset(): Promise<unknown>
   /** Opens the service's sign-in page in the browser and resolves once the app has a token. */
   connectIntegration(id: IntegrationId): Promise<IntegrationStatus>
   disconnectIntegration(id: IntegrationId): Promise<void>

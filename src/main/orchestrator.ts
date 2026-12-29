@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from '
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { z } from 'zod'
-import { MODEL_IDS } from '@shared/models'
+import { isClaudeModel, MODEL_IDS } from '@shared/models'
 import type { Chat, ChatItem, CheckRun, PrInfo, Repo, RepoGroup, Workspace, WorkspaceSource } from '@shared/types'
 import * as store from './store'
 import * as git from './git'
@@ -11,6 +11,7 @@ import { planFilesOnlyHook } from './plans'
 import { AUTO_UPDATE_PREFIX, ROUTED_NOTE, ROUTED_PREFIX, autoUpdateLine, ownByThread, personTurn, routedMessage, type AutoUpdateEntry } from '@shared/projects'
 import { diffBase } from '@shared/stack'
 import { memoryHash, memoryTurnPrefix, withHandoffReport } from '@shared/usageSavings'
+import { busyReason, workerTask, writerIn, type CommitRule } from '@shared/checkoutLock'
 
 /**
  * The orchestrator is a chat that lives in the repo's main checkout. The person tells it what
@@ -113,8 +114,8 @@ export function renderToolResult(v: unknown): string {
 const TOOL_RESULT_LIMIT = 100_000
 
 const MEMORY_ROOT = () => join(homedir(), 'choo-choo', 'memory')
-const MEMORY_LIMIT = 20_000
-const MAX_WAIT_MIN = 30
+export const MEMORY_LIMIT = 20_000
+export const MAX_WAIT_MIN = 30
 
 /** Repo memory sits at memory/<repo>.md, a project group's at memory/groups/<group>.md. */
 export function memoryPath(scope: Scope): string {
@@ -154,6 +155,7 @@ export function systemPrompt(scope: Scope, memory: string, addons: AddonToolset[
     '- Each workspace is its own git worktree and branch with its own coding agent. Start one per independent piece of work with start_workspace, and give it a complete, self-contained task: the goal, the relevant files, constraints, and what "done" means (for example tests pass and a PR is open).',
     '- To continue an existing pull request or branch (fix review comments, rebase, finish it), pass pr or branch to start_workspace rather than asking the agent to check it out, so the workspace shows that PR.',
     '- Run independent tasks in parallel. Keep dependent work in one workspace, or wait for the first to finish before starting the next.',
+    '- Some repos have workspaces that share the repo\'s checkout instead of a worktree (list_workspaces shows checkout: shared). There only one agent edits or builds at a time: Choo Choo refuses a second one while the first runs. Agents started with plan_first only read and can run alongside. Give each writer a scope, and set commit to say whether it commits or leaves its changes for you to review. When work spans a shared library repo and a repo that uses it, finish and commit the library first.',
     savings
       ? '- After starting work, end your turn instead of waiting. Choo Choo wakes you with one automatic update when the workspaces you started have finished (sooner if one fails). Then read_workspace gives each one\'s handoff report and changed files; pass last only when you need the transcript. Use wait_for_workspaces only when your next step needs a result within a few minutes. Send corrections or next steps with message_workspace.'
       : '- After starting work, call wait_for_workspaces, then check results with read_workspace. Send corrections or next steps with message_workspace. You do not have to wait: when a workspace you started finishes while you are idle, Choo Choo wakes you with an automatic update so you can check it and report back.',
@@ -281,6 +283,12 @@ function mainChat(ws: Workspace): Chat {
   return chat
 }
 
+/** A workspace working in its repo's own checkout (in-place), so it shares the folder with others. */
+function inPlaceAt(ws: Workspace, scope: Scope): boolean {
+  const repo = scope.repos.find((r) => r.id === ws.repoId)
+  return !!repo && ws.path.replace(/[\\/]+$/, '') === repo.path.replace(/[\\/]+$/, '')
+}
+
 function summary(ws: Workspace, pending: Set<string>, scope: Scope, role?: ProjectRole) {
   markSeen(ws)
   const cloud = cloudChat(ws)?.remote
@@ -290,6 +298,9 @@ function summary(ws: Workspace, pending: Set<string>, scope: Scope, role?: Proje
     ...(scope.group ? { repo: scope.repos.find((r) => r.id === ws.repoId)?.name } : {}),
     ...(role ? { thread: role.threads.list().find((c) => c.id === ws.threadId)?.title ?? null, ...(role.kind === 'thread' ? { yours: ws.threadId === role.chatId } : {}) } : {}),
     branch: ws.branch,
+    ...(inPlaceAt(ws, scope) ? { checkout: 'shared (works in the repo checkout: one writer at a time)' } : {}),
+    model: workspaceChats(ws.id).find((c) => !c.review)?.model,
+    ...(ws.assignedScope ? { scope: ws.assignedScope } : {}),
     status: statusOf(ws, pending),
     ...(cloud ? { cloudSession: cloud.url ?? 'starting' } : {}),
     startedByOrchestrator: !!ws.orchestrated,
@@ -333,9 +344,17 @@ export function queryOptions(
     return r
   }
 
-  type StartArgs = { task: string; repo?: string; where?: 'local' | 'cloud'; model?: Chat['model']; plan_first?: boolean; pr?: number; branch?: string }
+  type StartArgs = { task: string; repo?: string; where?: 'local' | 'cloud'; model?: Chat['model']; plan_first?: boolean; pr?: number; branch?: string; scope?: string; commit?: CommitRule }
   const startWorkspace = async (a: StartArgs, finding?: { id: string; title: string }) => {
     const repo = pickRepo(a.repo)
+    // A repo whose workspaces share its checkout takes one writer at a time (shared/checkoutLock.ts).
+    if (!a.plan_first && a.where !== 'cloud') {
+      const busy = busyReason(writerIn(repo.path, store.get().workspaces, store.get().chats), repo.name)
+      if (busy) {
+        if (run && finding) run.release(finding.id)
+        return text(busy)
+      }
+    }
     const open = live().find((w) => w.repoId === repo.id && ((a.pr && w.prNumber === a.pr) || (!a.pr && a.branch && w.branch === a.branch)))
     if (open) {
       if (run && finding) run.release(finding.id)
@@ -361,8 +380,10 @@ export function queryOptions(
     if (pick) Object.assign(chat, pick)
     if (a.model) chat.model = a.model
     if (a.plan_first) chat.planMode = true
+    if (a.scope?.trim()) workspace.assignedScope = a.scope.trim().slice(0, 300)
     store.save()
-    host.sendToChat(chat, savings ? withHandoffReport(a.task) : a.task)
+    const task = workerTask(a.task, { scope: a.scope, commit: a.commit })
+    host.sendToChat(chat, savings ? withHandoffReport(task) : task)
     return text(JSON.stringify({ id: workspace.id, name: workspace.name, repo: repo.name, branch: workspace.branch, status: 'running' }))
   }
 
@@ -398,6 +419,11 @@ export function queryOptions(
         plan_first: z.boolean().optional().describe('Start in plan mode: the agent proposes a plan and waits instead of editing. Local only.'),
         pr: z.number().int().positive().optional().describe('Work on this existing pull request: the workspace checks out its branch.'),
         branch: z.string().optional().describe('Work on this existing branch on origin instead of a new one. Ignored when pr is set.'),
+        scope: z.string().max(300).optional().describe('What this workspace may touch (folders, modules, files). Shown to other chats in list_workspaces so work does not collide, and the agent is told to stay inside it.'),
+        commit: z
+          .enum(['worker', 'leave'])
+          .optional()
+          .describe('Who commits: worker (the agent commits and pushes when done) or leave (it leaves changes uncommitted for you to review). Unset: the agent decides as usual.'),
         ...(run
           ? {
               finding_id: z.string().min(1).describe('A stable id for what this workspace handles: an issue key, URL or PR number. Runs skip ids already handled.'),
@@ -433,6 +459,10 @@ export function queryOptions(
         }
         const chat = mainChat(ws)
         if (chat.status === 'running') throw new Error(`${ws.title} is still running. Call wait_for_workspaces first.`)
+        if (!chat.planMode) {
+          const busy = busyReason(writerIn(ws.path, store.get().workspaces, store.get().chats, ws.id), scope.repos.find((r) => r.id === ws.repoId)?.name ?? ws.title)
+          if (busy) return text(busy)
+        }
         host.sendToChat(chat, a.message)
         return text(`Sent to ${ws.title}.`)
       }
@@ -662,12 +692,14 @@ export function queryOptions(
   )
 
   // Usage savings: memory rides along with the turn only when this session hasn't seen this version.
-  const turn = savings ? memoryTurnPrefix({ memory, path: memoryPath(scope), lastHash: savings.chat.memoryHash, newSession: !savings.chat.sdkSessionId }) : undefined
+  const turn = savings ? memoryTurnPrefix({ memory, path: memoryPath(scope), lastHash: savings.chat.memoryHash, newSession: !(isClaudeModel(savings.chat.model) ? savings.chat.sdkSessionId : savings.chat.geminiSessionId) }) : undefined
 
   return {
     ...(turn?.prefix ? { turnPrefix: turn.prefix } : {}),
     // Recorded once Claude Code has started the session, so a turn that never ran sends it again.
     ...(turn ? { onSessionStart: () => (savings!.chat.memoryHash = turn.hash) } : {}),
+    // Ours, not the SDK's: the repos a chat that doesn't run in the checkout (Gemini) should read. agent.ts drops it for Claude.
+    readDirs: scope.repos.map((r) => r.path),
     mcpServers: {
       choo: createSdkMcpServer({ name: 'choo', version: '1.0.0', tools: ownTools, alwaysLoad: true, timeout: (MAX_WAIT_MIN + 2) * 60_000 }),
       ...addonServers

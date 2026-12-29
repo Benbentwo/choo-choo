@@ -16,6 +16,8 @@ export interface GeminiRun {
   permission?: Permission
   /** Extra directories the agent may read and edit (`--include-directories`). */
   additionalDirectories?: string[]
+  /** Policy files (`--policy`), such as the orchestrator's deny rules for write tools. */
+  policyFiles?: string[]
   sessionId?: string
   images: string[]
   env: Record<string, string>
@@ -50,6 +52,7 @@ export function geminiArgs(o: {
   readOnly?: boolean
   permission?: Permission
   additionalDirectories?: string[]
+  policyFiles?: string[]
   sessionId?: string
   /** Omitted when sending the prompt on stdin (Windows `.cmd` shims). */
   prompt?: string
@@ -58,6 +61,7 @@ export function geminiArgs(o: {
   if (o.model) args.push('-m', o.model)
   const dirs = (o.additionalDirectories ?? []).filter(Boolean)
   if (dirs.length) args.push('--include-directories', dirs.join(','))
+  for (const f of o.policyFiles ?? []) args.push('--policy', f)
   if (o.sessionId) args.push('--resume', o.sessionId)
   if (o.prompt !== undefined) args.push('-p', o.prompt)
   return args
@@ -233,6 +237,7 @@ export function runGemini(o: GeminiRun): Promise<ProviderResult> {
       readOnly: o.readOnly,
       permission: o.permission,
       additionalDirectories: extraDirs,
+      policyFiles: o.policyFiles,
       sessionId: o.sessionId,
       prompt: win ? undefined : prompt
     })

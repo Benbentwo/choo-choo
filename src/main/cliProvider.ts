@@ -15,6 +15,8 @@ export interface ProviderRun {
   permission?: Permission
   /** Extra directories the agent may read and edit. */
   additionalDirectories?: string[]
+  /** Gemini only: policy files (`--policy`). */
+  policyFiles?: string[]
   /** Existing provider session / thread id to resume. */
   sessionId?: string
   images: string[]

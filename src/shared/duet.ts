@@ -35,6 +35,17 @@ export interface DuetSettings {
   model: DuetModel
   /** Its thinking level. */
   effort: Effort
+  /**
+   * Experimental: other apps on this computer (an MCP client such as Antigravity) get the same tools,
+   * repo list, plan-first and ask-first rules, through Choo Choo's local tool server (shared/localMcp.ts).
+   */
+  outsideApps: boolean
+  /** With outsideApps: also answer MCP over Streamable HTTP on 127.0.0.1, for apps that only speak HTTP. */
+  outsideHttp: boolean
+  /** Port for that endpoint. */
+  outsideHttpPort: number
+  /** A name for this computer, shown to apps that connect (later: to paired computers). Empty: the computer's name. */
+  machineLabel: string
 }
 
 /** Models the dispatcher can run on. Codex can't run Claude Code's Remote Control. */
@@ -51,7 +62,11 @@ export const DEFAULT_DUET: DuetSettings = {
   askFirst: false,
   autoMode: true,
   model: 'sonnet',
-  effort: 'low'
+  effort: 'low',
+  outsideApps: false,
+  outsideHttp: false,
+  outsideHttpPort: 47790,
+  machineLabel: ''
 }
 
 const strings = (v: unknown): string[] => (Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === 'string' && !!x))] : [])
@@ -66,7 +81,11 @@ export function normalizeDuet(d: Partial<DuetSettings> | undefined): DuetSetting
     askFirst: !!d?.askFirst,
     autoMode: d?.autoMode ?? DEFAULT_DUET.autoMode,
     model: DUET_MODELS.includes(d?.model as DuetModel) ? (d!.model as DuetModel) : DEFAULT_DUET.model,
-    effort: DUET_EFFORTS.includes(d?.effort as Effort) ? (d!.effort as Effort) : DEFAULT_DUET.effort
+    effort: DUET_EFFORTS.includes(d?.effort as Effort) ? (d!.effort as Effort) : DEFAULT_DUET.effort,
+    outsideApps: !!d?.outsideApps,
+    outsideHttp: !!d?.outsideHttp,
+    outsideHttpPort: Number.isInteger(d?.outsideHttpPort) && d!.outsideHttpPort! >= 1024 && d!.outsideHttpPort! <= 65535 ? d!.outsideHttpPort! : DEFAULT_DUET.outsideHttpPort,
+    machineLabel: typeof d?.machineLabel === 'string' ? d.machineLabel.trim().slice(0, 60) : ''
   }
 }
 
@@ -102,6 +121,16 @@ export function repoAllowed(s: Pick<DuetSettings, 'scope' | 'repoIds' | 'owners'
 /** Text put in front of everything the dispatcher sends, so chats and threads know where it came from. */
 export const DUET_PREFIX = '[From Claude Duet]'
 export const fromDuet = (text: string) => `${DUET_PREFIX} ${text.trim()}`
+
+/** Who is calling the tools: the dispatcher, or another app on this computer. */
+export interface Caller {
+  /** For approval prompts: "<name> wants to...". */
+  name: string
+  prefix: string
+}
+export const DUET_CALLER: Caller = { name: 'Claude Duet', prefix: DUET_PREFIX }
+export const OUTSIDE_CALLER: Caller = { name: 'An app on this computer', prefix: '[From another app]' }
+const from = (c: Caller, text: string) => `${c.prefix} ${text.trim()}`
 
 // ---------------------------------------------------------------------------------------------
 // The dispatcher's working folder: its instructions, the MCP bridge and its permissions.
@@ -369,19 +398,20 @@ function byName<T extends { id: string; name: string }>(list: T[], name: unknown
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n)}…` : s)
 
 /** What the approval prompt says for a tool call. Called after arguments are checked. */
-export function describeAction(name: string, args: Json, ov: DuetOverview): DuetAction {
+export function describeAction(name: string, args: Json, ov: DuetOverview, who = DUET_CALLER.name): DuetAction {
   const msg = clip(String(args.message ?? args.task ?? ''), 1200)
-  if (name === 'send_to_project') return { title: `Claude Duet wants to send a request to ${byName(ov.projects, args.project, 'project').name}`, detail: msg }
+  if (name === 'send_to_project') return { title: `${who} wants to send a request to ${byName(ov.projects, args.project, 'project').name}`, detail: msg }
   if (name === 'send_to_thread') {
     const t = ov.projects.flatMap((p) => p.threads).find((x) => x.id === args.thread_id)
-    return { title: `Claude Duet wants to message the thread "${t?.title ?? args.thread_id}"`, detail: msg }
+    return { title: `${who} wants to message the thread "${t?.title ?? args.thread_id}"`, detail: msg }
   }
-  if (name === 'start_workspace') return { title: `Claude Duet wants to start a workspace in ${byName(ov.repos, args.repo, 'repo').name}`, detail: msg }
+  if (name === 'start_workspace') return { title: `${who} wants to start a workspace in ${byName(ov.repos, args.repo, 'repo').name}`, detail: msg }
   const w = ov.workspaces.find((x) => x.id === args.workspace_id)
-  return { title: `Claude Duet wants to message the workspace "${w?.title ?? args.workspace_id}"`, detail: msg }
+  return { title: `${who} wants to message the workspace "${w?.title ?? args.workspace_id}"`, detail: msg }
 }
 
-async function callTool(host: DuetHost, name: string, args: Json) {
+/** Runs one of TOOLS. Returns null for a name it doesn't know. */
+export async function callTool(host: DuetHost, name: string, args: Json, caller: Caller = DUET_CALLER) {
   try {
     const ov = host.overview()
     if (name === 'overview') return toolText(ov)
@@ -398,25 +428,25 @@ async function callTool(host: DuetHost, name: string, args: Json) {
     if (name === 'send_to_project') {
       const p = byName(ov.projects, args.project, 'project')
       const message = text(args, 'message')
-      run = () => host.sendToProject(p.id, fromDuet(message))
+      run = () => host.sendToProject(p.id, from(caller, message))
     } else if (name === 'send_to_thread') {
       const id = typeof args.thread_id === 'string' ? args.thread_id : ''
       if (!ov.projects.some((p) => p.threads.some((t) => t.id === id))) throw new Error(`No thread "${id}" that you may use. Call overview for ids.`)
       const message = text(args, 'message')
-      run = () => host.sendToThread(id, fromDuet(message))
+      run = () => host.sendToThread(id, from(caller, message))
     } else if (name === 'start_workspace') {
       const repo = byName(ov.repos, args.repo, 'repo')
       const task = text(args, 'task')
       const title = typeof args.title === 'string' ? args.title.trim().slice(0, 80) || undefined : undefined
       const planFirst = typeof args.plan_first === 'boolean' ? args.plan_first : host.settings().planFirst
-      run = () => host.startWorkspace(repo.id, { task: fromDuet(task), title, planFirst })
+      run = () => host.startWorkspace(repo.id, { task: from(caller, task), title, planFirst })
     } else {
       const id = typeof args.workspace_id === 'string' ? args.workspace_id : ''
       if (!ov.workspaces.some((w) => w.id === id)) throw new Error(`No workspace "${id}" that you may use. Call overview for ids.`)
       const message = text(args, 'message')
-      run = () => host.messageWorkspace(id, fromDuet(message))
+      run = () => host.messageWorkspace(id, from(caller, message))
     }
-    if (host.settings().askFirst && !(await host.approve(describeAction(name, args, ov)))) throw new Error('The person declined this in Choo Choo. Tell them, and ask what to do instead.')
+    if (host.settings().askFirst && !(await host.approve(describeAction(name, args, ov, caller.name)))) throw new Error('The person declined this in Choo Choo. Tell them, and ask what to do instead.')
     return toolText(await run())
   } catch (e) {
     return toolText(e instanceof Error ? e.message : String(e), true)

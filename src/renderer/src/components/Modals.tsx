@@ -173,6 +173,7 @@ function GroupModal({ onClose }: { onClose: () => void }) {
             <div className="mb-1.5 text-[12px] text-muted">Models for new chats in this project. Each chat's model menu can still change it.</div>
             <RoleModelPickers
               compact
+              gemini={settings.experimentalGeminiOrchestrator === true}
               value={models}
               inherited={{ router: pickFor('router', settings), thread: pickFor('thread', settings), workspace: pickFor('workspace', settings) }}
               inheritLabel="Settings"
@@ -492,6 +493,14 @@ function SettingsModal({ onClose }: { onClose: () => void }) {
                 <input type="checkbox" checked={settings.autoResolveThreads !== false} onChange={(e) => void save({ autoResolveThreads: e.target.checked })} />
               </Row>
             )}
+            {settings.experimentalProjects !== false && (
+              <Row
+                label="Gemini project chats and threads (experimental)"
+                hint="Project chats and threads may run on Gemini as well as Claude, with the same Choo Choo tools: starting and steering workspaces on any model, threads, memory and PR status. Gemini CLI reaches them through a private socket on this computer and can't edit files in these chats. Pick Gemini under Models in projects or from a chat's model menu. Off unless you turn it on."
+              >
+                <input type="checkbox" checked={settings.experimentalGeminiOrchestrator === true} onChange={(e) => void save({ experimentalGeminiOrchestrator: e.target.checked })} />
+              </Row>
+            )}
             <ProjectsSettings />
           </>
         ) : tab === 'continue' ? (
@@ -551,6 +560,7 @@ function SettingsModal({ onClose }: { onClose: () => void }) {
                   Models in projects. New project chats, threads and workspaces start on these; change one project's under Edit project, or one chat from its model menu.
                 </div>
                 <RoleModelPickers
+                  gemini={settings.experimentalGeminiOrchestrator === true}
                   value={roleModels(settings)}
                   inherited={{ router: base, thread: base, workspace: base }}
                   inheritLabel="Default"

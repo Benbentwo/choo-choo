@@ -1,6 +1,6 @@
 import { app, BrowserWindow, clipboard, ClipboardItem, dialog, ipcMain, Menu, nativeTheme, Notification, powerMonitor, powerSaveBlocker, shell } from 'electron'
 import { randomUUID } from 'node:crypto'
-import { homedir } from 'node:os'
+import { homedir, hostname } from 'node:os'
 import { basename, join } from 'node:path'
 import { closeSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, writeFileSync, rmSync } from 'node:fs'
 import { isAbsolute, relative, resolve } from 'node:path'
@@ -62,6 +62,9 @@ import * as mentions from './mentions'
 import * as remote from './remote'
 import * as duet from './duet'
 import { makeDuetHost } from './duetHost'
+import * as localMcp from './localMcp'
+import { outsideToolset } from './outsideApps'
+import { outsideAppConfig, outsideHttpConfig } from '@shared/localMcp'
 import { normalizeDuet, type DuetAction } from '@shared/duet'
 import * as desktop from './desktop'
 import * as checkIn from './checkIn'
@@ -82,6 +85,7 @@ import { linkPreview } from './linkPreview'
 import * as reviewWatch from './reviewWatch'
 import { freshSessionDue, holdUpdate, sessionRecap } from '@shared/usageSavings'
 import { adoptThreadPick, pickFor, cleanRoleModels, type ModelRole } from '@shared/roleModels'
+import { orchestratorModel } from '@shared/geminiOrchestrator'
 import { followPrBase, prRef, syncWorkspaceBranch } from './workspacePr'
 import * as projectEdits from './projectEdits'
 import { EFFORT_IDS, MODEL_IDS } from './projectEdits'
@@ -448,8 +452,8 @@ function sendToChat(chat: Chat, text: string, images: string[] = [], opts: { fro
   let extra: Parameters<typeof agent.send>[8]
   if (ws.orchestrator && repo) {
     const scope = scopeFor(ws, repo)
-    // The orchestrator's tools only exist on Claude.
-    if (!isClaudeModel(chat.model)) chat.model = 'opus'
+    // The orchestrator's tools run on Claude, or on Gemini with the experimental switch (shared/geminiOrchestrator.ts).
+    chat.model = orchestratorModel(chat.model, store.get().settings)
     const role = projectRole(ws, chat)
     if (role?.kind === 'thread' && chat.title === 'New thread') {
       chat.title = threadTitle(text)
@@ -471,7 +475,9 @@ function sendToChat(chat: Chat, text: string, images: string[] = [], opts: { fro
       emitChat(chat.id, { chat })
     }
     if (savings && !opts.afterRestart) freshSessionIfIdle(chat)
-    extra = (sdk) => orchestrator.queryOptions(sdk, scope, orchestratorHost, addonHost.toolsets(), role, run, savings ? { chat } : undefined)
+    // Gemini has no system prompt to append to, so memory always rides with the turn there.
+    const memoryInTurn = savings || !isClaudeModel(chat.model)
+    extra = (sdk) => orchestrator.queryOptions(sdk, scope, orchestratorHost, addonHost.toolsets(), role, run, memoryInTurn ? { chat } : undefined)
     // Nobody is waiting on an automatic update's reply, so it skips the suggested next prompt.
     if (savings && text.startsWith(AUTO_UPDATE_PREFIX)) opts = { ...opts, noSuggestion: true }
   }
@@ -829,8 +835,37 @@ const duetHost = makeDuetHost({
   changed: () => send('state:changed')
 })
 
+/** Lets other apps on this computer use the dispatcher's tools, or stops that, to match Settings. See main/outsideApps.ts. */
+async function applyOutsideApps(o: { reset?: boolean } = {}) {
+  const d = normalizeDuet(store.get().settings.duet)
+  try {
+    await localMcp.setOutsideApps(d.outsideApps ? outsideToolset(duetHost) : null, o)
+    outsideHttpError = ''
+    await localMcp.setHttp(d.outsideApps && d.outsideHttp ? { port: d.outsideHttpPort, label: d.machineLabel || hostname() } : null)
+  } catch (e) {
+    outsideHttpError = `Couldn't listen on port ${d.outsideHttpPort}: ${(e as Error).message}`
+    console.error('Other apps:', e)
+  }
+  send('state:changed')
+}
+let outsideHttpError = ''
+
+/** What another app pastes into its MCP config, or null while the switch is off. */
+function outsideAppsConfig() {
+  const d = normalizeDuet(store.get().settings.duet)
+  if (!d.outsideApps) return null
+  const port = localMcp.httpPortNow()
+  return {
+    socket: outsideAppConfig({ launcher: localMcp.launcherPath(), tokenFile: localMcp.outsideTokenFile() }),
+    ...(d.outsideHttp && port && localMcp.outsideTokenNow() ? { http: outsideHttpConfig({ port, token: localMcp.outsideTokenNow() }) } : {}),
+    ...(d.outsideHttp && outsideHttpError ? { httpError: outsideHttpError } : {}),
+    label: d.machineLabel || hostname()
+  }
+}
+
 /** Starts or stops the Claude Duet dispatcher to match Settings. See main/duet.ts. */
 function applyDuet() {
+  void applyOutsideApps()
   return duet.apply(normalizeDuet(store.get().settings.duet).enabled, () => ({
     dir: join(app.getPath('userData'), 'duet-dispatcher'),
     // The bridge runs on Choo Choo's own Electron, as plain Node.
@@ -907,7 +942,7 @@ function orchestratorChat(ws: Workspace, title: string): Chat {
   if (!chat) {
     chat = newChat(ws.id)
     chat.title = title
-    if (!isClaudeModel(chat.model)) chat.model = 'opus'
+    chat.model = orchestratorModel(chat.model, store.get().settings)
     // A project's chat starts on its role's model.
     if (ws.groupId) Object.assign(chat, pickFor('router', store.get().settings, groupOf(ws)), { rolePicked: true })
   }
@@ -984,7 +1019,7 @@ async function automationChat(a: Automation): Promise<Chat> {
   if (!chat) {
     chat = a.target.kind === 'project' ? newThread(workspace, a.name) : newChat(workspace.id)
     chat.automationId = a.id
-    if (!isClaudeModel(chat.model)) chat.model = 'opus'
+    chat.model = orchestratorModel(chat.model, store.get().settings)
   }
   chat.title = a.name
   store.save()
@@ -2030,6 +2065,11 @@ function registerIpc() {
   h('pty:attach', (id: string) => pty.attach(id))
   h('duet:status', () => duet.duetStatus())
   h('duet:restart', () => duet.restart())
+  h('outsideApps:config', () => outsideAppsConfig())
+  h('outsideApps:reset', async () => {
+    await applyOutsideApps({ reset: true })
+    return outsideAppsConfig()
+  })
   ipcMain.on('pty:write', (_e, id: string, d: string) => {
     terminalRun.onInput(id, d)
     pty.write(id, d)
@@ -2386,6 +2426,7 @@ app.whenReady().then(async () => {
     sendToChat: (chat, text, images) => sendToChat(chat, text, images)
   })
   registerUiAsk()
+  localMcp.configure({ dir: join(app.getPath('userData'), 'local-mcp'), version: app.getVersion(), runtime: process.execPath })
   void applyDuet()
   buildMenu()
   createWindow()
@@ -2529,6 +2570,7 @@ app.on('before-quit', () => {
   if (agent.runningCount()) agent.markInterrupted(updates.isRestartingForUpdate() ? 'update' : 'quit')
   agent.stopAll()
   duet.stop()
+  localMcp.stop()
   store.flush()
   terminalRun.abandon()
   pty.killAll()

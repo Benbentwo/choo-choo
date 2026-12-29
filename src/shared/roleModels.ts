@@ -3,7 +3,7 @@
  * workspaces they start. Settings › General holds the defaults; each project can override them
  * (RepoGroup.models); each chat's own model menu changes that chat. See docs/prd/usage-savings.md.
  */
-import { isClaudeModel } from './models'
+import { orchestratorModel } from './geminiOrchestrator'
 import type { Chat, Effort, ModelId, RepoGroup, Settings } from './types'
 
 export type ModelRole = 'router' | 'thread' | 'workspace'
@@ -54,7 +54,7 @@ export function upgradeRoleModels(s: Pick<Settings, 'roleModels' | 'roleModelsVe
  * A thread made before these defaults started on the default model. It gets the thread role's
  * model once, unless the person had already moved it off the default.
  */
-export function adoptThreadPick(chat: Pick<Chat, 'model' | 'effort' | 'rolePicked'>, s: Pick<Settings, 'defaultModel' | 'defaultEffort' | 'roleModels'>, group?: Pick<RepoGroup, 'models'>): { model: ModelId; effort: Effort } | null {
+export function adoptThreadPick(chat: Pick<Chat, 'model' | 'effort' | 'rolePicked'>, s: Pick<Settings, 'defaultModel' | 'defaultEffort' | 'roleModels' | 'experimentalGeminiOrchestrator'>, group?: Pick<RepoGroup, 'models'>): { model: ModelId; effort: Effort } | null {
   if (chat.rolePicked) return null
   if (chat.model !== s.defaultModel || chat.effort !== s.defaultEffort) return null
   return pickFor('thread', s, group)
@@ -64,12 +64,19 @@ export function roleModels(s: Pick<Settings, 'roleModels'>): RoleModels {
   return s.roleModels ?? DEFAULT_ROLE_MODELS
 }
 
-/** The model and effort a new chat in this role starts on. Non-Claude providers can't run orchestrator chats. */
-export function pickFor(role: ModelRole, s: Pick<Settings, 'defaultModel' | 'defaultEffort' | 'roleModels'>, group?: Pick<RepoGroup, 'models'>): { model: ModelId; effort: Effort } {
+/**
+ * The model and effort a new chat in this role starts on. Project chats and threads run on Claude,
+ * or on Gemini with the experimental switch (shared/geminiOrchestrator.ts).
+ */
+export function pickFor(
+  role: ModelRole,
+  s: Pick<Settings, 'defaultModel' | 'defaultEffort' | 'roleModels' | 'experimentalGeminiOrchestrator'>,
+  group?: Pick<RepoGroup, 'models'>
+): { model: ModelId; effort: Effort } {
   const own = group?.models?.[role]
   const app = roleModels(s)[role]
   let model = own?.model ?? app?.model ?? s.defaultModel
-  if (!isClaudeModel(model) && role !== 'workspace') model = 'opus'
+  if (role !== 'workspace') model = orchestratorModel(model, s)
   return { model, effort: own?.effort ?? app?.effort ?? s.defaultEffort }
 }
 

@@ -1,0 +1,48 @@
+/**
+ * One writer at a time per checkout (docs/prd/gemini-orchestrator.md). A workspace that works in
+ * the repo's own checkout (in-place workspaces) shares its folder with every other in-place
+ * workspace of that repo, so two agents editing or building there at once would trip over each
+ * other. Orchestrator tools refuse to start or message a second writer in a checkout while one is
+ * running; plan-first agents only read, so they may run alongside. Worktree workspaces each have
+ * their own folder, so this never stops them.
+ */
+import type { Chat, Workspace } from './types'
+
+const norm = (p: string) => p.replace(/[\\/]+$/, '')
+
+/** The workspace running an agent that may edit in this folder, other than `exceptId`. */
+export function writerIn(
+  path: string,
+  workspaces: Pick<Workspace, 'id' | 'path' | 'archived' | 'orchestrator' | 'title'>[],
+  chats: Pick<Chat, 'workspaceId' | 'status' | 'planMode' | 'remote'>[],
+  exceptId?: string
+): Pick<Workspace, 'id' | 'title'> | undefined {
+  const at = norm(path)
+  return workspaces.find(
+    (w) =>
+      w.id !== exceptId &&
+      !w.archived &&
+      !w.orchestrator &&
+      norm(w.path) === at &&
+      chats.some((c) => c.workspaceId === w.id && c.status === 'running' && !c.planMode && c.remote?.kind !== 'cloud')
+  )
+}
+
+/** Why an orchestrator may not start (or message) another writer here, or null when it may. */
+export function busyReason(writer: Pick<Workspace, 'id' | 'title'> | undefined, repoName: string): string | null {
+  if (!writer) return null
+  return `Not sent: ${writer.title} (${writer.id}) is editing ${repoName}'s checkout right now, and workspaces in this repo share that checkout. Wait for it with wait_for_workspaces, hand this to it with message_workspace once it stops, or pass plan_first to start an agent that only reads.`
+}
+
+/** Who commits a workspace's changes. */
+export type CommitRule = 'worker' | 'leave'
+
+/** The task as the workspace's agent gets it: the orchestrator's text, then its scope and commit rule. */
+export function workerTask(task: string, o: { scope?: string; commit?: CommitRule }): string {
+  const parts = [task.trim()]
+  const scope = o.scope?.trim()
+  if (scope) parts.push(`Scope: ${scope}\nStay inside it. If the work needs changes outside it, stop and say so in your final reply instead of making them.`)
+  if (o.commit === 'worker') parts.push('When the work is done and checked, commit it with a clear message and push the branch.')
+  if (o.commit === 'leave') parts.push('Do not commit, push or stash. Leave your changes in the working tree for review, and list the files you changed in your final reply.')
+  return parts.join('\n\n')
+}
