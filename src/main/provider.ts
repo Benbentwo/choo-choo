@@ -1,7 +1,7 @@
 import { cliModelId, providerOfModel } from '@shared/models'
 import { runCodex } from './codex'
 import { runGemini } from './gemini'
-import { AGY_SESSION, agyInstalled, runAgy } from './antigravity'
+import { AGY_SESSION, agyInstalled, agyModel, runAgy } from './antigravity'
 import type { ProviderResult, ProviderRun } from './cliProvider'
 
 export { cliSpawnPlan, providerAuthHint, writeTempImages, type ProviderResult, type ProviderRun } from './cliProvider'
@@ -16,7 +16,7 @@ export function runCliProvider(o: ProviderRun): Promise<ProviderResult> {
     return runAgy({
       cwd: o.cwd,
       prompt: o.prompt,
-      model: cliModel,
+      model: agyModel(cliModel, o.effort),
       effort: o.effort,
       readOnly: o.readOnly,
       permission: o.permission,

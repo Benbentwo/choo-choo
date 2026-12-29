@@ -1,15 +1,17 @@
 import { describe, it, expect } from 'vitest'
-import { agyArgs, agyInstalled, agyMcpConfig, agyOrchestratorSettings, createAgyParser } from '../src/main/antigravity'
+import { agyArgs, agyInstalled, agyMcpConfig, agyModel, agyOrchestratorSettings, createAgyParser } from '../src/main/antigravity'
+import { checkAgy, AGY_MODELS } from './agy-1.6.4'
 import { googleCli } from '../src/main/provider'
 
 describe('Antigravity CLI for Google models', () => {
   it('builds headless arguments: plan reads only, workspaces edit, orchestrators follow their settings', () => {
-    expect(agyArgs({ model: 'gemini-4-neon', prompt: 'hi' })).toEqual(['--output-format', 'stream-json', '--model', 'gemini-4-neon', '--mode', 'accept-edits', '--dangerously-skip-permissions', '-p', 'hi'])
+    expect(agyArgs({ model: 'gemini-4-neon-medium', prompt: 'hi' })).toEqual(['--output-format', 'stream-json', '--model', 'gemini-4-neon-medium', '--mode', 'accept-edits', '--dangerously-skip-permissions', '-p', 'hi'])
     expect(agyArgs({ readOnly: true, prompt: 'x' })).toContain('plan')
     expect(agyArgs({ permission: 'edits', prompt: 'x' })).not.toContain('--dangerously-skip-permissions')
     const o = agyArgs({ settings: { a: 1 }, additionalDirectories: ['/r/a', '/r/b'], conversationId: 'c1', prompt: 'x' })
     expect(o).not.toContain('--dangerously-skip-permissions')
     expect(o).not.toContain('--mode')
+    expect(o).toContain('--no-server')
     expect(o.join(' ')).toContain('--add-dir /r/a --add-dir /r/b --settings {"a":1} --conversation c1')
   })
 
@@ -20,7 +22,7 @@ describe('Antigravity CLI for Google models', () => {
     expect(s.permissions.allow.some((r) => /commit|push|checkout|reset|-C/.test(r))).toBe(false)
     expect(s.permissions.deny).toContain('write_file(*)')
     expect(s.trustedWorkspaces).toEqual(['/data/agy/chat1'])
-    expect(s.agentMode).toBe('default')
+    expect(s.agentMode).toBe('')
     expect(agyMcpConfig([{ name: 'choo', command: '/l/choo-bridge', args: [], env: { A: '1' }, timeoutMs: 62_000 }])).toEqual({ mcpServers: { choo: { command: '/l/choo-bridge', args: [], env: { A: '1' }, timeoutSeconds: 62 } } })
   })
 
@@ -46,5 +48,24 @@ describe('Antigravity CLI for Google models', () => {
     expect(agyInstalled({ PATH: '/x/bin' }, (p) => p === '/x/bin/agy', 'darwin')).toBe(true)
     expect(agyInstalled({ PATH: 'C:\\agy' }, (p) => p === 'C:\\agy\\agy.exe', 'win32')).toBe(true)
     expect(agyInstalled({ PATH: '/nope' }, () => false, 'linux')).toBe(false)
+  })
+  it('passes only what the real agy 1.6.4 accepts', () => {
+    // Every Choo Choo model and effort on agy names a model `agy models` lists.
+    for (const e of ['low', 'medium', 'high', 'xhigh', 'max'] as const) {
+      const m = agyModel('gemini-4-neon', e)
+      expect(AGY_MODELS).toContain(m)
+    }
+    expect(agyModel(undefined, 'medium')).toBeUndefined()
+    const runs = [
+      agyArgs({ model: agyModel('gemini-4-neon', 'medium'), prompt: 'hi' }),
+      agyArgs({ readOnly: true, additionalDirectories: ['/a'], conversationId: 'c', prompt: 'x' }),
+      agyArgs({ permission: 'edits', prompt: 'x' }),
+      agyArgs({ settings: agyOrchestratorSettings({ dir: '/d', servers: ['choo', 'addon_x'] }), additionalDirectories: ['/r'], prompt: 'x' })
+    ]
+    for (const a of runs) expect(checkAgy(a)).toEqual([])
+    // The check itself catches the kind of mistake that reached Ben.
+    expect(checkAgy(['--settings', '{"agentMode":"default"}', '-p', 'x'])).not.toEqual([])
+    expect(checkAgy(['--mode', 'default', '-p', 'x'])).not.toEqual([])
+    expect(checkAgy(['--model', 'gemini-4-neon', '-p', 'x'])).not.toEqual([])
   })
 })
