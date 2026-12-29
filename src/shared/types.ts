@@ -722,6 +722,12 @@ export interface Settings extends AppearanceSettings {
   autoResolveThreads?: boolean
   /** Experimental: project chats and threads may run on Gemini, with Choo Choo's tools over the local tool server (docs/prd/gemini-orchestrator.md). Off unless turned on. */
   experimentalGeminiOrchestrator?: boolean
+  /**
+   * What Google project chats and threads may run on Antigravity CLI. read-only (default): single
+   * read-only git and gh commands. auto: Antigravity's own auto mode decides on commands, so a script
+   * can change files; its edit tools stay denied either way.
+   */
+  geminiProjectChatPermissions?: 'read-only' | 'auto'
   /** Continue work: resuming chats when the usage window resets. See shared/continueWork.ts. */
   continueWork?: Partial<ContinueSettings>
   /** Usage history behind the Usage page. On by default, kept 12 months. See shared/usageHistory.ts. */

@@ -599,6 +599,21 @@ function SettingsModal({ onClose }: { onClose: () => void }) {
                 <input type="checkbox" checked={settings.experimentalGeminiOrchestrator === true} onChange={(e) => void save({ experimentalGeminiOrchestrator: e.target.checked })} />
               </Row>
             )}
+            {settings.experimentalProjects !== false && settings.experimentalGeminiOrchestrator === true && (
+              <Row
+                label="Project chat permissions"
+                hint="What Gemini project chats and threads may run on Antigravity CLI. Read-only: single read-only git and gh commands, nothing else. Auto: Antigravity's auto mode decides which commands run, so a script can change files in your repos. Its edit tools stay blocked either way, but Choo Choo's one-writer lock covers workspaces only, not the project chat, so a change there can collide with a workspace working in the same folder."
+              >
+                <select
+                  className="rounded-md border border-line bg-bg px-2 py-1 outline-none"
+                  value={settings.geminiProjectChatPermissions ?? 'read-only'}
+                  onChange={(e) => void save({ geminiProjectChatPermissions: e.target.value as 'read-only' | 'auto' })}
+                >
+                  <option value="read-only">Read-only</option>
+                  <option value="auto">Auto</option>
+                </select>
+              </Row>
+            )}
             <ProjectsSettings />
           </>
         ) : tab === 'continue' ? (

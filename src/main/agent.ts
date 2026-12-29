@@ -7,7 +7,7 @@ import * as store from './store'
 import * as git from './git'
 import { claudeSdkExecutable, installedClaudeRead } from './claudeBinary'
 import { providerAuthHint, runCliProvider } from './provider'
-import { isClaudeModel, providerOfModel } from '@shared/models'
+import { isClaudeModel, modelName, providerOfModel } from '@shared/models'
 import { BUILTIN_ADVISOR_TOOL, builtinAdvisorResult, enabledSubagents, expandShortcuts, renderTurn, runAdvisor, steerMessage, systemAppend } from './extras'
 import * as orchestrator from './orchestrator'
 import * as localMcp from './localMcp'
@@ -496,13 +496,15 @@ async function geminiOrchestratorTurn(
     mkdirSync(join(cwd, '.agents'), { recursive: true, mode: 0o700 })
     writeFileSync(join(cwd, '.agents', 'mcp_config.json'), `${JSON.stringify(agyMcpConfig(servers.map((s) => ({ name: s.alias, command: s.command, args: s.args, env: s.env, timeoutMs: s.timeoutMs }))), null, 2)}\n`, { mode: 0o600 })
     const repoDirs = opts.readDirs ?? []
-    const turn = orchestratorTurn({ instructions: opts.systemPrompt?.append ?? '', repoDirs, lastHash: chat.orchestratorPromptHash, newSession, memoryPrefix: opts.turnPrefix, prompt })
+    // Auto: Antigravity's auto mode decides on commands (agyOrchestratorSettings); edit tools stay denied.
+    const auto = store.get().settings.geminiProjectChatPermissions === 'auto'
+    const turn = orchestratorTurn({ instructions: opts.systemPrompt?.append ?? '', repoDirs, lastHash: chat.orchestratorPromptHash, newSession, memoryPrefix: opts.turnPrefix, prompt, autoShell: auto })
     return {
       prompt: turn.text,
       cwd,
       readDirs: repoDirs,
       policyFiles: [policy],
-      agySettings: agyOrchestratorSettings({ dir: cwd, servers: servers.map((s) => s.alias) }),
+      agySettings: agyOrchestratorSettings({ dir: cwd, servers: servers.map((s) => s.alias), auto }),
       // Our workspace settings only load in a trusted folder.
       env: { GEMINI_CLI_TRUST_WORKSPACE: 'true' },
       onSessionStart: () => {
@@ -681,22 +683,60 @@ export async function send(
       // A workspace's first turn carries the repo's CLAUDE.md, which Gemini and Codex don't read themselves.
       const rules = !orch && !sessionId && !ws.orchestrator ? claudeInstructions(ws.path, (p) => (existsSync(p) ? readFileSync(p, 'utf8') : null)) : ''
       const started = Date.now()
-      const res = await Promise.race([
+      const firstPrompt = orch?.prompt ?? (rules ? `${rules}\n\n${prompt}` : prompt)
+      // Steering a Google chat: the CLIs take no message mid-turn from here, so a steered message
+      // stops the running step (the process exits before the next starts) and the same conversation
+      // resumes with it. Codex and queued messages still wait for the turn to end.
+      const steered: { text: string; images: string[] }[] = []
+      let run = new AbortController()
+      const stopRun = () => run.abort()
+      abort.signal.addEventListener('abort', stopRun)
+      cleanups.push(() => abort.signal.removeEventListener('abort', stopRun))
+      if (provider === 'google')
+        r.push = (t, imgs, mode) => {
+          if (mode !== 'steer' || abort.signal.aborted || r.stopping) return false
+          steered.push({ text: t, images: imgs })
+          run.abort()
+          return true
+        }
+      let turnPrompt = firstPrompt
+      let turnImages = images
+      let res!: Awaited<ReturnType<typeof runCliProvider>>
+      let turnSession = sessionId
+      for (;;) {
+        try {
+          res = await runOnce()
+        } catch (e) {
+          if (!steered.length || abort.signal.aborted) throw e
+          put({ id: randomUUID(), kind: 'note', text: `Stopped ${modelName(chat.model)}'s current step to take your message. The conversation continues from there.`, ts: Date.now() })
+        }
+        if (!steered.length || abort.signal.aborted) break
+        const next = steered.splice(0)
+        const said = next.map((m) => m.text).join('\n\n')
+        const session = provider === 'google' ? chat.geminiSessionId : chat.codexThreadId
+        // Nothing to resume if it stopped before the CLI started a session: send the first message too.
+        turnPrompt = session ? said : `${firstPrompt}\n\n${said}`
+        turnSession = session
+        turnImages = next.flatMap((m) => m.images)
+        run = new AbortController()
+      }
+      function runOnce() {
+        return Promise.race([
         forced,
         runCliProvider({
           model: chat.model,
           cwd: orch?.cwd ?? ws.path,
-          prompt: orch?.prompt ?? (rules ? `${rules}\n\n${prompt}` : prompt),
+          prompt: turnPrompt,
           effort: chat.effort,
           readOnly: !!chat.planMode,
           permission: chat.permission,
           additionalDirectories: orch ? [...new Set([...orch.readDirs, ...(chat.additionalDirectories ?? [])])] : chat.additionalDirectories,
           policyFiles: orch?.policyFiles,
           agySettings: orch?.agySettings,
-          sessionId,
-          images,
+          sessionId: turnSession,
+          images: turnImages,
           env: orch ? { ...env, ...orch.env } : env,
-          signal: abort.signal,
+          signal: run.signal,
           onSession: (id) => {
             if (provider === 'google') chat.geminiSessionId = id
             else chat.codexThreadId = id
@@ -712,7 +752,8 @@ export async function send(
           onSpawn: (pid) => (r.pid = pid),
           put
         })
-      ])
+        ])
+      }
       put({ id: randomUUID(), kind: 'result', ok: res.ok, durationMs: res.durationMs ?? Date.now() - started, ts: Date.now() })
       turnOk = res.ok
       chat.status = 'idle'

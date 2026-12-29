@@ -121,12 +121,12 @@ export const geminiAlias = (name: string) => name.replace(/_/g, '-')
  * The text Gemini gets for an orchestrator turn. Gemini has no system prompt to append to, so the
  * orchestrator's instructions ride with the first turn of a session, and again only when they change.
  */
-export function orchestratorTurn(o: { instructions: string; repoDirs?: string[]; lastHash?: string; newSession: boolean; memoryPrefix?: string; prompt: string }): {
+export function orchestratorTurn(o: { instructions: string; repoDirs?: string[]; lastHash?: string; newSession: boolean; memoryPrefix?: string; prompt: string; autoShell?: boolean }): {
   text: string
   hash: string
 } {
   const dirs = o.repoDirs ?? []
-  const hash = memoryHash(`${o.instructions}\n${dirs.join('\n')}`)
+  const hash = memoryHash(`${o.instructions}\n${dirs.join('\n')}${o.autoShell ? '\nauto' : ''}`)
   const send = o.newSession || o.lastHash !== hash
   const head = send
     ? [
@@ -137,7 +137,9 @@ export function orchestratorTurn(o: { instructions: string; repoDirs?: string[];
         ...(dirs.length
           ? [`Your shell starts in a scratch folder, not a repo. The repos are readable at: ${dirs.join(', ')}. Run git and gh there (git -C <path>, or cd <path> && gh ...).`]
           : []),
-        'Your shell runs only single read-only commands: git status, log, diff, show, rev-parse, rev-list, ls-remote or submodule status (as git -C <path> <command>), and gh pr or gh issue view, list, diff or checks. Choo Choo refuses scripts, loops, command substitution and any other command, so run one command at a time.',
+        o.autoShell
+          ? "Your shell runs the commands Antigravity's auto mode judges safe. Use it to read and check things, never to change files, branches or commits: changes happen in workspaces you start, and Choo Choo's one-writer lock doesn't see this chat, so a change here can collide with a workspace's."
+          : 'Your shell runs only single read-only commands: git status, log, diff, show, rev-parse, rev-list, ls-remote or submodule status (as git -C <path> <command>), and gh pr or gh issue view, list, diff or checks. Choo Choo refuses scripts, loops, command substitution and any other command, so run one command at a time.',
         'To see whether the repos are up to date (branch, ahead/behind the remote, uncommitted changes, submodules), call repo_status instead of git.',
         '',
         o.instructions.trim(),

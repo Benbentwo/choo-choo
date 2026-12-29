@@ -24,6 +24,9 @@ describe('Antigravity CLI for Google models', () => {
     expect(s.permissions.deny).toContain('write_file(*)')
     expect(s.trustedWorkspaces).toEqual(['/data/agy/chat1'])
     expect(s.agentMode).toBe('')
+    const auto = agyOrchestratorSettings({ dir: '/d', servers: ['choo'], auto: true }) as { agentMode: string; permissions: { deny: string[] } }
+    expect(auto.agentMode).toBe('auto')
+    expect(auto.permissions.deny).toContain('write_file(*)')
     expect(agyMcpConfig([{ name: 'choo', command: '/l/choo-bridge', args: [], env: { A: '1' }, timeoutMs: 62_000 }])).toEqual({ mcpServers: { choo: { command: '/l/choo-bridge', args: [], env: { A: '1' }, timeoutSeconds: 62 } } })
   })
 
@@ -64,7 +67,8 @@ describe('Antigravity CLI for Google models', () => {
       agyArgs({ model: agyModel('gemini-4-neon', 'medium'), prompt: 'hi' }),
       agyArgs({ readOnly: true, additionalDirectories: ['/a'], conversationId: 'c', prompt: 'x' }),
       agyArgs({ permission: 'edits', prompt: 'x' }),
-      agyArgs({ settings: agyOrchestratorSettings({ dir: '/d', servers: ['choo', 'addon_x'] }), additionalDirectories: ['/r'], prompt: 'x' })
+      agyArgs({ settings: agyOrchestratorSettings({ dir: '/d', servers: ['choo', 'addon_x'] }), additionalDirectories: ['/r'], prompt: 'x' }),
+      agyArgs({ settings: agyOrchestratorSettings({ dir: '/d', servers: ['choo'], auto: true }), conversationId: 'c', prompt: 'x' })
     ]
     for (const a of runs) expect(checkAgy(a)).toEqual([])
     // The check itself catches the kind of mistake that reached Ben.

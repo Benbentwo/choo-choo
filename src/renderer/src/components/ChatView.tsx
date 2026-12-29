@@ -381,7 +381,7 @@ const Item = memo(function Item({ item, chat, children, settled }: { item: ChatI
                 <div className="mb-1 text-[11px] text-faint">Not sent: the turn was stopped first. It's back in the message box.</div>
               ) : (
                 item.sentWhileRunning && (
-                  <div className="mb-1 text-[11px] text-faint">{item.sentWhileRunning === 'steer' ? 'Sent while Claude was working · steered in' : 'Sent while Claude was working · queued'}</div>
+                  <div className="mb-1 text-[11px] text-faint">{item.sentWhileRunning === 'steer' ? 'Sent while it was working · steered in' : 'Sent while it was working · queued'}</div>
                 )
               )}
               {item.images && item.images.length > 0 && (

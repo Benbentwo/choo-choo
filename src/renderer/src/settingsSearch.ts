@@ -191,6 +191,7 @@ export const SETTINGS_INDEX: SettingEntry[] = [
   { section: 'telemetry', label: 'Include tool output', keywords: 'privacy otel', needs: 'Shown once Include tool inputs is on.' },
 
   { section: 'projects', label: 'Project threads', hint: 'Orchestrator chats that route work to threads, plus Automations. On by default.', keywords: 'experimental orchestrator threads automations beta flag projects' },
+  { section: 'projects', label: 'Project chat permissions', hint: 'Read-only or Auto commands for Gemini project chats on Antigravity CLI.', keywords: 'gemini antigravity agy auto mode shell scripts commands permissions read only orchestrator' },
   { section: 'projects', label: 'Gemini project chats and threads (experimental)', hint: 'Run project chats and threads on Gemini with the same Choo Choo tools.', keywords: 'gemini google orchestrator brain router thread model provider experimental antigravity' },
   { section: 'projects', label: 'Resolve finished threads', hint: 'Hide a project thread once all its work is merged or closed.', keywords: 'resolve resolved threads done hide archive auto merged closed' }
 ]
