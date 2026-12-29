@@ -427,7 +427,7 @@ function WorkspaceMenu(p: { ws: Workspace; leaf: L.Leaf; framed: boolean; multiG
       {!ws.orchestrator && active && !active.remote && active.status !== 'running' && isClaudeModel(active.model) && active.sdkSessionId && (
         <MenuItem label="Open in Claude desktop" hint="/desktop" onClick={run(() => void openInDesktop(active.id))} />
       )}
-      {!ws.orchestrator && active && !active.remote && active.status !== 'running' && <MenuItem label="Run in the cloud…" onClick={run(p.onCloud)} />}
+      {!ws.orchestrator && !ws.inPlace && active && !active.remote && active.status !== 'running' && <MenuItem label="Run in the cloud…" onClick={run(p.onCloud)} />}
       <MenuItem label="Open a terminal here" onClick={run(() => addTerminalTab(p.leaf.id))} />
       {p.multiGroup && <MenuItem label="Merge chats into one pane" onClick={run(() => mergeGroups(p.leaf.id))} />}
       <div className="my-1 border-t border-line" />

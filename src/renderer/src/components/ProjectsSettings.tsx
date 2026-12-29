@@ -58,7 +58,9 @@ export function RemoveProjectBody({ repo, onClose }: { repo: Repo; onClose: () =
 
 /** Settings > Projects: every project and workspace, with permanent delete, plus folders left behind by earlier removals. */
 export function ProjectsSettings() {
-  const { repos, workspaces, leftovers } = useStore(useShallow((s) => ({ repos: s.repos, workspaces: s.workspaces, leftovers: s.leftovers })))
+  const { repos, workspaces, leftovers, inPlaceOn } = useStore(
+    useShallow((s) => ({ repos: s.repos, workspaces: s.workspaces, leftovers: s.leftovers, inPlaceOn: s.settings.experimentalInPlace === true }))
+  )
   const [confirm, setConfirm] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const run = async (key: string, fn: () => Promise<void>) => {
@@ -104,11 +106,24 @@ export function ProjectsSettings() {
                 Remove project…
               </button>
             </div>
+            {inPlaceOn && (
+              <label className="mb-1 flex items-center gap-2 pl-3 text-[12px] text-muted">
+                New workspaces
+                <select
+                  className="rounded-md border border-line bg-bg px-1.5 py-0.5 outline-none"
+                  value={repo.workspaceMode === 'in-place' ? 'in-place' : 'worktree'}
+                  onChange={(e) => void window.api.setRepoWorkspaceMode(repo.id, e.target.value === 'in-place' ? 'in-place' : 'worktree').then(() => refreshState(), reportError)}
+                >
+                  <option value="worktree">New worktree and branch</option>
+                  <option value="in-place">In place, in this checkout</option>
+                </select>
+              </label>
+            )}
             {wss.length === 0 && <div className="pl-3 text-[12px] text-faint">No workspaces</div>}
             {wss.map((w) => (
               <div key={w.id} className="flex items-center gap-2 py-1 pl-3">
                 <span className="min-w-0 flex-1 truncate">
-                  {w.title} <span className="text-[12px] text-faint">· {w.branch}</span>
+                  {w.title} <span className="text-[12px] text-faint">· {w.branch}{w.inPlace ? ' · in place' : ''}</span>
                 </span>
                 <span className="shrink-0 text-[11px] text-faint">{w.archived ? 'archived' : 'open'}</span>
                 {del(`ws:${w.id}`, 'Delete', () => window.api.deleteWorkspace(w.id))}

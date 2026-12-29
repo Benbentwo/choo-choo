@@ -192,6 +192,8 @@ export const SETTINGS_INDEX: SettingEntry[] = [
 
   { section: 'projects', label: 'Project threads', hint: 'Orchestrator chats that route work to threads, plus Automations. On by default.', keywords: 'experimental orchestrator threads automations beta flag projects' },
   { section: 'projects', label: 'Gemini project chats and threads (experimental)', hint: 'Run project chats and threads on Gemini with the same Choo Choo tools.', keywords: 'gemini google orchestrator brain router thread model provider experimental antigravity' },
+  { section: 'projects', label: 'In-place workspaces (experimental)', hint: "Let a project's workspaces work in its own checkout instead of a git worktree. Off by default.", keywords: 'in place worktree checkout no worktree main checkout experimental flag large repo lfs' },
+  { section: 'projects', label: 'New workspaces', hint: 'Per project: a new worktree and branch, or in place in its checkout.', keywords: 'in place worktree workspace mode checkout', needs: 'Shown once In-place workspaces is on.' },
   { section: 'projects', label: 'Resolve finished threads', hint: 'Hide a project thread once all its work is merged or closed.', keywords: 'resolve resolved threads done hide archive auto merged closed' }
 ]
 
