@@ -101,7 +101,9 @@ describe('local tool server', () => {
   /** Starts the bridge the way Gemini CLI or another app would, and talks MCP to it over stdio. */
   function bridge(env: Record<string, string>) {
     // The launcher clients run, which starts the bridge on the configured runtime (here Node itself).
-    const p = spawn(localMcp.launcherPath(), [], { env: { ...process.env, ...env }, stdio: ['pipe', 'pipe', 'pipe'] })
+    // Node won't start a .cmd without a shell on Windows; MCP clients do the same (cross-spawn).
+    const win = process.platform === 'win32'
+    const p = spawn(win ? `"${localMcp.launcherPath()}"` : localMcp.launcherPath(), [], { env: { ...process.env, ...env }, stdio: ['pipe', 'pipe', 'pipe'], shell: win })
     let buf = ''
     const waiting = new Map<number, (v: unknown) => void>()
     p.stdout.setEncoding('utf8')
